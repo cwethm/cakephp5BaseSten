@@ -1,0 +1,84 @@
+diff --git a/src/Model/Table/AttachmentsTable.php b/src/Model/Table/AttachmentsTable.php
+index a7e2ed1..1eafefb 100755
+--- a/src/Model/Table/AttachmentsTable.php
++++ b/src/Model/Table/AttachmentsTable.php
+@@ -138,10 +138,28 @@ class AttachmentsTable extends Table
+     public function buildRules(RulesChecker $rules)
+     {
+         $rules->add($rules->existsIn(['asset_id'], 'Assets'));
+-        $rules->add($rules->isUnique(['asset_id', 'model', 'foreign_key', 'type'], 'This asset has already been attached in this way.'));
++        $rules->add($rules->isUnique(['asset_id', 'model', 'foreign_key'], 'This asset has already been attached in this way.'));
+ 
+         return $rules;
+     }
++
++	/** /	
++public function beforeFind(Event $event, Query $query, ArrayObject $options, $primary)
++{
++		$assTable = TableRegistry::getTableLocator()->get('Attachments');
++	$assAttached = $assTable->find()
++        ->select(['id', 'records' => 'count(*)'])
++        ->group(['asset_id', 'model', 'foreign_key'])
++        ->having(['count(*) > ' => 1]);
++	$ids = [];
++	foreach($assAttached as $assrow)
++	{
++		$ids[] = $assrow->id;
++	}
++	$assTable->deleteAll(['id IN' => $ids]);
++}
++
++	/**/
+ 	/**
+ 	* make afterSave
+ 	* check if this is a newEntity being created
+@@ -153,9 +171,11 @@ class AttachmentsTable extends Table
+ 		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+ 		if(!EMPTY($entity->model) && $entity->model=='Words')
+ 		{
+-			$entry = $entryTable->get($entity->foreign_key);
+-			$entry->modified = Time::now();
+-			$entry = $entryTable->save($entry);
++			if($entry = $entryTable->find('all')->where(['LexicalEntries.id'=>$entity->foreign_key])->first())
++			{
++				$entry->modified = Time::now();
++				$entry = $entryTable->save($entry);
++			}
+ 		}
+ 	}
+ }
+diff --git a/src/Template/Element/assets/folder-buttons.ctp b/src/Template/Element/assets/folder-buttons.ctp
+index 2e1dc2b..494c866 100755
+--- a/src/Template/Element/assets/folder-buttons.ctp
++++ b/src/Template/Element/assets/folder-buttons.ctp
+@@ -10,15 +10,15 @@
+ 			<ul class='navbar-nav um-navbar m-0 p-0' style='display:inline;float:left;'>
+ 			<?php
+ 					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('home'), SITE_URL, array('class'=>'btn', 'data-fileid' => $fileid))."</li>"; 
+-					if( $this->AuthLink->isAuthorized('/digital-asset-manager/assets/add') )
++					if( $this->UserAuth->HP('Assets', 'add', 'DigitalAssetManager') )
+ 					{
+ 					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('new Folder'),  '/digital-asset-manager/assets/add/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid))."</li>";
+ 					}
+-					if($this->AuthLink->isAuthorized('/digital-asset-manager/assets/flexsave') )
++					if( $this->UserAuth->HP('Assets', 'flexsave', 'DigitalAssetManager') )
+ 					{
+ 					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('rename'),  '/digital-asset-manager/assets/flexsave' , array('class'=>'btn', 'data-fileid' => $fileid))."</li>";
+ 					}
+-					if( $this->AuthLink->isAuthorized( '/digital-asset-manager/assets/view/'.$fileid ) )
++					if( $this->UserAuth->HP('Assets', 'view', 'DigitalAssetManager') )
+ 					{
+ 					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('folder info'), '/digital-asset-manager/assets/view/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid))."</li>"; 
+ 					}
+diff --git a/webroot/js/ckeditor/build-config.js b/webroot/js/ckeditor/build-config.js
+index 43e1cea..7c39be8 100755
+--- a/webroot/js/ckeditor/build-config.js
++++ b/webroot/js/ckeditor/build-config.js
+@@ -99,7 +99,6 @@ var CKBUILDER_CONFIG = {
+ 		'showblocks' : 1,
+ 		'showborders' : 1,
+ 		'smiley' : 1,
+-		'sourcearea' : 1,
+ 		'specialchar' : 1,
+ 		'stylescombo' : 1,
+ 		'tab' : 1,

@@ -1,0 +1,133 @@
+diff --git a/src/Controller/WordListsController.php b/src/Controller/WordListsController.php
+index 6598e06..2763536 100755
+--- a/src/Controller/WordListsController.php
++++ b/src/Controller/WordListsController.php
+@@ -213,7 +213,11 @@ class WordListsController extends AppController
+ 				{
+ 					$soundfile['path'] = WWW_ROOT.'file_storage'.DS.$entry->sense->cover_sound->media_asset->path;
+ 					$soundfile['name'] = TEXT::slug( $entry->name );
+-					$soundfile['description'] = $entry->sense->cover_sound->description; 
++					$soundfile['description'] = "";
++					if( !EMPTY($entry->sense->cover_sound->description) && $entry->sense->cover_sound->description != 'must add more details')
++					{
++						$soundfile['description'] = $entry->sense->cover_sound->description; 
++					}
+ 					$soundfile['filename'] = 'wordlist'.$id.DS.TEXT::slug( $entry->sense->cover_sound->media_asset->filename).'.'.$entry->sense->cover_sound->media_asset->extension; 
+ 				} 
+ 			}
+@@ -224,7 +228,11 @@ class WordListsController extends AppController
+ 				{
+ 					$imagefile['path'] = WWW_ROOT.'file_storage'.DS.$entry->sense->cover_img->image_asset->path;
+ 					$imagefile['name'] = TEXT::slug( $entry->name );
+-					$imagefile['description'] = $entry->sense->cover_img->description; 
++					$imagefile['description'] = "";
++					if( !EMPTY($entry->sense->cover_img->description) && $entry->sense->cover_img->description != 'must add more details')
++					{
++						$imagefile['description'] = $entry->sense->cover_img->description; 
++					}
+ 					$imagefile['filename'] = 'wordlist'.$id.DS.TEXT::slug( $entry->sense->cover_img->image_asset->filename).'.'.$entry->sense->cover_img->image_asset->extension;
+ 				} 
+ 			}
+diff --git a/src/Template/Element/wordlist_entry_list.ctp b/src/Template/Element/wordlist_entry_list.ctp
+index 62a5cd6..246760c 100755
+--- a/src/Template/Element/wordlist_entry_list.ctp
++++ b/src/Template/Element/wordlist_entry_list.ctp
+@@ -105,6 +105,12 @@
+ 				</button>
+ 					<div class="dropdown-menu">
+ 							<?= $this->Html->link(__('Remove form list'), ['controller' => 'LexicalEntriesWordLists', 'action' => 'ajax-delete', $entry->id], [ 'class'=>'btn btn-delete dropdown-item deleteActionLink', 'target'=>'_blank', 'data-target'=>'delete', 'data-item-id'=>$entry->id, 'data-table-name'=>'language-dictionary/lexical-entries-word-lists', 'data-deleted-view'=>0]) ?> 
++							<?php
++							if($this->UserAuth->HP( 'LexicalEntries', 'edit', 'LanguageDictionary')) 
++							{?> 
++							<?= $this->Form->postLink(__('✎'), ['controller' => 'LexicalEntries', 'action' => 'edit', $entry->lexical_entry->id], [ 'data'=>['closetab'=>'close'],'class'=>'actionlink dropdown-item', 'escape'=>false, 'target'=>'_blank']) ?>
++							<?php
++							} ?>
+ 					</div>
+ 				</div>
+ 			</td>
+diff --git a/src/Template/Element/words/media-list.ctp b/src/Template/Element/words/media-list.ctp
+index ba1e9f4..0e8f2d2 100755
+--- a/src/Template/Element/words/media-list.ctp
++++ b/src/Template/Element/words/media-list.ctp
+@@ -172,6 +172,11 @@
+ 						{
+ 							echo "locked";
+ 						}
++						if($this->UserAuth->HP( 'Assets', 'edit', 'DigitalAssetManager')) 
++						{
++							echo $this->Html->link(__('Edit'), ['plugin'=>'DigitalAssetManager', 'controller' => 'Assets', 'action' => 'edit', $row['id'] ],['class'=>'btn btn-view dropdown-item', 'data-toggle'=>'modal','data-target'=>'#medialisteditmodal', 
++							'data-title'=>'Word List View']);
++						}
+ 						echo "</div>";
+ 				    echo "</div>";
+ 				    echo "<div id='savedpromote".$row['id']."'></div>";
+@@ -210,6 +215,23 @@
+         </div>
+     </div>
+ </div>
++<div class="modal fade modaladdrow" id="medialisteditmodal" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
++  <div class="modal-dialog modal-lg">
++    <div class="modal-content">
++      <div class="modal-header">
++        <h5 class="modal-title">Asset Edit</h5>
++        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
++          <span aria-hidden="true">&times;</span>
++        </button>
++      </div>
++      <div class="modal-body">
++	  </div>
++      <div class="modal-footer modaladdrow-footer">
++        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
++      </div>
++	</div>
++  </div>
++</div> 
+     <script>
+ 
+ 	$(".btn-plus[data-target='#mediaModal']").click(function(event) {
+@@ -258,6 +280,18 @@
+ 		    //echo $updatechecksscript;
+ 		    ?>
+  $(document).ready(function() {
++	 
++		$('#medialisteditmodal').on('show.bs.modal', function(event){
++			var button = $(event.relatedTarget) // Button that triggered the modal
++			var thishref = button.attr('href') // Extract info from data-* attributes
++			// If necessary, you could initiate an AJAX request here (and then do the updating in a callback).
++			// Update the modal's content. We'll use jQuery here, but you could use a data binding library or other methods instead.
++			var modal = $(this)
++			if(thishref)
++			{
++				modal.find('.modal-body').load(thishref);
++			}
++		});
+ 	$('.credit_accordion_div').accordion({
+       active: false,
+       collapsible: true,
+diff --git a/src/Template/LexicalEntries/edit.ctp b/src/Template/LexicalEntries/edit.ctp
+index 6f0e166..694926a 100755
+--- a/src/Template/LexicalEntries/edit.ctp
++++ b/src/Template/LexicalEntries/edit.ctp
+@@ -78,7 +78,21 @@
+ 			<!-- //** /
+ 			<li><?= $this->Form->postLink(__('<-- Back to Dictionary'), ['controller' => 'Dictionaries','action' => 'view', '3', '?'=>$urlParams ], [ 'class' => 'ui-button', 'style' => 'margin-left: 55px;', 'escape'=>false, 'method'=>'post']) ?></li>
+ 			//**/ -->
+-			<li><?= $this->Form->postLink(__('<-- Back to Dictionary'), $refererpage.'?'.$pageData, [ 'data'=>$finderoptions, 'class' => 'ui-button', 'style' => 'margin-left: 55px;', 'escape'=>false, 'method'=>'post']) ?></li>
++			<li><?php
++				if(EMPTY($finderoptions['closetab']))
++				{
++					echo $this->Form->postLink(__('<-- Back to Dictionary'), $refererpage.'?'.$pageData, [ 'data'=>$finderoptions, 'class' => 'ui-button', 'style' => 'margin-left: 55px;', 'escape'=>false, 'method'=>'post']); 
++				}
++				else
++				{
++					echo $this->Form->button('<-- Close Edit', [
++							'type' => 'button',
++							'label' => false,
++							'class' => 'form-save float-right b-2 p-1 m-1',
++							'onclick' => 'window.close();',
++					]);
++				}
++				?></li>
+ 			<li>&nbsp;</li> 
+ 		</ul>
+ 	  </div><!-- // end of side nav menu // -->
