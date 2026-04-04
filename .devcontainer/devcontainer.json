@@ -1,0 +1,52 @@
+{
+  "name": "CakePHP 5 Quickstart (MySQL)",
+  "dockerComposeFile": [
+    "compose.yaml"
+  ],
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "remoteUser": "vscode",
+  "forwardPorts": [8765, 3306],
+  "portsAttributes": {
+    "8765": {
+      "label": "CakePHP app",
+      "onAutoForward": "notify"
+    },
+    "3306": {
+      "label": "MySQL"
+    }
+  },
+  "containerEnv": {
+    "APP_NAME": "CakePHP 5 App",
+    "DEBUG": "true",
+    "SECURITY_SALT": "change-this-in-real-project",
+    "XDEBUG_MODE": "off",
+    "DB_HOST": "db",
+    "DB_PORT": "3306",
+    "DB_USERNAME": "cake",
+    "DB_PASSWORD": "cake",
+    "DB_DATABASE": "cakephp_app",
+    "DB_TEST_DATABASE": "cakephp_test"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "bmewburn.vscode-intelephense-client",
+        "xdebug.php-debug",
+        "editorconfig.editorconfig",
+        "eamodio.gitlens",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "php.validate.executablePath": "/usr/local/bin/php",
+        "intelephense.environment.phpVersion": "8.3.0",
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "chmod -R 775 tmp logs && mkdir -p tmp/cache/models tmp/cache/persistent tmp/cache/views tmp/sessions",
+  "mounts": [
+    "source=${localWorkspaceFolderBasename}-composer,target=/home/vscode/.composer,type=volume"
+  ]
+}

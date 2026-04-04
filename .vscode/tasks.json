@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Cake: serve",
+      "type": "shell",
+      "command": "composer run serve",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Cake: migrations migrate",
+      "type": "shell",
+      "command": "composer run migrate",
+      "problemMatcher": []
+    },
+    {
+      "label": "Cake: migrations migrate test",
+      "type": "shell",
+      "command": "composer run migrate:test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Cake: phpunit",
+      "type": "shell",
+      "command": "composer run test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Cake: phpunit coverage",
+      "type": "shell",
+      "command": "composer run test:coverage",
+      "problemMatcher": []
+    }
+  ]
+}
