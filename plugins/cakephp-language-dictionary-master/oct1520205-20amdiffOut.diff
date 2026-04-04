@@ -1,0 +1,615 @@
+diff --git a/aug2520203-55amdiffOut.diff b/aug2520203-55amdiffOut.diff
+old mode 100644
+new mode 100755
+diff --git a/sept096-06amdiffOut.diff b/sept096-06amdiffOut.diff
+old mode 100644
+new mode 100755
+diff --git a/sept1520202-50amdiffOut.diff b/sept1520202-50amdiffOut.diff
+old mode 100644
+new mode 100755
+diff --git a/src/Controller/LexicalEntriesController.php b/src/Controller/LexicalEntriesController.php
+index c7c3b95..ecd58ab 100755
+--- a/src/Controller/LexicalEntriesController.php
++++ b/src/Controller/LexicalEntriesController.php
+@@ -377,12 +377,20 @@ class LexicalEntriesController extends AppController
+     public function add()
+     {
+         $lexicalEntry = $this->LexicalEntries->newEntity();
++			$deleted_view = 0;
+         if ($this->request->is('post')) {
++			$formdata =  $this->request->getData();	
++			if(!EMPTY($formdata['showtrashed']))
++			{
++				$deleted_view = $formdata['showtrashed'];
++				unset($formdata['showtrashed']);
++			}
++			$this->set(compact('deleted_view'));
+ 			$status = 403;
+ 			$msg = null;
+ 			$errors = false;
+ 			  
+-            $lexicalEntry = $this->LexicalEntries->patchEntity($lexicalEntry, $this->request->getData());
++            $lexicalEntry = $this->LexicalEntries->patchEntity($lexicalEntry, $formdata);
+             if ($this->LexicalEntries->save($lexicalEntry)) {
+                 $this->Flash->success(__('The lexical entry has been saved.'));
+ 				$status = 200;
+@@ -664,7 +672,7 @@ class LexicalEntriesController extends AppController
+ 		//if ($this->request->is('ajax')) {
+     		$connected = $this->Auth->user('id');
+ 			if($id == null){$id = $page = $this->request->getQuery('id'); } 
+-			 $container = ['Dictionaries','Sense','Sense.ClassificationCategories', 'LinguisticDescriptions', 'LinguisticDescriptions.LemonAttributes', 'Sense.LinguisticDescriptions', 'Sense.LinguisticDescriptions.LemonAttributes', 'CanonicalForm', 'CanonicalForm.LinguisticDescriptions', 'CanonicalForm.LinguisticDescriptions.LemonAttributes','TranslateableAsForm.LinguisticDescriptions', 'TranslateableAsForm.LinguisticDescriptions.LemonAttributes', 'Forms', 'Forms.LinguisticDescriptions', 'Forms.LinguisticDescriptions.LemonAttributes','Sense.CoverImg','Sense.CoverImg.ImageAssets','Sense.CoverSound','Sense.CoverSound.MediaAssets','Assets','Assets.MediaAssets','Assets.ImageAssets','Images','Images.ImageAssets','Sounds','Sounds.MediaAssets', 'SampleSentences', 'SampleSentences.Sounds.MediaAssets' ];
++			 $container = ['Dictionaries','Sense','Sense.ClassificationCategories', 'LinguisticDescriptions', 'LinguisticDescriptions.LemonAttributes', 'Sense.LinguisticDescriptions', 'Sense.LinguisticDescriptions.LemonAttributes', 'CanonicalForm', 'CanonicalForm.LinguisticDescriptions', 'CanonicalForm.LinguisticDescriptions.LemonAttributes','TranslateableAsForm.LinguisticDescriptions', 'TranslateableAsForm.LinguisticDescriptions.LemonAttributes', 'Forms', 'Forms.LinguisticDescriptions', 'Forms.LinguisticDescriptions.LemonAttributes','Sense.CoverImg','Sense.CoverImg.ImageAssets','Sense.CoverSound','Sense.CoverSound.MediaAssets','Assets','Assets.MediaAssets','Assets.ImageAssets','Images','Images.ImageAssets','Sounds','Sounds.MediaAssets', 'SampleSentences', 'SampleSentences.Sounds.MediaAssets', 'Tags' ];
+    	 	$word = $this->LexicalEntries->find('withTrashed')->where(['LexicalEntries.id' => $id])->find('comments', ['modelClass'=>'LanguageDictionary.LexicalEntries'])->contain($container)->first();  
+    	 	 
+ 		$delimiter = ','; // same as delimiter at TagBehavior
+diff --git a/src/Controller/SensesController.php b/src/Controller/SensesController.php
+index 59cd8e6..7134e26 100755
+--- a/src/Controller/SensesController.php
++++ b/src/Controller/SensesController.php
+@@ -78,13 +78,38 @@ class SensesController extends AppController
+             'contain' => ['ClassificationCategories']
+         ]);
+         if ($this->request->is(['patch', 'post', 'put'])) {
++			$status = 403;
++			$msg = null;
++			$errors = false;
+             $sense = $this->Senses->patchEntity($sense, $this->request->getData());
+             if ($this->Senses->save($sense)) {
++				$status = 200;
+                 $this->Flash->success(__('The sense has been saved.'));
+ 
+-                return $this->redirect(['action' => 'index']);
++				$sensed = $this->Senses->get($id, [
++					'contain' => ['ClassificationCategories']
++				]);
++				$sense = $sensed;
++                //return $this->redirect(['action' => 'index']);
+             }
+-            $this->Flash->error(__('The sense could not be saved. Please, try again.'));
++			else
++			{
++				$sense = $sense;
++				$msg = "failed";
++				$status = 500;
++				$errors = true;
++				$this->Flash->error(__('The sense could not be saved. Please, try again.'));
++			}
++			
++			if ($this->request->is('ajax')) 
++			{
++			  $this->set([
++				  'status' => $status,
++				  'message' => $msg,
++				  'errors' => $errors,
++				  '_serialize' => ['status', 'message', 'errors']
++			  ]);
++			}
+         }
+         $lexicalEntries = $this->Senses->LexicalEntries->find('list', ['limit' => 200]);
+         $classificationCategories = $this->Senses->ClassificationCategories->find('list', ['limit' => 200]);
+diff --git a/src/Controller/WordListsController.php b/src/Controller/WordListsController.php
+index 4cfec6e..2532c12 100755
+--- a/src/Controller/WordListsController.php
++++ b/src/Controller/WordListsController.php
+@@ -165,8 +165,9 @@ class WordListsController extends AppController
+ 			'contain' => ['LexicalEntries', 'LexicalEntries.Sense', 'LexicalEntries.Sense.CoverImg', 'LexicalEntries.Sense.CoverSound', 'LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm']
+ 		]);
+ 		 
++		/** /
+ 		$entries = $this->WordLists->LexicalEntriesWordLists->find('all')->contain(['LexicalEntries', 'LexicalEntries.Sense', 'LexicalEntries.Sense.CoverImg', 'LexicalEntries.Sense.CoverSound', 'LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm'])->where(['WordLists.id'=>$id]);
+-		
++		/**/
+ 		$data = [];
+ 		
+ 		foreach($wordList->lexical_entries as $entry)
+@@ -182,6 +183,39 @@ class WordListsController extends AppController
+ 		$_newline = '\r\n'; 
+ 		$_bom = true;
+ 
++		$this->viewBuilder()->setClassName('CsvView.Csv');
++		$this->set(compact('data', '_serialize',  '_header', '_delimiter', '_enclosure', '_newline', '_eol', '_bom', 'wordList'));
++		$this->response = $this->response->withDownload('my-file.csv');
++		return;
++	}
++	/** /
++	/*
++	/**/
++	public function exportFv($id=null)
++	{
++		$wordList = $this->WordLists->get($id, [
++			'contain' => ['LexicalEntries', 'LexicalEntries.Sense','LexicalEntries.Sense.ClassificationCategories', 'LexicalEntries.Sense.CoverImg', 'LexicalEntries.Sense.CoverSound', 'LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm']
++		]);
++		 
++		/** /
++		$entries = $this->WordLists->LexicalEntriesWordLists->find('all')->contain(['LexicalEntries', 'LexicalEntries.Sense', 'LexicalEntries.Sense.CoverImg', 'LexicalEntries.Sense.CoverSound', 'LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm'])->where(['WordLists.id'=>$id]);
++		/**/
++		$data = [];
++		
++		foreach($wordList->lexical_entries as $entry)
++		{
++			$data[] = [ $entry->name, $entry->part_of_speech, '', $entry->translated, '', '','', '','', '', 0, 0];
++			//$data[] = [ $entry->name, $entry->part_of_speech, '', $entry->translated, '', '','', '','', '', 0, 0, $entry->sense->cover_sound->name, $entry->sense->cover_sound->description, $entry->sense->cover_sound->name];
++		}
++		
++
++		$_serialize = 'data';
++		$_header = ['WORD', 'PART_OF_SPEECH', 'PRONUNCIATION', 'DEFINITION', 'DEFINITION2', 'LITERAL_TRANSLATION', 'CULTURAL_NOTE', 'CULTURAL_NOTE2', 'REFERENCE', 'ACKNOWLEDGEMENT', 'INCLUDE_IN_GAMES', 'CHILD_FRIENDLY' ];
++		$_delimiter = ','; // chr(9); //tab
++		$_enclosure = '"';
++		$_newline = '\r\n'; 
++		$_bom = true;
++
+ 		$this->viewBuilder()->setClassName('CsvView.Csv');
+ 		$this->set(compact('data', '_serialize',  '_header', '_delimiter', '_enclosure', '_newline', '_eol', '_bom', 'wordList'));
+ 		$this->response = $this->response->withDownload('my-file.csv');
+diff --git a/src/Controller/WordsController.php b/src/Controller/WordsController.php
+index 8b58e8e..7e48bff 100755
+--- a/src/Controller/WordsController.php
++++ b/src/Controller/WordsController.php
+@@ -36,11 +36,12 @@ class WordsController extends AppController
+     public function importEntries()
+     {
+ 		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+-        $words = $this->Words->find('all')->contain(['FlexFields', 'Synonyms']);
++        $entries = $entryTable->find('all')->select(['LexicalEntries.id']);
++        $words = $this->Words->find('all')->where(['Words.id NOT IN'=>$entries])->contain(['FlexFields'])->limit(1000);
+ 		$entriesMsg = [];
+ 		foreach($words as $word)
+ 		{
+-			if(!$entryTable->exists(['id'=>$word->id]) && !EMPTY($word->canonical_form))
++			if( !EMPTY($word->canonical_form))
+ 			{
+ 				$entriesMsg[] = $this->Words->importEntries($word);
+ 			}
+diff --git a/src/Model/Entity/LinguisticDescription.php b/src/Model/Entity/LinguisticDescription.php
+index bb788ce..4410b72 100755
+--- a/src/Model/Entity/LinguisticDescription.php
++++ b/src/Model/Entity/LinguisticDescription.php
+@@ -35,6 +35,7 @@ class LinguisticDescription extends Entity
+         'created' => true,
+         'modified' => true,
+         'form' => true,
+-        'lemon_attribute' => true
++        'lemon_attribute' => true,
++		'assets' => true,
+     ];
+ }
+diff --git a/src/Model/Table/FlexFieldsTable.php b/src/Model/Table/FlexFieldsTable.php
+index 21bf0e8..234401e 100755
+--- a/src/Model/Table/FlexFieldsTable.php
++++ b/src/Model/Table/FlexFieldsTable.php
+@@ -42,8 +42,7 @@ class FlexFieldsTable extends Table
+         $this->addBehavior('Timestamp');
+ 
+         $this->belongsTo('Words', [
+-            'foreignKey' => 'word_id',
+-            'joinType' => 'INNER',
++            'foreignKey' => 'word_id', 
+             'className' => 'LanguageDictionary.Words'
+         ]);
+         $this->belongsTo('Users', [
+diff --git a/src/Model/Table/FormsTable.php b/src/Model/Table/FormsTable.php
+index c968751..e17131d 100755
+--- a/src/Model/Table/FormsTable.php
++++ b/src/Model/Table/FormsTable.php
+@@ -135,6 +135,7 @@ class FormsTable extends Table
+ 				->contain(['LexicalEntries','LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm','LexicalEntries.Dictionaries','LexicalEntries.WordLists','LexicalEntries.Sense'])
+ 				->distinct($columns)
+ 				->where([$formtab.'.written_representation !='=>NULL,$formtab.'.written_representation !='=>'','LexicalEntries.name !='=>'']);
++				
+ 		if(!EMPTY($options['dictionary_id']))
+ 		{
+ 			//$query = $query->where(['LexicalEntries.Dictionaries.id'=>$options['dictionary_id']]);
+@@ -205,12 +206,28 @@ class FormsTable extends Table
+ 		if(!EMPTY($options['q']))
+ 		{
+ 			$qstr = $options['q'];
+-			//$qstr = preg_replace('/[a-z]/i', '$0[̓]%', $options['q']);
++			//$qstr = preg_replace('/[a-z]̓/i', '$0[̓]%', $options['q']);
+ 			if(EMPTY($options['search_options']) || $options['search_options'] =='full_search' || $options['search_options'] =='all')
+ 			{
++				/** / 
++				// try to make accent-insensitive query
++				$a = ['g̓', 'k̕', 'l̓', 'm̓', 'n̓', 'p̓', 'q̓', 'r̓', 't̓', 'w̓', 'y̓','G̓', 'K̕', 'L̓', 'M̓', 'N̓', 'P̓', 'Q̓', 'R̓', 'T̓', 'W̓', 'Y̓'];
++				$b = ['g', 'k', 'l', 'm', 'n', 'p', 'q', 'r', 't', 'w', 'y','G', 'K̕', 'L', 'M', 'N', 'P', 'Q', 'R', 'T', 'W', 'Y'];
++				$qstr = str_replace($a, $b, $qstr);
++				/**/
++				/** /
++				$qstr = preg_replace('/[a-z]/i', '$0[̓]%', $qstr);
++				/**/
+ 				$query = $query->innerJoinWith('LexicalEntries') 
+ 					->where(['written_representation LIKE'=>"%".$qstr."%"]);
+ 			}
++			elseif (!empty($options['search_options']) && $options['search_options'] =='tag_search' ) 
++			{
++			$tagsearch = $qstr;
++			$query->matching('LexicalEntries.Tags', function ($q) use($tagsearch) {
++					return $q->where(['Tags.label' => $tagsearch ])->group(['LexicalEntries.id']);
++				});
++			} 
+ 			else
+ 			{
+ 				switch($options['search_options'])
+diff --git a/src/Model/Table/LinguisticDescriptionsTable.php b/src/Model/Table/LinguisticDescriptionsTable.php
+index ba7cf28..558379d 100755
+--- a/src/Model/Table/LinguisticDescriptionsTable.php
++++ b/src/Model/Table/LinguisticDescriptionsTable.php
+@@ -61,14 +61,15 @@ class LinguisticDescriptionsTable extends Table
+             'joinType' => 'INNER',
+             'className' => 'LanguageDictionary.LemonAttributes'
+         ]);
+-        $this->belongsToMany('Assets', [
+-            'className' => 'DigitalAssetManager.Assets',
++        $this->belongsToMany('Assets', [ 
++            'through' => 'attachments',
+             'joinTable' => 'attachments',
+-            'foreignKey' => 'foreign_key'
+-        ]);
+-        $this->hasMany('Attachments', [ 
+             'foreignKey' => 'foreign_key',
++            'targetForeignKey' => 'asset_id',
++        ]);
++        $this->hasMany('Attachments', [
+             'className' => 'DigitalAssetManager.Attachments',
++            'foreignKey' => 'foreign_key',
+         ]); 
+ 		/**/
+         $this->belongsToMany('Sounds', [
+diff --git a/src/Model/Table/WordsTable.php b/src/Model/Table/WordsTable.php
+index cff20c7..5db6f73 100755
+--- a/src/Model/Table/WordsTable.php
++++ b/src/Model/Table/WordsTable.php
+@@ -218,15 +218,11 @@ class WordsTable extends Table
+ 		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+ 		$formTable = TableRegistry::getTableLocator()->get('Forms');
+ 		$senseTable = TableRegistry::getTableLocator()->get('Senses');
++		$attachTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
++		$assTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Assets');
+ 		$ldTable = TableRegistry::getTableLocator()->get('LinguisticDescriptions');
+-		//$attachTable = TableRegistry::getTableLocator()->get('Attachments');
+ 		// string to return msg
+-		$returnmsg = ""; 
+-		$findEntry = $entryTable->find('all')->where(['id'=>$word->id])->first();
+-		if(!EMPTY($findEntry->id))
+-		{ 
+-			return $returnmsg;
+-		}
++		$returnmsg = "";  
+ 		// main data fields for lexical_entries entity
+ 		$entry_data = [
+ 			'id'=>$word->id,
+@@ -257,7 +253,8 @@ class WordsTable extends Table
+ 		{
+ 			if($ffield->flex_key=='Reference'||$ffield->flex_key=='Related Information')
+ 			{
+-				$ff_data[] =['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>23, 'value'=>$ffield->flex_value,'created'=>Time::now(),'modified'=>Time::now()];
++				$ldffdata = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>23, 'value'=>$ffield->flex_value,'created'=>Time::now(),'modified'=>Time::now()];
++				$ff_data[] = $ldTable->newEntity($ldffdata );
+ 			}
+ 			if($ffield->flex_key=='Plural Form')
+ 			{
+@@ -265,13 +262,20 @@ class WordsTable extends Table
+ 			}
+ 			if($ffield->flex_key=='Sample Sentence')
+ 			{
+-				$sentence = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>22, 'value'=>$ffield->flex_value,'created'=>Time::now(),'modified'=>Time::now(), 'assets'=>[]];
++				$sent_data = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>22, 'value'=>$ffield->flex_value,'created'=>Time::now(),'modified'=>Time::now(), 'assets'=>[]];
++				$sentence = $ldTable->newEntity($sent_data);
++				$sentence = $ldTable->save($sentence);
+ 				if(!EMPTY($ffield->second_value))
+ 				{
+-					//$sentence['assets'] = ['asset_id'=>$ffield->second_value, 'model'=>'LDpropertyAttachments', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ];
++					$ass = [ 'asset_id'=>$ffield->second_value,'foreign_key'=>$sentence->id, 'model'=>'LinguisticDescriptions', 'type'=>'LDpropertyAttachments', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ] ;
++					$attachEnt = $attachTable->newEntity($ass);
++					$sentence->attachments[] = $attachTable->save($attachEnt);
++					//$assent->_joinData = new Entity(['asset_id'=>$ffield->second_value, 'model'=>'LDpropertyAttachments', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ], ['markNew' => true]); 
+ 				}
++				$sentence = $ldTable->save($sentence);
+ 				$ff_data[] = $sentence;
+ 				unset($sentence);
++				unset($ass);
+ 			}
+ 		}
+ 		// create entities with data
+@@ -286,11 +290,10 @@ class WordsTable extends Table
+ 			$dictionaries_lexical_entry = $entryDictTable->findOrCreate(['dictionary_id'=>3,'lexical_entry_id'=>$word->id]);
+ 			$entryDictTable->save($dictionaries_lexical_entry);
+ 			$returnmsg .= $word->id." saved\n";
+-			
+-			 $ldEnt = $ldTable->newEntities($ff_data, []);
+-			 if($ldSaved = $ldTable->saveMany($ldEnt))
++			 
++			 if($ldSaved = $ldTable->saveMany($ff_data))
+ 			 {
+-				$returnmsg .= "LDs for ".$word->id." saved\n";
++				$returnmsg .= "LDs saved\n";
+ 			 }
+ 		} 
+ 		return $returnmsg;
+diff --git a/src/Template/Element/words/edit_core_sense.ctp b/src/Template/Element/words/edit_core_sense.ctp
+index b7e1203..dd5f3b2 100755
+--- a/src/Template/Element/words/edit_core_sense.ctp
++++ b/src/Template/Element/words/edit_core_sense.ctp
+@@ -37,6 +37,9 @@
+ 	</div>
+ 	
+ 	-->
++	<?php
++			/** /
++	?>	
+ 	<div class="input-group mb-3">
+ 	  <div class="input-group-prepend">
+ 		<span class="input-group-text">Cover Image</span>
+@@ -45,7 +48,7 @@
+ 		/** /
+ 		echo "<select name='coverimg' id='choosecoverimg'>";
+ 			echo "<option data-description='choose a new cover image' value=''>No Cover Image</option>";
+-		/**/
++		/** /
+ 				$coverimgoptions = [];
+ 				$selectedimg = null;
+ 			if(!EMPTY($lexicalEntry->images))
+@@ -62,7 +65,7 @@
+ 							{
+ 								$selectedimg = $asset->id;
+ 							}
+-						/**/
++						/** /
+ 						//$optionadd .=  ">";
+ 						//$optionadd .=  $asset->name;
+ 						//$optionadd .=  "</option>";
+@@ -82,9 +85,11 @@
+ 						 'alt'=>'word main image', 'style'=>'height:100px;', 
+ 						 //'onclick'=>'BrowseServer(0, "image", "coverimg")'
+ 						]
+-					); /**/ 
++					); /** / 
+ 		?>
+ 	</div>
++<?php /** /
++?>
+ 	<div class="input-group mb-3">
+ 	  <div class="input-group-prepend">
+ 		<span class="input-group-text">Cover Sound</span>
+@@ -132,7 +137,8 @@
+ 			echo "</select>";
+ 		?>
+ 	  </div>
+-
++<?php /**/
++?>
+ 	<div class="input-group mb-3">
+ 	  <div class="input-group-prepend">
+ 		<span class="input-group-text">reference</span>
+diff --git a/src/Template/Element/words/edit_sense_example_media.ctp b/src/Template/Element/words/edit_sense_example_media.ctp
+index 84d8692..45b8629 100755
+--- a/src/Template/Element/words/edit_sense_example_media.ctp
++++ b/src/Template/Element/words/edit_sense_example_media.ctp
+@@ -16,9 +16,11 @@
+ 		<div class="card bg-info p-3">
+ 			<?php //
+ 				//
++				echo $this->element('words/edit-cover-media'); 
+ 				echo $this->element('add_usage'); 
+ 				//
+ 				echo $this->element('words/usages-list'); 
++				
+ 			?>
+ 		</div>
+ 	</div> 
+\ No newline at end of file
+diff --git a/src/Template/Element/words/media-list.ctp b/src/Template/Element/words/media-list.ctp
+index 48325fe..8c49118 100755
+--- a/src/Template/Element/words/media-list.ctp
++++ b/src/Template/Element/words/media-list.ctp
+@@ -289,15 +289,18 @@
+ 			var thisval = 1;
+ 			if(thistype == 4)
+ 			{ 
+-					var aDropdown = $("#choosecoversound").msDropdown().data("dd");
+-					//$('#choosecoverimg').append('<option value="'+assetid+'" data-image="/img/'+thisimage+'">'+ thisname+'</option>');
+-					aDropdown.add({text:thisname, value:assetid, description:thisname, image:thisimage, className:'', title:thisname});
++					//var aDropdown = $("#choosecoversound").msDropdown().data("dd");
++					$('#choosecoversound').append('<option value="'+assetid+'" data-content="<img src=\''+thisimage+'\' height=\'45px\'>">'+ thisname+'</option>');
++					$('#choosecoversound').selectpicker('refresh');
++
++					//aDropdown.add({text:thisname, value:assetid, description:thisname, image:thisimage, className:'', title:thisname});
+ 			}
+ 			else if(thistype == 6)
+ 			{ 
+-					var oDropdown = $("#choosecoverimg").msDropdown().data("dd");
+-					//$('#choosecoverimg').append('<option value="'+assetid+'" data-image="/img/'+thisimage+'">'+ thisname+'</option>');
+-					oDropdown.add({text:thisname, value:assetid, description:thisname, image:thisimage, className:'', title:thisname});
++					//var oDropdown = $("#choosecoverimg").msDropdown().data("dd");
++					$('#choosecoverimg').append('<option value="'+assetid+'" data-content="<img src=\''+thisimage+'\' height=\'45px\'>">'+ thisname+'</option>');
++					//oDropdown.add({text:thisname, value:assetid, description:thisname, image:thisimage, className:'', title:thisname});
++					$('#choosecoverimg').selectpicker('refresh');
+ 			}
+ 		}
+ 		approve_media( thisid, thisval, 'approvethisdiv'+thisid);
+diff --git a/src/Template/LexicalEntries/ajax/add.ctp b/src/Template/LexicalEntries/ajax/add.ctp
+index 9fc8d0b..24f5e58 100755
+--- a/src/Template/LexicalEntries/ajax/add.ctp
++++ b/src/Template/LexicalEntries/ajax/add.ctp
+@@ -79,8 +79,8 @@
+ 						}
+ 						echo "'>"; 
+ 							?>
+-							<?= $this->Form->postLink(__('Edit'), ['controller' => 'LexicalEntries', 'action' => 'edit', $entry->id], [ 'data'=>$passedData,'class'=>'actionlink dropdown-item', 'escape'=>false]) ?>
+-							<?= $this->Html->link(__('Delete'), ['controller' => 'LexicalEntries', 'action' => 'ajax-delete', $entry->id], [ 'class'=>'btn btn-delete dropdown-item deleteActionLink', 'target'=>'_blank', 'data-target'=>'delete', 'data-item-id'=>$entry->id, 'data-table-name'=>'language-dictionary/lexical-entries', 'data-deleted-view'=>$finderoptions['deleted_view']]) ?> 
++							<?= $this->Form->postLink(__('Edit'), ['controller' => 'LexicalEntries', 'action' => 'edit', $entry->id], [ 'class'=>'actionlink dropdown-item', 'escape'=>false]) ?>
++							<?= $this->Html->link(__('Delete'), ['controller' => 'LexicalEntries', 'action' => 'ajax-delete', $entry->id], [ 'class'=>'btn btn-delete dropdown-item deleteActionLink', 'target'=>'_blank', 'data-target'=>'delete', 'data-item-id'=>$entry->id, 'data-table-name'=>'language-dictionary/lexical-entries', 'data-deleted-view'=>$deleted_view]) ?> 
+ 							<?php
+ 						echo "</div>";
+ 					?>
+@@ -90,4 +90,26 @@
+ 				<?php
+ 				}
+ 			?>
+-		</tr> 
+\ No newline at end of file
++		</tr> 
++<script>
++	$('.trashActions').hide();
++	$('.entryActions').hide();
++	$('.showTrashActions').show();
++	$('.showEntryActions').show();
++	
++	
++	$(document).ready(function() {
++		/**/
++		$(".btn-delete[data-item-id=<?php echo $entry->id; ?>]").click(function(event) {
++			event.preventDefault(); 
++			if(confirm('Are you sure you want to delete #'+$(this).data('item-id')+'?'))
++			{
++				deleteEntry(this);
++			}
++			else
++			{
++				return false;
++			}
++		});
++	});
++</script>
+\ No newline at end of file
+diff --git a/src/Template/LexicalEntries/edit.ctp b/src/Template/LexicalEntries/edit.ctp
+index af982eb..31fca67 100755
+--- a/src/Template/LexicalEntries/edit.ctp
++++ b/src/Template/LexicalEntries/edit.ctp
+@@ -132,10 +132,33 @@
+ 								'label' => false,
+ 								'options' => $languages
+ 							]);
+-							echo $this->Form->control('dictionaries._ids', [
+-								'options' => $dictionaries
+-							]);
+-							//echo $this->Form->input('tags', ['id'=>'entrytags']);
++							?>
++							<div id="dictionariesaccordion">
++							  <div class="card">
++								<div class="card-header">
++								  <span class="mb-0"><a class="card-link" data-toggle="collapse" href="#collapseDictionariesIds" style="margin:5px auto	;">
++									Add Entry To Dictionaries
++										<span><?= $this->Html->icon('caret-down') ?></span>
++									</a>
++								  </span>
++								</div>
++								<div id="collapseDictionariesIds" class="collapse hide" data-parent="#dictionariesaccordion">
++								  <div class="card-body">
++									<?php
++									echo $this->Form->control('dictionaries._ids', [
++										'type' => 'select',
++										'options' => $dictionaries,
++										'label' => false,
++										'class' => '',
++										'multiple' => 'checkbox'
++									]);
++									?>
++								  </div>
++								</div>
++							  </div>
++							</div>
++							<?php
++							echo $this->Form->input('tags', ['id'=>'entrytags']);
+ 							echo $this->Form->end(); 
+ 								?>
+ 							</div>
+@@ -204,6 +227,7 @@
+ 			  </div>
+ 			  <div class="col-sm-12 col-md-6 p-0">
+ 					<?php //
++						echo $this->element('words/edit-cover-media'); 
+ 						echo $this->element('words/usages-list'); 
+ 						/** /
+ 						/**/
+@@ -361,7 +385,7 @@ function saveTags(tagInputId)
+ 		}
+ 	});				
+ }
+-	$(document).ready(function() {
++	$(document).ready(function(e) {
+ 		/** /
+ 		 $("#entrytags").tagit({
+ 			 allowSpaces: true,
+@@ -382,12 +406,18 @@ function saveTags(tagInputId)
+ 				saveTags("#entrytags");
+ 			}
+ 		});
+-		/**/
+ 		var oDropdown = $("#choosecoverimg").msDropdown().data("dd");
++		oDropdown.refresh(); //or
++		/**/   
++		$.fn.selectpicker.Constructor.BootstrapVersion = '4';
++
++		$('#choosecoverimg').selectpicker();
++		$('#choosecoversound').selectpicker();
++
+ 		// ajax submit main form
+ 		$("#choosecoverimg").change(function(e){
+ 			e.preventDefault();
+-			var form = $('#mainwordeditform');
++			var form = $('#editcovermediacard');
+ 			var formData = form.serialize();
+ 			// send form with ajax
+ 			$.ajax({
+@@ -407,7 +437,7 @@ function saveTags(tagInputId)
+ 		});
+ 		$("#choosecoversound").change(function(e){
+ 			e.preventDefault();
+-			var form = $('#mainwordeditform');
++			var form = $('#editcovermediacard');
+ 			var formData = form.serialize();
+ 			// send form with ajax
+ 			$.ajax({
+@@ -658,6 +688,27 @@ function saveTags(tagInputId)
+ 			// do something…
+ 			$('.pairedselectslave').empty();
+ 		});  
++		
++			 
++		 $("#entrytags").tagit({
++			 allowSpaces: true,
++			 placeholderText: 'add tag',
++			afterTagAdded: function(event, ui) {
++					/* save Function or form submit */
++					// $("#wordeditformid").submit();
++					/**/
++				if(ui.duringInitialization !== true)
++				{
++					saveTags("#entrytags");
++				}
++			},
++			afterTagRemoved : function(event, ui) {
++					/* save Function or form submit */
++					// $("#wordeditformid").submit();
++					/**/
++				saveTags("#entrytags");
++			}
++		});
+ 	});
+ 	$("ul#side-nav-menu").append('<?= $newnavlink ?>');
+ </script>
+diff --git a/src/Template/LexicalEntries/index.ctp b/src/Template/LexicalEntries/index.ctp
+index 4b8add3..7824740 100755
+--- a/src/Template/LexicalEntries/index.ctp
++++ b/src/Template/LexicalEntries/index.ctp
+@@ -226,11 +226,17 @@
+ 		<?= $this->Form->create(NULL, ['horizontal'=>true,'url'=>['controller'=>'LexicalEntries','action'=>'add'],'id'=>'newentryform', 'class'=>'ajaxsubmitform', 'data-save-div'=>'.new-entry-saved','data-add-table'=>'#lexical-entry-list-table']) ?> 
+ 			<?php
+ 				//echo $this->Form->control('slug');
++				$showtrashedval = 0;
++				if(!EMPTY($finderoptions['deleted_view']))
++				{
++					$showtrashedval = $finderoptions['deleted_view'];
++				}
++				echo $this->Form->control('showtrashed', ['type'=>'hidden', 'value'=>$showtrashedval]);
+ 				echo $this->Form->control('entry_type', ['options'=>['word']]);
+ 				echo $this->Form->control('name', ['id'=>'entryname']);
+ 				echo $this->Form->control('translated');
+-				echo $this->Form->control('part_of_speech', ['options' => $valueSetArray['part_of_speech'], 'empty' => true]);
+-				echo $this->Form->control('language_id', ['options' => $languageslisted, 'empty' => true, 'id'=>'entrylanguages']);
++				//echo $this->Form->control('part_of_speech', ['options' => $valueSetArray['part_of_speech'], 'empty' => true]);
++				//echo $this->Form->control('language_id', ['options' => $languageslisted, 'empty' => true, 'id'=>'entrylanguages']);
+ 				//echo $this->Form->control('coverimg');
+ 				//echo $this->Form->control('coversound');
+ 				//echo $this->Form->control('tag_count');

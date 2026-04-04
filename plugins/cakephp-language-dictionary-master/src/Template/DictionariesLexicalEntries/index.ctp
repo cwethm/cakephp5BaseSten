@@ -1,0 +1,57 @@
+<?php
+/**
+ * @var \App\View\AppView $this
+ * @var \Cake\Datasource\EntityInterface[]|\Cake\Collection\CollectionInterface $dictionariesLexicalEntries
+ */
+?>
+<nav class="large-3 medium-4 columns" id="actions-sidebar">
+    <ul class="side-nav">
+        <li class="heading"><?= __('Actions') ?></li>
+        <li><?= $this->Html->link(__('New Dictionaries Lexical Entry'), ['action' => 'add']) ?></li>
+        <li><?= $this->Html->link(__('List Dictionaries'), ['controller' => 'Dictionaries', 'action' => 'index']) ?></li>
+        <li><?= $this->Html->link(__('New Dictionary'), ['controller' => 'Dictionaries', 'action' => 'add']) ?></li>
+        <li><?= $this->Html->link(__('List Lexical Entries'), ['controller' => 'LexicalEntries', 'action' => 'index']) ?></li>
+        <li><?= $this->Html->link(__('New Lexical Entry'), ['controller' => 'LexicalEntries', 'action' => 'add']) ?></li>
+    </ul>
+</nav>
+<div class="dictionariesLexicalEntries index large-9 medium-8 columns content">
+    <h3><?= __('Dictionaries Lexical Entries') ?></h3>
+    <table cellpadding="0" cellspacing="0">
+        <thead>
+            <tr>
+                <th scope="col"><?= $this->Paginator->sort('id') ?></th>
+                <th scope="col"><?= $this->Paginator->sort('dictionary_id') ?></th>
+                <th scope="col"><?= $this->Paginator->sort('lexical_entry_id') ?></th>
+                <th scope="col"><?= $this->Paginator->sort('created') ?></th>
+                <th scope="col"><?= $this->Paginator->sort('modified') ?></th>
+                <th scope="col" class="actions"><?= __('Actions') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($dictionariesLexicalEntries as $dictionariesLexicalEntry): ?>
+            <tr>
+                <td><?= $this->Number->format($dictionariesLexicalEntry->id) ?></td>
+                <td><?= $dictionariesLexicalEntry->has('dictionary') ? $this->Html->link($dictionariesLexicalEntry->dictionary->name, ['controller' => 'Dictionaries', 'action' => 'view', $dictionariesLexicalEntry->dictionary->id]) : '' ?></td>
+                <td><?= $dictionariesLexicalEntry->has('lexical_entry') ? $this->Html->link($dictionariesLexicalEntry->lexical_entry->name, ['controller' => 'LexicalEntries', 'action' => 'view', $dictionariesLexicalEntry->lexical_entry->id]) : '' ?></td>
+                <td><?= h($dictionariesLexicalEntry->created) ?></td>
+                <td><?= h($dictionariesLexicalEntry->modified) ?></td>
+                <td class="actions">
+                    <?= $this->Html->link(__('View'), ['action' => 'view', $dictionariesLexicalEntry->id]) ?>
+                    <?= $this->Html->link(__('Edit'), ['action' => 'edit', $dictionariesLexicalEntry->id]) ?>
+                    <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $dictionariesLexicalEntry->id], ['confirm' => __('Are you sure you want to delete # {0}?', $dictionariesLexicalEntry->id)]) ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <div class="paginator">
+        <ul class="pagination">
+            <?= $this->Paginator->first('<< ' . __('first')) ?>
+            <?= $this->Paginator->prev('< ' . __('previous')) ?>
+            <?= $this->Paginator->numbers() ?>
+            <?= $this->Paginator->next(__('next') . ' >') ?>
+            <?= $this->Paginator->last(__('last') . ' >>') ?>
+        </ul>
+        <p><?= $this->Paginator->counter(['format' => __('Page {{page}} of {{pages}}, showing {{current}} record(s) out of {{count}} total')]) ?></p>
+    </div>
+</div>

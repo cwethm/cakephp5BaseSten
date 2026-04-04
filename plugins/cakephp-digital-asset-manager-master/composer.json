@@ -1,0 +1,27 @@
+{
+    "name": "Cweth/DigitalAssetManager",
+    "description": "DigitalAssetManager plugin for CakePHP",
+    "type": "cakephp-plugin",
+    "require": {
+        "php": ">=5.5.9",
+        "cakephp/cakephp": ">=3.3.2 <4.0.0",
+        "php-ffmpeg/php-ffmpeg": "^0.10.0",
+		  "imagine/imagine": "0.6.*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "DigitalAssetManager\\": "src",
+            "FFMpeg\\": "./vendor/php-ffmpeg/php-ffmpeg/src",
+            "Imagine\\": "./vendor/imagine/imagine/lib"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "DigitalAssetManager\\Test\\": "tests",
+            "Cake\\Test\\": "./vendor/cakephp/cakephp/tests"
+        }
+    }
+}

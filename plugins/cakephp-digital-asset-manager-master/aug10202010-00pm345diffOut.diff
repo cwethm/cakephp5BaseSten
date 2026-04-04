@@ -1,0 +1,445 @@
+diff --git a/src/Controller/AssetsController.php b/src/Controller/AssetsController.php
+index 2c834a5..2144327 100755
+--- a/src/Controller/AssetsController.php
++++ b/src/Controller/AssetsController.php
+@@ -443,7 +443,7 @@ class AssetsController extends AppController
+ 	public function getDetailsPane($id = null, $assettype = null)
+ 	{
+         $asset = $this->Assets->get($id, [
+-            'contain' => ['CollectedAssets', 'Performers.Contributors', 'Authors.Contributors', 'Speakers.Contributors', 'Appearances.Contributors',  'Creators.Contributors', 'MetaInfos', 'Tags', 'AssetTypes', 'ImageAssets', 'FileAssets', 'MediaAssets', 'DocumentAssets', 'DataBlobs', 'Users']
++            'contain' => ['CollectedAssets','Attributions','Attributions.Contributors', 'Performers.Contributors', 'Authors.Contributors', 'Speakers.Contributors', 'Appearances.Contributors',  'Creators.Contributors', 'MetaInfos', 'Tags', 'AssetTypes', 'ImageAssets', 'FileAssets', 'MediaAssets', 'DocumentAssets', 'DataBlobs', 'Users']
+         ]);		
+  
+  
+@@ -1377,6 +1377,8 @@ class AssetsController extends AppController
+ 		{
+ 			$assetid = $id;
+ 		}
++		$crumbs = $this->Assets->find('path', ['for' => $assetid]);
++        $this->set('crumbs', $crumbs );
+ 
+ 		$asset = $this->Assets->find()
+ 		->where([
+@@ -1612,6 +1614,9 @@ class AssetsController extends AppController
+ 			])
+         		->contain( ['ParentAssets', 'AssetTypes', 'Users', 'AssetLink.Assets.FileAssets', 'AssetLink.Assets.ImageAssets', 'AssetLink.Assets.MediaAssets', 'AssetLink.Assets.DocumentAssets', 'FileAssets', 'ImageAssets', 'MediaAssets', 'DocumentAssets', 'CollectedAssets']);
+         
++		$crumbs = $this->Assets->find('path', ['for' => $folderid]);
++        $this->set('crumbs', $crumbs );
++
+         $assets = $this->paginate($assets);		
+         $this->set(compact('assets', 'folderid'));
+ 		$this->set('_serialize', $assets);
+diff --git a/src/Template/Assets/asset_list.ctp b/src/Template/Assets/asset_list.ctp
+index 84ee100..43336c6 100755
+--- a/src/Template/Assets/asset_list.ctp
++++ b/src/Template/Assets/asset_list.ctp
+@@ -3,6 +3,27 @@
+ 		echo $this->element('assets/view-list-paginate');
+ 	?>
+ </div>
++<div>
++<?php
++foreach($crumbs as $crumbrow)
++{
++	$this->Breadcrumbs->add(
++		$crumbrow->name,
++		'#',
++		[
++			'class' => 'li-crumb', 
++			'innerAttrs' => [
++				'data-folderid' => $crumbrow->id
++			]
++		]
++	); 
++}
++echo $this->Breadcrumbs->render(
++    ['class' => 'breadcrumb'],
++    ['separator' => '<i class="fa fa-angle-right"></i>']
++);
++?>
++</div>
+ <div class="filemanager" id="pagination-container">
+ 	<?php
+ 		if(!EMPTY($viewtype) AND $viewtype == 'sm')
+@@ -63,30 +84,6 @@
+       }
+     }); 
+     
+-$( document ).ready(function() {
+-	
+-	renamebrowsedialog.find('form').on( "submit", function( event ) {
+-		event.preventDefault();
+-		myform = new FormData(this);
+-		newFolder(myform, thisfolderid, viewtype); 
+-      	renamebrowsedialog.dialog('close');
+-	}); 
+-	var accordionsMenu = $('.cd-accordion-menu');
+-
+-	if( accordionsMenu.length > 0 ) {
+-		
+-		accordionsMenu.each(function(){
+-			var accordion = $(this);
+-			//detect change in the input[type="checkbox"] value
+-			accordion.on('change', 'input[type="checkbox"]', function(){
+-				var checkbox = $(this);
+-				 
+-				console.log(checkbox.prop('checked'));
+-				( checkbox.prop('checked') ) ? checkbox.siblings('ul').attr('style', 'display:none;').slideDown(300) : checkbox.siblings('ul').attr('style', 'display:block;').slideUp(300);
+-			});
+-		});
+-	}
+-});
+         	<?php
+         	echo 'var selectfield = ';
+         		if(!EMPTY($selectfield))
+@@ -189,5 +186,50 @@ $( document ).ready(function() {
+         console.log('clicked', this);
+     })
+ });
++
++
++$( document ).ready(function() {
++	
++	renamebrowsedialog.find('form').on( "submit", function( event ) {
++		event.preventDefault();
++		myform = new FormData(this);
++		newFolder(myform, thisfolderid, viewtype); 
++      	renamebrowsedialog.dialog('close');
++	}); 
++	var accordionsMenu = $('.cd-accordion-menu');
++
++	if( accordionsMenu.length > 0 ) {
++		
++		accordionsMenu.each(function(){
++			var accordion = $(this);
++			//detect change in the input[type="checkbox"] value
++			accordion.on('change', 'input[type="checkbox"]', function(){
++				var checkbox = $(this);
++				 
++				console.log(checkbox.prop('checked'));
++				( checkbox.prop('checked') ) ? checkbox.siblings('ul').attr('style', 'display:none;').slideDown(300) : checkbox.siblings('ul').attr('style', 'display:block;').slideUp(300);
++			});
++		});
++	}
++	  $("ul.breadcrumb a").click(function(event){
++	  		event.preventDefault(); 
++	  		var folderid = $(this).data('folderid');
++	  		var thisfolderid = folderid;
++				  		  
++	  		if(folderid == "bookmarks")
++	  		{
++		  		var popurl = '/digital-asset-manager/assets/bookmarks/0/'+viewtype+'/';
++		  		var butturl = '/digital-asset-manager/assets/north_buttons/0/bookmarks/';
++	  		}
++	  		else
++	  		{
++		  		var popurl = '/digital-asset-manager/assets/asset_list/'+viewtype+'/'+folderid+'/<?php echo $selectFuncNum; ?>';
++		  		var butturl = '/digital-asset-manager/assets/north_buttons/'+folderid+'/folder/';
++		  	}
++	  		ajaxPop(popurl, 'filesgohere',[]);
++	  		ajaxPop(butturl, 'layoutnorth',[]); 
++	  });
++	  
++});
+ </script>
+ 
+diff --git a/src/Template/Element/assets/deets/attributions_accordion.ctp b/src/Template/Element/assets/deets/attributions_accordion.ctp
+index 7c0837b..375f30d 100755
+--- a/src/Template/Element/assets/deets/attributions_accordion.ctp
++++ b/src/Template/Element/assets/deets/attributions_accordion.ctp
+@@ -1,68 +1,28 @@
+ <h3>credits</h3>
+ <div>
+ 	<p>
+-		<dl> 
+-					<?php
+-						if(!EMPTY($asset->performers))
++		<table class="table table-sm"> 
++			<thead>
++				<tr>
++					<th>type</th>
++					<th>contributor</th>
++				</tr>
++			</thead>
++			<tbody>
++				<?php
++					if(!EMPTY($asset->attributions))
++					{
++						foreach($asset->attributions as $credit)
+ 						{
+-							echo "<dt>performers:</dt>";
+-							$personlist = "";
+-							foreach($asset->performers as $credit)
+-							{ 
+-								$personlist .= "<dd>". $credit->contributor->name."</dd>"; 
+-							}
+-							echo $personlist;
++							echo "<tr>";
++							echo "<td>".$credit->type."</td>"; 
++							echo "<td>". $credit->contributor->name."</td>";  
++							echo "</tr>";
+ 						}
+-					?> 
+-					<?php
+-						if(!EMPTY($asset->authors))
+-						{
+-							echo "<dt>authors:</dt>";
+-							$personlist = "";
+-							foreach($asset->authors as $credit)
+-							{ 
+-								$personlist .= "<dd>". $credit->contributor->name."</dd>"; 
+-							}
+-							echo $personlist;
+-						}
+-					?> 
+-					<?php
+-						if(!EMPTY($asset->speakers))
+-						{
+-							echo "<dt>speakers:</dt>";
+-							$personlist = "";
+-							foreach($asset->speakers as $credit)
+-							{ 
+-								$personlist .= "<dd>". $credit->contributor->name."</dd>"; 
+-							}
+-							echo $personlist;
+-						}
+-					?> 
+-					<?php
+-						if(!EMPTY($asset->creators))
+-						{
+-							echo "<dt>creators:</dt>";
+-							$personlist = "";
+-							foreach($asset->creators as $credit)
+-							{ 
+-								$personlist .= "<dd>". $credit->contributor->name."</dd>"; 
+-							}
+-							echo $personlist;
+-						}
+-					?> 
+-					<?php
+-						if(!EMPTY($asset->appearances))
+-						{
+-							echo "<dt>appearances:</dt>";
+-							$personlist = "";
+-							foreach($asset->appearances as $credit)
+-							{ 
+-								$personlist .= "<dd>". $credit->contributor->name."</dd>"; 
+-							}
+-							echo $personlist;
+-						}
+-					?> 
+-		</dl>
++					} 
++				?> 
++			</tbody>
++		</table>
+ 
+ 		<?php echo $this->Form->create(null, [
+ 				'id' => 'addCreditForm',
+diff --git a/src/Template/Element/assets/deets/audio_deets_pane.ctp b/src/Template/Element/assets/deets/audio_deets_pane.ctp
+index 31092ea..0bb514b 100755
+--- a/src/Template/Element/assets/deets/audio_deets_pane.ctp
++++ b/src/Template/Element/assets/deets/audio_deets_pane.ctp
+@@ -30,7 +30,7 @@
+ 						</div>
+ 						<div id='viewdeets'>
+ 						<p><h5>name: <?php echo $asset['name']; ?></h5>
+-				<h5 style='font-size: 9px; line-height: 0.9;'>ownser: <?php echo $asset->user['username']; ?></h5>
++				<h5 style='font-size: 9px; line-height: 0.9;'>owner: <?php echo $asset->user['username']; ?></h5>
+ 						<h5>description:</h5>
+ 						<p><?php echo $asset['description']; ?></p>
+ 						<h5>mimetype:</h5>
+diff --git a/src/Template/Element/assets/deets/document_deets_pane.ctp b/src/Template/Element/assets/deets/document_deets_pane.ctp
+index 4bbd4b3..466f95c 100755
+--- a/src/Template/Element/assets/deets/document_deets_pane.ctp
++++ b/src/Template/Element/assets/deets/document_deets_pane.ctp
+@@ -58,6 +58,8 @@
+ 					 <?= $this->Form->end() ?>
+ 				</p>
+ 				</div>
++				
++				<?php echo $this->element('assets/deets/attributions_accordion'); ?>
+ 		</div>
+ 		
+ 		<script>
+diff --git a/src/Template/Element/assets/deets/image_deets_pane.ctp b/src/Template/Element/assets/deets/image_deets_pane.ctp
+index e37a014..7e368ca 100755
+--- a/src/Template/Element/assets/deets/image_deets_pane.ctp
++++ b/src/Template/Element/assets/deets/image_deets_pane.ctp
+@@ -20,7 +20,7 @@
+ 						</div>
+ 				<div id='viewdeets'>
+ 				<p><h5>name: <?php echo $asset['name']; ?></h5>
+-				<h5 style='font-size: 9px; line-height: 0.9;'>ownser: <?php echo $asset->user['username']; ?></h5>
++				<h5 style='font-size: 9px; line-height: 0.9;'>owner: <?php echo $asset->user['username']; ?></h5>
+ 				<h5>description:</h5>
+ 				<p><?php echo $asset['description']; ?></p>
+ 				<h5>mimetype:</h5>
+@@ -58,6 +58,9 @@
+ 					 <?= $this->Form->end() ?>
+ 				</p>
+ 				</div>
++				
++				<?php echo $this->element('assets/deets/attributions_accordion'); ?>
++				
+ 				<h3>exif data</h3>
+ 				<div>
+ 					<p>
+diff --git a/src/Template/Element/assets/folder-buttons.ctp b/src/Template/Element/assets/folder-buttons.ctp
+index 2da6649..2e1dc2b 100755
+--- a/src/Template/Element/assets/folder-buttons.ctp
++++ b/src/Template/Element/assets/folder-buttons.ctp
+@@ -1,20 +1,35 @@
+-<div class='topbuttons'>
+ <?php
+- 		echo $this->Html->link(__('home'), SITE_URL, array('class'=>'btn', 'data-fileid' => $fileid)); 
+- 		if( $this->AuthLink->isAuthorized('/digital-asset-manager/assets/add') )
+- 		{
+-		echo $this->Html->link(__('new Folder'),  '/digital-asset-manager/assets/add/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid));
+-		}
+-		if($this->AuthLink->isAuthorized('/digital-asset-manager/assets/flexsave') )
+-		{
+-		echo $this->Html->link(__('rename'),  '/digital-asset-manager/assets/flexsave' , array('class'=>'btn', 'data-fileid' => $fileid));
+-		}
+-		if( $this->AuthLink->isAuthorized( '/digital-asset-manager/assets/view/'.$fileid ) )
+-		{
+-		echo $this->Html->link(__('folder info'), '/digital-asset-manager/assets/view/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid)); 
+-		}
+-?>
+-<h1 style='display:inline;clear:right;margin-left:20px;'>Folder: <?php echo $parent['name']; ?></h1>
++	$this->Html->templates([
++    'icon' => '<i class="fa fa-{{type}}"></i>'
++]);
++?><div class='topbuttons'> 
++	<nav class="navbar navbar-expand-lg navbar-light m-0 p-0" id="navbar-northbuttons-nav" style="display:inline;float:left">
++		<?php //echo $this->Html->link(__('Dashboard'), ['controller'=>'Users', 'action'=>'dashboard', 'plugin'=>'Usermgmt'], ['class'=>'navbar-brand']);?>
++		
++		<div class="navbar-collapse collapse navbar-light m-0 p-0" id="navbar-northbuttons" style='float:left;'> 
++			<ul class='navbar-nav um-navbar m-0 p-0' style='display:inline;float:left;'>
++			<?php
++					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('home'), SITE_URL, array('class'=>'btn', 'data-fileid' => $fileid))."</li>"; 
++					if( $this->AuthLink->isAuthorized('/digital-asset-manager/assets/add') )
++					{
++					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('new Folder'),  '/digital-asset-manager/assets/add/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid))."</li>";
++					}
++					if($this->AuthLink->isAuthorized('/digital-asset-manager/assets/flexsave') )
++					{
++					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('rename'),  '/digital-asset-manager/assets/flexsave' , array('class'=>'btn', 'data-fileid' => $fileid))."</li>";
++					}
++					if( $this->AuthLink->isAuthorized( '/digital-asset-manager/assets/view/'.$fileid ) )
++					{
++					echo "<li class='nav-item dropdown' style='float:left;'>".$this->Html->link(__('folder info'), '/digital-asset-manager/assets/view/'.$fileid, array('class'=>'btn', 'data-fileid' => $fileid))."</li>"; 
++					}
++			?>
++			</ul>
++		</div>
++		<?php
++			echo $this->Form->button('i:bars', ['class'=>'navbar-toggler', 'data-target'=>'#navbar-northbuttons', 'aria-controls'=>'navbarNavDropdown', 'aria-expanded'=>'false', 'aria-label'=>'Toggle navigation',  'data-toggle'=>'collapse' ]);
++		?> 
++	</nav>  
++<h2 style='display:inline;float:right;margin-left:20px;'>Folder: <?php echo $parent['name']; ?></h1>
+ 
+ <div id="changename<?php echo $fileid; ?>">
+ 	<div class="assets form grid_12">
+diff --git a/src/Template/Layout/cleanbrowse.ctp b/src/Template/Layout/cleanbrowse.ctp
+index bf9b12a..18419d9 100755
+--- a/src/Template/Layout/cleanbrowse.ctp
++++ b/src/Template/Layout/cleanbrowse.ctp
+@@ -4,6 +4,11 @@
+ 	<title>STEN file browser</title>
+ <?php
+ 	echo $this->Html->css('//maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css'); 
++	/* Usermgmt Plugin CSS * /
++	echo $this->Html->css('/usermgmt/css/umstyle.css?q='.QRDN);
++	/* Bootstrap CSS */
++	echo $this->Html->css('/plugins/bootstrap/css/bootstrap.css?q='.QRDN);
++
+ 	echo $this->Html->css("//cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css");
+ 	echo $this->Html->css("//cdn.plyr.io/3.0.11/plyr.css");
+ 	echo $this->Html->css('DigitalAssetManager.jquery-ui');  
+@@ -19,6 +24,10 @@
+ 	
+ 	echo $this->Html->script("DigitalAssetManager.jquery");
+ 	echo $this->Html->script("DigitalAssetManager.jquery-ui");
++		/* Bootstrap JS */
++		echo $this->Html->script('/plugins/bootstrap/js/bootstrap.min.js?q='.QRDN);
++		/* Usermgmt Plugin JS */
++		echo $this->Html->script('/usermgmt/js/umscript.js?q='.QRDN);
+ 	echo $this->Html->script("//vjs.zencdn.net/6.2.8/video.js");
+ 	//echo $this->Html->script("//use.fontawesome.com/releases/v5.0.10/js/all.js");
+ 	echo $this->Html->script("tag-it");
+@@ -60,7 +69,7 @@
+ 		,	useStateCookie:				true
+ 		,	north__size:		50
+ 		,	north__resizable:	false 
+-		,  north__showOverflowOnHover: true
++		,  north__showOverflowOnHover: false
+ 		,  north__closable:	false 
+ 		,	south__size:		190
+ 		,  south__closable:	true 
+@@ -69,10 +78,11 @@
+ 		,	east__size:		300
+ 		,	east__maxSize:		300 
+ 		, east__togglerClass: "eastToggler"
++		, west__togglerClass: "westToggler"
+ 		, east__spacing_closed: 13
+ 		,	east__initClosed:	true
+ 		,  east__closable:	true 
+-		,  west__closable:	false 
++		,  west__closable:	true 
+ 		,	west__maxSize:		290
+ 		,	west__size:		290 
+ 		,	west__resizable:	false 
+diff --git a/webroot/css/styles.css b/webroot/css/styles.css
+index f086213..ee8d979 100755
+--- a/webroot/css/styles.css
++++ b/webroot/css/styles.css
+@@ -1173,6 +1173,28 @@ div.inner {
+ 	background-image: url('../img/arrow-left-50-13.png');
+ }
+ 
++/* */
++.westToggler
++{
++   content: '\f053';
++	border: 1px solid #BBB; /* match pane-border */
++	background-color: #BBB;
++	width: 13px;
++	overflow: visible;
++}
++.westToggler-open
++{
++	border: 1px solid #BBB; /* match pane-border */
++	background-color: #BBB;
++	background-image: url('../img/arrow-left-50-13.png');
++}
++.westToggler-closed
++{
++	border: 1px solid #BBB; /* match pane-border */
++	background-color: #BBB;
++	background-image: url('../img/arrow-right-50-6.png');
++}
++
+ .ui-dialog-titlebar-max
+ {
+ 	width: 20px;
+@@ -1594,4 +1616,17 @@ a.folders::after {
+   -webkit-transition: -webkit-transform 0.3s;
+   -moz-transition: -moz-transform 0.3s;
+   transition: transform 0.3s;
++}
++/**/
++
++ul.breadcrumbs-trail
++{
++	list-style-type: none;
++	padding: 0px;
++}
++ul.breadcrumbs-trail li
++{
++	list-style-type: none;
++	padding: 0px;
++	float:left;
+ }
+\ No newline at end of file
