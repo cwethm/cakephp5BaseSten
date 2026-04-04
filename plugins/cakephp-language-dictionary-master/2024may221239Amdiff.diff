@@ -1,0 +1,1180 @@
+diff --git a/src/Controller/Component/LanguageToolComponent.php b/src/Controller/Component/LanguageToolComponent.php
+index 8c7f92d..e029534 100755
+--- a/src/Controller/Component/LanguageToolComponent.php
++++ b/src/Controller/Component/LanguageToolComponent.php
+@@ -64,13 +64,13 @@ class LanguageToolComponent extends Component
+ 									{
+ 										foreach($v1 as $k2=>$v2)
+ 										{
+-											if($k=='?')
++											if($k=='?' && !is_array($v2))
+ 											{
+-												$filterParams[$k2][] = $v2;
++												$filterParams[$k2] = $v2;
+ 											}
+-											else
++											elseif($k!== $k1 && $k1!==$k2 && !is_array($v2)) 
+ 											{
+-												$filterParams[$k][$k1][] = $v2;
++												$filterParams[$k1] = $v2;
+ 											}
+ 											$arrvals .= $arrvalcommas.$v2;
+ 											$arrvalcommas = ',';
+@@ -78,7 +78,10 @@ class LanguageToolComponent extends Component
+ 									}
+ 									else
+ 									{
+-										$filterParams[$k][$k1] = $v1;
++										if($k!==$k1 && $k1 !== $k2 && !is_array($v1))
++										{
++											$filterParams[$k1] = $v1;
++										}
+ 										$arrvals = $v1;
+ 									}
+ 									if(!EMPTY($arrvals))
+@@ -92,7 +95,7 @@ class LanguageToolComponent extends Component
+ 						}
+ 						/**/
+ 					} else {
+-						if(!EMPTY($v))
++						if(!EMPTY($v) && $k !== $v && !is_array($v))
+ 						{
+ 							$filterParams[$k] = $v;
+ 							$concat = '&';
+@@ -103,5 +106,15 @@ class LanguageToolComponent extends Component
+ 		}
+ 		return $filterParams;
+     }
+-
++	public function arrayFlatten($arr,$out=[])
++	    {
++			foreach( $arr as $item ) {
++				if ( is_array( $item ) ) {
++					$out = $this->arrayFlatten( $out, $this->arrayFlatten( $item ) );
++				} else {
++					$out[] = $item;
++				}
++			}
++			return $out;
++		}
+ }
+diff --git a/src/Controller/LexicalEntriesController.php b/src/Controller/LexicalEntriesController.php
+index d6fc0ea..64a571e 100755
+--- a/src/Controller/LexicalEntriesController.php
++++ b/src/Controller/LexicalEntriesController.php
+@@ -278,7 +278,7 @@ public $searchFields = [
+ 			$finderoptions['old_page'] = $finderoptions['return_page'];
+ 			unset($finderoptions['return_page']);
+ 		}
+-		$filterParams = $this->LanguageTool->filterParams($finderoptions);
++		$filterParams = $this->LanguageTool->arrayFlatten($finderoptions, []);
+         $lexical_entries_table = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries');
+         $lexical_entry = $lexical_entries_table->newEntity();
+ 		if(EMPTY($finderoptions['search_ai']) && !EMPTY($finderoptions['search_q']))
+diff --git a/src/Controller/LexicalEntriesWordListsController.php b/src/Controller/LexicalEntriesWordListsController.php
+index 3ced9e9..91e446e 100755
+--- a/src/Controller/LexicalEntriesWordListsController.php
++++ b/src/Controller/LexicalEntriesWordListsController.php
+@@ -3,9 +3,15 @@ namespace LanguageDictionary\Controller;
+ 
+ use LanguageDictionary\Controller\AppController;
+ use Cake\Event\Event;
+-use Cake\Utility\Text;
+ use Cake\ORM\Table;
+ use Cake\ORM\TableRegistry;
++use Cake\Collection\Collection;
++use Cake\Utility\Hash;
++use Cake\Utility\Text;
++use Cake\I18n\Time;
++use App\Form\SearchForm;
++use Cake\Filesystem\Folder;
++use Cake\Filesystem\File;
+ /**
+  * LexicalEntriesWordLists Controller
+  *
+@@ -133,6 +139,16 @@ class LexicalEntriesWordListsController extends AppController
+ 	/**/
+ 	public function addEntriesTo($wlid=null)
+ 	{
++		$this->paginate = [
++			'LexicalEntries' => [
++				'scope' => 'lexical_entries',
++				'limit' => 25
++			],
++			'LexicalEntriesWordLists' => [
++				'scope' => 'lexical_entries_word_lists',
++				'limit' => 25
++			],
++		];
+         $this->request->allowMethod(['post', 'delete']);
+ 
+ 			$status = 403;
+@@ -141,12 +157,15 @@ class LexicalEntriesWordListsController extends AppController
+ 			  
+ 		/**/
+ 		$formdata =  $this->request->getData();	 
+-		var_dump($formdata);
+-		$addids = $formdata['lexical_entries_word_lists_ids'];
++		//var_dump($formdata);
++		$word_list_tagit_field = $formdata['word_list_id_tagit'];
++		unset($formdata['word_list_id_tagit']);
++		$addids = $formdata['LexicalEntriesWordLists.lexical_entries_word_lists_ids'];
+ 		if(!is_array($addids))
+ 		{
+ 			$addids = explode(",", $addids);
+ 		}
++		$savedids = [];
+ 		foreach($addids as $addid)
+ 		{
+ 			if(!EMPTY($addid))
+@@ -162,6 +181,7 @@ class LexicalEntriesWordListsController extends AppController
+ 				elseif ($this->LexicalEntriesWordLists->save($lexentwordlist)) {
+ 					$this->Flash->success(__('The word has been added.'));
+ 						$msg .= $addid.",";
++						$savedids[] = $addid;
+ 						$status = 200;
+ 				} else {
+ 					$this->Flash->error(__('The word could not be added. Please, try again.'));
+@@ -170,13 +190,20 @@ class LexicalEntriesWordListsController extends AppController
+ 				}
+ 			}
+ 		} 
+-	  $this->set([
+-		  'status' => $status,
+-		  'message' => $msg,
+-		  'errors' => $errors,
+-		  '_serialize' => ['status', 'message', 'errors']
+-	  ]); 
+-	  $this->set(compact('msg'));
++		$lexicalEntries = $this->LexicalEntriesWordLists->find('all')->where(['LexicalEntriesWordLists.lexical_entry_id IN' => $savedids, 'LexicalEntriesWordLists.word_list_id NOT' => [$wlid]])->contain(['LexicalEntries', 'LexicalEntries.Creator', 'LexicalEntries.Modifier', 'LexicalEntries.Sense', 'LexicalEntries.Sense.CoverImg', 'LexicalEntries.Sense.CoverSound', 'LexicalEntries.CanonicalForm','LexicalEntries.TranslateableAsForm']);
++		$lexicalEntries = $this->paginate($lexicalEntries, ['scope'=>'lexical_entries_word_lists']);
++	$this->set(compact('lexicalEntries'));
++	
++if($this->getRequest()->is('ajax')) {
++			$this->viewBuilder()->setLayout('ajax'); 
++			$this->render('LanguageDictionary.LexicalEntriesWordLists/ajax/add_entries_to');
++		}
++		else
++		{
++			return null;
++		}
++
++
+ 	}
+     /**
+      * Edit method
+@@ -306,4 +333,4 @@ class LexicalEntriesWordListsController extends AppController
+ 			return null;
+ 		}
+ 	}
+-}
++}
+\ No newline at end of file
+diff --git a/src/Controller/WordListsController.php b/src/Controller/WordListsController.php
+index 62ffd36..ece2935 100755
+--- a/src/Controller/WordListsController.php
++++ b/src/Controller/WordListsController.php
+@@ -3,7 +3,13 @@ namespace LanguageDictionary\Controller;
+ 
+ use LanguageDictionary\Controller\AppController;
+ use Cake\Event\Event;
++use Cake\ORM\Table;
++use Cake\ORM\TableRegistry;
++use Cake\Collection\Collection;
++use Cake\Utility\Hash;
+ use Cake\Utility\Text;
++use Cake\I18n\Time;
++use App\Form\SearchForm;
+ use Cake\Filesystem\Folder;
+ use Cake\Filesystem\File;
+ 
+@@ -16,6 +22,17 @@ use Cake\Filesystem\File;
+  */
+ class WordListsController extends AppController
+ {
++
++	public $dataEcclectors = [
++    'entryList' => [
++    	['select-all', ['class'=>'list-row-select-check-all', 'style'=>'width:15px']],
++        ['media', ['class'=>"thumbsndtd col-1"]],
++        ['LexicalEntries.name', ['sortable', 'class'=>'psorting col col-5'] ], 
++        ['LexicalEntries.translated', ['sortable', 'class'=>'psorting col col-5'] ],
++        ['⚙', ['class'=>'actions col-1']]
++    ]
++];
++
+     public function beforeFilter(Event $event)
+     {
+         parent::beforeFilter($event);
+@@ -30,6 +47,8 @@ class WordListsController extends AppController
+         $this->loadComponent('Paginator');
+    		$this->loadComponent('LanguageTool');
+    		$this->loadComponent('StenUiComponents.MediaFetch');
++   		$dataEcclector = $this->dataEcclectors['entryList'];
++		$this->set('dataEcclector', $dataEcclector);
+ 		// Passed arguments
+ 		$passedArgs = $this->request->getParam('pass');
+ 		$this->set('passedArgs', $passedArgs);
+@@ -74,7 +93,7 @@ class WordListsController extends AppController
+ 		{
+ 			$finderoptions['backUrl'] = $session->read('Nav.backUrl');
+ 		}
+-		$filterParams = $this->LanguageTool->filterParams($finderoptions);
++		$filterParams = $this->LanguageTool->arrayFlatten( $finderoptions, $out=[] );
+ 
+         $this->paginate = [
+ 			'LexicalEntries' => [
+diff --git a/src/Template/Element/data_table_general.ctp b/src/Template/Element/data_table_general.ctp
+index 047df64..9a53bb4 100755
+--- a/src/Template/Element/data_table_general.ctp
++++ b/src/Template/Element/data_table_general.ctp
+@@ -39,7 +39,8 @@
+ 				    </script>
+ 			    </div>
+ 			    </td> 
+-                <td class="col-1 col-lg-1" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($lexicalEntry->result_order) ?></td>           <td class="wordpopituptd col-4 col-lg-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($lexicalEntry->name) ?></td>
++                <td class="col-1 col-lg-1" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($lexicalEntry->result_order) ?></td>           
++                <td class="wordpopituptd col-4 col-lg-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($lexicalEntry->name) ?></td>
+                 <td class="wordpopituptd col-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($lexicalEntry->translated) ?></td>
+                 <td class="wordpopituptd d-none d-xl-table-cell col-xl-1"><?php
+                 if(EMPTY($lexicalEntry->trashed))
+diff --git a/src/Template/Element/entry_index_word_lists.ctp b/src/Template/Element/entry_index_word_lists.ctp
+old mode 100755
+new mode 100644
+index f55056e..c65988a
+--- a/src/Template/Element/entry_index_word_lists.ctp
++++ b/src/Template/Element/entry_index_word_lists.ctp
+@@ -27,8 +27,8 @@
+ 					</button>
+ 						<div class="dropdown-menu">
+ 							<div>
+-							<?= $this->Html->link(__('View'), ['controller' => 'WordLists', 'action' => 'view', $wordList->id],['class'=>'btn btn-view dropdown-item', 'data-bs-toggle'=>'modal','data-bs-target'=>'#wordlistslistmodal', 
+-							'data-title'=>'Word List View']) ?>
++							<?= $this->Html->link(__('View'), ['controller' => 'WordLists', 'action' => 'view', $wordList->id],['class'=>'btn btn-view dropdown-item', 
++							'data-title'=>'Word List View', 'target' => '_blank']) ?>
+ 							<?php /** / 
+ 								echo $this->Html->link(__('Open'), ['controller' => 'LexicalEntries', 'action' => 'index',],
+ 									['class'=>'btn btn-view dropdown-item word_list_open', 'data-word-list-id'=>$wordList->id ]
+diff --git a/src/Template/Element/pagination_table_general_lexial_entires_word_list.ctp b/src/Template/Element/pagination_table_general_lexial_entires_word_list.ctp
+old mode 100755
+new mode 100644
+index cd00ef4..cac5998
+--- a/src/Template/Element/pagination_table_general_lexial_entires_word_list.ctp
++++ b/src/Template/Element/pagination_table_general_lexial_entires_word_list.ctp
+@@ -48,59 +48,6 @@ $(document).ready(function() {
+ 				}
+ 			});		
+ /**/
+-	$('#updateWordListsLexicalEntriesIndex .pagination li a').click(function (event) {
+-		event.preventDefault();
+-		var thisHref = $(this).attr("href");
+-		if (!thisHref) {
+-			return false;
+-		}
+-		//  if( 1 )
+-		if( !$(this).hasClass('alink') &&  !$(this).hasClass('deleteActionLink')  )
+-		{
+-			$.ajax({
+-					type: 'post',
+-					data: <?php echo json_encode($finderoptions); ?>,
+-					url: thisHref+'<?php if(!EMPTY($addToUrl)){echo rawurldecode("&".$addToUrl); } ?>',
+-					beforeSend: function(xhr) {
+-						xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
+-						//$('#pagination-container').hide(23);
+-						$("#loading").show(20); 
+-					},
+-					success: function(response) {
+-						if (response.error) {
+-							alert(response.error);
+-							console.log(response.error);
+-						} 
+-						if(response.content)
+-						{
+-							$('#pagination-container').html(response.content);
+-						}
+-						else
+-						{
+-							//console.log(response);
+-							$('#pagination-container').html(response);
+-						}
+-					},
+-					error: function(e) {
+-						alert("An error occurred: " + e.responseText.message);
+-						console.log(e);
+-					},
+-					complete: function(string){
+-						document.body.scrollTop = 0;
+-						document.documentElement.scrollTop = 0;
+-						//$("#pagination-container").show(200); 
+-						$("#loading").hide(20); 
+-					} 
+-				});
+-			return false;
+-		}
+-		else
+-		{
+-			if(!$(this).hasClass('alink') && !$(this).hasClass('deleteActionLink'))
+-			{
+-				window.location.href = thisHref;
+-			}
+-		}
+-	});
++
+ });
+-</script>
++</script>
+\ No newline at end of file
+diff --git a/src/Template/Element/wordlist_entry_list.ctp b/src/Template/Element/wordlist_entry_list.ctp
+old mode 100755
+new mode 100644
+index 1d9840c..4e08c99
+--- a/src/Template/Element/wordlist_entry_list.ctp
++++ b/src/Template/Element/wordlist_entry_list.ctp
+@@ -5,67 +5,55 @@
+ /* **************************** /**/
+ ?> 
+ <?php 
+-	$this->Paginator->options(['model' => 'LexicalEntriesWordLists']);
+-	echo $this->Element('pagination_table_general_lexial_entires_word_list', ['paginationText'=>__('Number of Words')]);
++	//$this->Paginator->options(['model' => 'LexicalEntriesWordLists']);
++	echo $this->Element('pagination_table_general_lexial_entires_word_list', ['finderoptions'=>$finderoptions,'filterParams'=>$filterParams]);
+ ?>
+-	<?php echo $this->element('Usermgmt.paginator', ['updateDivId'=>'updateWordListsLexicalEntriesIndex']);?> 
+ <?php if(!empty($lexicalEntries	)) { ?>
+ <?php if(!empty($lexicalEntries	)) {
+ /**/   
+ }?>
+-			
+-	<table class="table table-bordered table-condensed table-hover table-sm" id="lexical-entry-word-lists-list-table" style="width:100%;">
+-		<thead>
+-		<tr>
+-			<th class="psorting thumbsnd"><?php echo  __('thumb'); ?>
+-			  <span class='list-row-multi-selector'>
+-			    <input type="checkbox" name="select-all"  id="select-all" class="regular-checkbox list-row-select-check-all" /><label for="select-all"></label>
+-			  </span><div class="listidsLog d-none"></div></th>
+-			<th class="psorting"><?php echo $this->Paginator->sort('LexicalEntries.name', __('Canonical Form'));?></th>
+-			<th class="psorting"><?php echo $this->Paginator->sort('LexicalEntries.translated', __('Translated Form'));?></th>
+-			<?php
+-				if($this->UserAuth->HP( 'LexicalEntries', 'edit')) 
+-				{?>  
+-			<th class=""><?= __('⚙') ?></th>
+-				<?php
+-				}
+-			?>
+-		</tr>
+-		</thead>
+-		<tbody>
++	<table cellpadding="0" cellspacing="0" class="data-table table table-striped table-hover table-bordered table-sm" id="lexical-entry-word-lists-list-table"> 
++       <?php
++         echo $this->Html->tableHeaders( $dataEcclector, ['class'=>'col-12'], []);
++       ?>
++      <tbody>
+ 		<?php 
+ 		foreach ($lexicalEntries as $entry)
+-		{
+-			if(EMPTY($entry->lexical_entry))
+-			{
+-				$entry->lexical_entry = $entry;
+-			}
+-			if(!EMPTY($entry->lexical_entry->trashed))
+-			{
+-				echo "<tr class='entry-list-row alert alert-danger' data-row-id='".$entry->id."'>";
+-			}
+-			else
+-			{
+-				echo "<tr class='entry-list-row' data-row-id='".$entry->id."'>";
+-			}
+-		?> 
+-			<td>
+-			
+-			<div id='listpreview<?php echo $entry->lexical_entry->id; ?>' class='thumbsnd'>
+-			  <span class='list-row-multi-selector'>
+-			    <input type="checkbox" name="data[LexicalEntriesWordLists][id][]" data-row-id="<?= $entry->id ?>" id="listmulticheckbox-<?= $entry->id ?>" class="regular-checkbox list-row-select-checkbox" /><label for="listmulticheckbox-<?= $entry->id ?>"></label>
+-			  </span>
+-			</div>
++		{ ?>
++            <tr class="entry-list-row col-12"data-row-id="<?php echo $entry->id; ?>" data-item-id="<?php echo $entry->id; ?>">
++                <td style="text-align: center; width:15px" class='col-1' >
++                    <input class="checkbox select-row list-row-select-checkbox" name="row-select-check-<?php echo $entry->id; ?>" data-input-id="ids" data-rows-group-id="lexical-entry-word-list-ids" type="checkbox">
++                </td>
++                <td class="thumbsndtd col-1 wordpopituptd" data-bs-toggle='modal' data-bs-target='#ModalBox'>
++                    <div class="thumbsnd entrypreview" data-word-id="<?php echo $entry->lexical_entry->id; ?>" data-img-id="<?php
++                            if(!EMPTY($entry->lexical_entry->sense->cover_img->id))
++                            {
++                                echo $entry->lexical_entry->sense->cover_img->id;
++                            }?>">
++                        <script>    
++                            $(document).ready(function() {
++                                <?php
++                                    if(!EMPTY($entry->lexical_entry->sense->cover_sound->id))
++                                    {
++                                    ?>
++                                        getCoverSound(<?php echo $entry->lexical_entry->sense->cover_sound->id; ?>, <?php echo $entry->lexical_entry->id; ?>, 'entrypreview');
++                                    <?php
++                                    }
++                                ?>
++                            });
++                        </script>
++                    </div>
++                </td>
++
++                <td class="wordpopituptd col-4 col-lg-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($entry->lexical_entry->name) ?></td>
++                <td class="wordpopituptd col-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($entry->lexical_entry->translated) ?></td>
+ 			
+-			</td> 
+-			<td class="wordpopituptd" data-entry-id="<?php echo $entry->lexical_entry->id; ?>"><?= h($entry->lexical_entry->name) ?></td>
+-			<td class="wordpopituptd" data-entry-id="<?php echo $entry->lexical_entry->id; ?>"><?= h($entry->lexical_entry->translated) ?></td>
+ 			<?php
+ 				if($this->UserAuth->HP( 'LexicalEntries', 'edit')) 
+ 				{?>  
+-			<td class="actions">
++			<td class="actions col-1">
+ 			  <div class="btn-group">
+-				<button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown">
++				<button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown">
+ 				   <?= __('⚙') ?>
+ 				</button>
+ 					<div class="dropdown-menu">
+@@ -88,68 +76,204 @@
+ 	</table>
+ 
+ <?php if(!empty($wordList->lexical_entries	)) {
+-echo $this->element('Usermgmt.pagination', ['paginationText'=>__('Number of Words')]);
++// echo $this->element('Usermgmt.pagination', ['paginationText'=>__('Number of Words')]);
+ ?>
+ <?php
+ }?>
+ <?php } ?>
+ <script>
+-	$(document).ready(function() {
+-		/**/
+-		$(".btn[data-target='delete']").click(function(event) {
+-			event.preventDefault(); 
+-			if(confirm('Are you sure you want to remove #'+$(this).data('item-id')+'?'))
+-			{
+-				deleteItem(this);
+-			}
+-			else``
+-			{
+-				return false;
+-			}
+-		});
+-	$("#lexical-entry-word-lists-list-table").on('change', '.list-row-select-check-all', function (event) {
+-	    $("input.list-row-select-checkbox").prop('checked', $(this).prop('checked') ); //('checked', $(this).prop('checked'));
+-		var idsList = "";
+-		var idsArr = [];
+-		var rowsSelected = 0;
+-		$('input.list-row-select-checkbox:checked').each(function(index){
+-			idsList += $(this).data('row-id')+",";
+-			rowsSelected = 1;
+-		})
+-		$('.listidsLog').html('');
+-		if(rowsSelected==1)
+-		{
+-			$('.list-multi-action').show(23);
+-		}
+-		else
+-		{
+-			$('.list-multi-action').hide(31);
+-		}
+-		$('.listidsLog').html(idsList);
+-		$('.idsinputfield').val(idsList);
+-		console.log(idsList);
+-	});
+-	$("#lexical-entry-word-lists-list-table").on('click', '.list-row-select-checkbox', function(event){
+-		var idsList = "";
+-		var idsArr = [];
+-		var rowsSelected = 0;
+-		$('input.list-row-select-checkbox:checked').each(function(index){
+-			idsList += $(this).data('row-id')+",";
+-			rowsSelected = 1;
+-		})
+-		$('.listidsLog').html('');
+-		if(rowsSelected==1)
+-		{
+-			$('.list-multi-action').show(23);
+-		}
+-		else
+-		{
+-			$('.list-multi-action').hide(31);
+-		}
+-		$('.listidsLog').html(idsList);
+-		$('.idsinputfield').val(idsList);
+-		console.log(idsList);
+-	});
+-	});
++    
++$(document).ready(function() {
++    
++    addImageToList('data-table', 'thumbsnd');
++    /**/
++    /**/
++    /**/
++    $('#pagination-container .psorting a').click(function (event) {
++        event.preventDefault();
++        var thisHref = $(this).attr("href");
++        if (!thisHref) {
++            return false;
++        }
++        //  if( 1 )
++        if( !$(this).hasClass('alink') &&  !$(this).hasClass('deleteActionLink')  )
++        {
++            $.ajax({
++                    type: 'post',
++                    data: <?php echo json_encode($finderoptions); ?>,
++                    url: thisHref+'<?php if(!EMPTY($addToUrl)){echo rawurldecode("&".$addToUrl); } ?>',
++                    beforeSend: function(xhr) {
++                        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
++                        //$('#pagination-container').hide(23);
++                        $("#loading").show(20); 
++                    },
++                    success: function(response) {
++                        if (response.error) {
++                            alert(response.error);
++                            console.log(response.error);
++                        } 
++                        if(response.content)
++                        {
++                            $('table#lexical-entry-word-lists-list-table tbody').prepend(response.content);
++                        }
++                        else
++                        {
++                            //console.log(response);
++                            //$('#pagination-container').html(response);
++                            $("table#lexical-entry-word-lists-list-table tbody").prepend(response);
++                        }
++                    },
++                    error: function(e) {
++                        alert("An error occurred: " + e.responseText.message);
++                        console.log(e);
++                    },
++                    complete: function(string){
++                        document.body.scrollTop = 0;
++                        document.documentElement.scrollTop = 0;
++                        //$("#pagination-container").show(200); 
++                        $("#loading").hide(20); 
++                    } 
++                });
++            return false;
++        }
++        else
++        {
++            if(!$(this).hasClass('alink') && !$(this).hasClass('deleteActionLink'))
++            {
++                window.location.href = thisHref;
++            }
++        }
++    });
++    $('#ModalBox').on('show.bs.modal', function (event) {
++            var thisword = $(event.relatedTarget) // Button that triggered the modal
++            var thisrow = thisword.parent() // Button that triggered the modal
++            var entryid = thisrow.data('row-id') // Extract info from data-* attributes 
++            // If necessary, you could initiate an AJAX request here (and then do the updating in a callback).
++            // Update the modal's content. We'll use jQuery here, but you could use a data binding library or other methods instead.
++            $.ajax({
++            type: "GET",
++            url: "<?= $this->Url->build([
++                 "plugin" => "LanguageDictionary",
++                 "controller" => "LexicalEntries",
++                 "action" => "wordPopup",
++                 ]) ?>/"+ entryid +"/",
++            success: function(data) {
++              // data is ur summary
++              $('#ModalBox div.modal-body').html(data); 
++            }
++            }); 
++            var modal = $(this) 
++        });
++        $('#ModalBox').on('hide.bs.modal', function (event) {
++              $('#ModalBox div.modal-body').html(''); 
++        }); 
++        
++});
++
++    function getCoverImg(coverimgid, wordid, prefix)
++    {
++        $.ajax({
++            type: "GET",
++            url: "/digital-asset-manager/assets/get-dam-thumbs",
++            data: "id=" + coverimgid+"&assettype=coverimg", // appears as $_GET['id'] @ your backend side
++            success: function(response) {
++              // data is ur summary
++              // $('#'+prefix+wordid).append(response); 
++              $('.'+prefix+'[data-word-id='+wordid+']').append(response); 
++
++            }
++        }); 
++     }
++     
++    function getCoverSound(coversndid, wordid, prefix)
++    {
++        $.ajax({
++            type: "GET",
++            url: "/digital-asset-manager/assets/get-dam-thumbs",
++            data: "id=" + coversndid+"&assettype=coversound", // appears as $_GET['id'] @ your backend side
++            success: function(response) {
++              // data is ur summary
++              $('.'+prefix+'[data-word-id='+wordid+']').prepend(response); 
++            }
++        }); 
++     }
+ </script>
+-	<?= $this->fetch('scriptBottom') ?>
+\ No newline at end of file
++
++<!-- DIALOG BOX w/ INNER-LAYOUT -->
++<!-- Modal -->
++<div class="modal fade" id="ModalBox" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
++  <div class="modal-dialog modal-lg" role="document">
++    <div class="modal-content">
++      <div class="modal-header bg-dark text-white">
++        <h4 class="modal-title text-start text-white" id="myModalLabel">Word Information</h4>
++        <button type="button" class=" bg-danger btn btn-close btn-danger float-end" data-bs-dismiss="modal" aria-label="Close"></button>
++      </div>
++      <div class="modal-body">
++        ...
++      </div>
++      <div class="modal-footer bg-secondary">
++        <button type="button" class="btn btn-secondary text-white" data-bs-dismiss="modal">Close</button>
++      </div>
++    </div>
++  </div>
++</div>
++
++<script>
++    $(document).ready(function() {
++        /**/
++        $(".btn[data-target='delete']").click(function(event) {
++            event.preventDefault(); 
++            if(confirm('Are you sure you want to remove #'+$(this).data('item-id')+'?'))
++            {
++                deleteItem(this);
++            }
++            else``
++            {
++                return false;
++            }
++        });
++    $("#lexical-entry-word-lists-list-table").on('change', '.list-row-select-check-all', function (event) {
++        $("input.list-row-select-checkbox").prop('checked', $(this).prop('checked') ); //('checked', $(this).prop('checked'));
++        var idsList = "";
++        var idsArr = [];
++        var rowsSelected = 0;
++        $('input.list-row-select-checkbox:checked').each(function(index){
++            idsList += $(this).data('row-id')+",";
++            rowsSelected = 1;
++        })
++        $('.listidsLog').html('');
++        if(rowsSelected==1)
++        {
++            $('.list-multi-action').show(23);
++        }
++        else
++        {
++            $('.list-multi-action').hide(31);
++        }
++        $('.listidsLog').html(idsList);
++        $('.idsinputfield').val(idsList);
++        console.log(idsList);
++    });
++    $("#lexical-entry-word-lists-list-table").on('click', '.list-row-select-checkbox', function(event){
++        var idsList = "";
++        var idsArr = [];
++        var rowsSelected = 0;
++        $('input.list-row-select-checkbox:checked').each(function(index){
++            idsList += $(this).data('row-id')+",";
++            rowsSelected = 1;
++        })
++        $('.listidsLog').html('');
++        if(rowsSelected==1)
++        {
++            $('.list-multi-action').show(23);
++        }
++        else
++        {
++            $('.list-multi-action').hide(31);
++        }
++        $('.listidsLog').html(idsList);
++        $('.idsinputfield').val(idsList);
++        console.log(idsList);
++    });
++    });
++</script>
+\ No newline at end of file
+diff --git a/src/Template/LexicalEntries/index.ctp b/src/Template/LexicalEntries/index.ctp
+index 62dee4a..86e4efc 100755
+--- a/src/Template/LexicalEntries/index.ctp
++++ b/src/Template/LexicalEntries/index.ctp
+@@ -13,7 +13,7 @@
+ 	      'prevDisabled' => '',
+ 	      'nextDisabled' => '',
+ 	      'number' => '<li class="page-item"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
+-	      'current' => '<li class="page-item active"><em><a class="page-link" href="">{{text}}</a></em></li>',
++	      'current' => '<li class="page-item active"><em><a class="page-link active" href="">{{text}}</a></em></li>',
+ 	      'nextActive' => '<li class="page-item next"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
+ 	      'last' => '<li class="page-item last"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
+ 	  ]);
+diff --git a/src/Template/LexicalEntriesWordLists/add_entries_to.ctp b/src/Template/LexicalEntriesWordLists/add_entries_to.ctp
+index 9cf182d..1e4229e 100755
+--- a/src/Template/LexicalEntriesWordLists/add_entries_to.ctp
++++ b/src/Template/LexicalEntriesWordLists/add_entries_to.ctp
+@@ -4,6 +4,58 @@
+  * @var \Cake\Datasource\EntityInterface $lexicalEntriesWordList
+  */
+ ?>
+-<?php
+-	echo $msg;
+-?>
+\ No newline at end of file
++<?php 
++		foreach ($lexicalEntries as $entry)
++		{ ?>
++            <tr class="entry-list-row col-12"data-row-id="<?php echo $entry->id; ?>" data-item-id="<?php echo $entry->id; ?>">
++                <td style="text-align: center; width:15px" class='col-1' >
++                    <input class="checkbox select-row list-row-select-checkbox" data-input-id="ids" data-rows-group-id="lexical-entry-word-list-ids" type="checkbox">
++                </td>
++                <td class="thumbsndtd col-1 wordpopituptd" data-bs-toggle='modal' data-bs-target='#ModalBox'>
++                    <div class="thumbsnd entrypreview" data-word-id="<?php echo $entry->lexical_entry->id; ?>" data-img-id="<?php
++                            if(!EMPTY($entry->lexical_entry->sense->cover_img->id))
++                            {
++                                echo $entry->lexical_entry->sense->cover_img->id;
++                            }?>">
++                        <script>    
++                            $(document).ready(function() {
++                                <?php
++                                    if(!EMPTY($entry->lexical_entry->sense->cover_sound->id))
++                                    {
++                                    ?>
++                                        getCoverSound(<?php echo $entry->lexical_entry->sense->cover_sound->id; ?>, <?php echo $entry->lexical_entry->id; ?>, 'entrypreview');
++                                    <?php
++                                    }
++                                ?>
++                            });
++                        </script>
++                    </div>
++                </td>
++
++                <td class="wordpopituptd col-4 col-lg-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($entry->lexical_entry->name) ?></td>
++                <td class="wordpopituptd col-4" data-bs-toggle='modal' data-bs-target='#ModalBox'><?= h($entry->lexical_entry->translated) ?></td>
++			
++			<?php
++				if($this->UserAuth->HP( 'LexicalEntries', 'edit')) 
++				{?>  
++			<td class="actions col-1">
++			  <div class="btn-group">
++				<button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown">
++				   <?= __('⚙') ?>
++				</button>
++					<div class="dropdown-menu">
++							<?= $this->Html->link(__('Remove form list'), ['controller' => 'LexicalEntriesWordLists', 'action' => 'ajax-delete', $entry->id], [ 'class'=>'btn btn-delete dropdown-item deleteActionLink', 'target'=>'_blank', 'data-target'=>'delete', 'data-item-id'=>$entry->id, 'data-table-name'=>'language-dictionary/lexical-entries-word-lists', 'data-deleted-view'=>0]) ?> 
++							<?php
++							if($this->UserAuth->HP( 'LexicalEntries', 'edit', 'LanguageDictionary')) 
++							{?> 
++							<?= $this->Form->postLink(__('✎'), ['controller' => 'LexicalEntries', 'action' => 'edit', $entry->lexical_entry->id], [ 'data'=>['closetab'=>'close'],'class'=>'actionlink dropdown-item', 'escape'=>false, 'target'=>'_blank']) ?>
++							<?php
++							} ?>
++					</div>
++				</div>
++			</td>
++				<?php
++				}
++			?>
++		</tr> 
++<?php } ?>
+\ No newline at end of file
+diff --git a/src/Template/WordLists/ajax/view.ctp b/src/Template/WordLists/ajax/view.ctp
+index a3f2658..f13d12b 100755
+--- a/src/Template/WordLists/ajax/view.ctp
++++ b/src/Template/WordLists/ajax/view.ctp
+@@ -78,7 +78,7 @@
+     </div>
+     <div class="related">
+         <h4><?= __('Related Lexical Entries') ?></h4>
+-        <div id="updateWordListsLexicalEntriesIndex">
++        <div id="pagination-container">
+         <?php
+             echo "<div id='list-multiple-delete-action-form' class='list-multi-action ui-state-default'>";
+                 echo $this->Form->create(NULL, ['id'=>'list-delete-all-multi-form','url' => ['controller'=>'lexical-entries-word-lists', 'action' => 'ajax-delete-all']]);
+@@ -172,7 +172,7 @@ function onRemoveTag(e){
+ 
+ // on character(s) added/removed (user is typing/deleting)
+ function onInput(e){
+-    console.log("onInput: ", e.detail);
++    console.log("onChange: ", e.detail);
+     tagify.whitelist = null; // reset current whitelist
+     tagify.loading(true) // show the loader animation
+ 
+diff --git a/src/Template/WordLists/view.ctp b/src/Template/WordLists/view.ctp
+old mode 100755
+new mode 100644
+index 44324ea..bfaceb8
+--- a/src/Template/WordLists/view.ctp
++++ b/src/Template/WordLists/view.ctp
+@@ -1,106 +1,125 @@
+ <?php
+ /**
+  * @var \App\View\AppView $this
+- * @var \Cake\Datasource\EntityInterface $wordList
++ * @var \Cake\Datasource\EntityInterface[]|\Cake\Collection\CollectionInterface $lexicalEntries
+  */
+-?> 
+-<div id="updateWordListsLexicalEntriesIndex">
+-<div class="wordLists view col-12 columns modalviewer">
+-    <h3><?= h($wordList->name) ?></h3>
+-    <table class="vertical-table"> 
+-        <tr>
+-            <th scope="row"><?= __('User') ?></th>
+-            <td><?= $wordList->has('user') ? $this->Html->link($wordList->user->id, ['plugin'=>'Usermgmt','controller' => 'Users', 'action' => 'view', $wordList->user->id]) : '' ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('List Type') ?></th>
+-            <td><?= h($wordList->list_type) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Name') ?></th>
+-            <td><?= h($wordList->name) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Description') ?></th>
+-            <td><?= h($wordList->description) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Id') ?></th>
+-            <td><?= $this->Number->format($wordList->id) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Tag Count') ?></th>
+-            <td><?= $this->Number->format($wordList->tag_count) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Created By') ?></th>
+-            <td><?= $this->Number->format($wordList->created_by) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Modified By') ?></th>
+-            <td><?= $this->Number->format($wordList->modified_by) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Trashed') ?></th>
+-            <td><?= h($wordList->trashed) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Created') ?></th>
+-            <td><?= h($wordList->created) ?></td>
+-        </tr>
+-        <tr>
+-            <th scope="row"><?= __('Modified') ?></th>
+-            <td><?= h($wordList->modified) ?></td>
+-        </tr>
+-    </table>
+-    <div>
+-    <?php 
+-       // echo $this->Html->link(__('add words to list'), ['controller' => 'LexicalEntriesWordLists', 'action' => 'addEntriesTo', $wordList->id], ['class'=>'btn modalformpopper alert alert-info', 'data-toggle'=>'modal', 'data-target'=>'#lexicalentrieswordlistsformmodal', 'data-title'=>'add entries tolist', 'data-add-table'=>'#notablepersists', 'data-save-div'=>'.addentriestosavediv', 'data-row-id'=>$wordList->id]); 
+-    
+-        echo $this->Form->create(null, ['horizontal'=>true,'url'=>['controller'=>'LexicalEntriesWordLists','action'=>'addEntriesTo', $wordList->id],'id'=>'addwordlistswordform', 'class'=>'ajaxsubmitform', 'data-save-div'=>'.new-entry-saved','data-add-table'=>'#']);
+- // echo $this->Form->textarea('wordlists-lexical-entries-ids', [ 'class'=>'textareaTagifyField']); 
++        $this->Paginator->options([
++            'model' => 'LexicalEntriesWordLists'
++        ]);
++      // Change a template
++      $this->Paginator->setTemplates([
++          'first' => '<li class="page-item first"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
++          'prevActive' => '<li class="page-item prev"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
++          'prevDisabled' => '',
++          'nextDisabled' => '',
++          'number' => '<li class="page-item"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
++          'current' => '<li class="page-item active"><em><a class="page-link active" href="">{{text}}</a></em></li>',
++          'nextActive' => '<li class="page-item next"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
++          'last' => '<li class="page-item last"><em><a class="page-link" href="{{url}}">{{text}}</a></em></li>',
++      ]);
++    // removed pagination section to be in its own block
+ ?>
+-<input
+-  type="text"
+-  name='word_list_id_tagit'
+-  class='tokenInput'   
+-  placeholder='write some tags' 
+-  value='css, html, javascript, css'
+-  data-blacklist='.NET,PHP' >
+-  <button class="tags--removeAllBtn" type="button">Remove all these tags ⬆</button>  
+-<?php
+-        echo  $this->Form->control('lexical_entries_word_lists_ids', ['type'=>'hidden']);
+-        echo  $this->Form->control('word_list_id', ['type'=>'hidden','value'=>$wordList->id]);
+-        echo  $this->Form->submit(__('add words to list'));
+-        echo  $this->Form->end();
+-    ?>
+-    <div class='new-entry-saved'></div> 
++<div class='row'>
++    <div class="WordLists index col-6 col content">
++    <h3><?= h($wordList->name) ?></h3>
++        <table class="vertical-table"> 
++            <tr>
++                <th scope="row"><?= __('User') ?></th>
++                <td><?= $wordList->has('user') ? $this->Html->link($wordList->user->id, ['plugin'=>'Usermgmt','controller' => 'Users', 'action' => 'view', $wordList->user->id]) : '' ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('List Type') ?></th>
++                <td><?= h($wordList->list_type) ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('Name') ?></th>
++                <td><?= h($wordList->name) ?></td>
++            </tr>
++            <tr>
++                <th scope="row" class="d-none"><?= __('Description') ?></th>
++                <td><?= h($wordList->description) ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('Id') ?></th>
++                <td><?= $this->Number->format($wordList->id) ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('Tag Count') ?></th>
++                <td><?= $this->Number->format($wordList->tag_count) ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('Created By') ?></th>
++                <td><?= $this->Number->format($wordList->created_by) ?></td>
++            </tr>
++            <tr>
++                <th scope="row"><?= __('Modified By') ?></th>
++                <td><?= $this->Number->format($wordList->modified_by) ?></td>
++            </tr>
++        </table>
+     </div>
+-    <div class="related">
+-        <h4><?= __('Related Lexical Entries') ?></h4>
+-        <div id="updateWordListsLexicalEntriesIndex">
+-        <?php
+-            echo "<div id='list-multiple-delete-action-form' class='list-multi-action ui-state-default'>";
+-                echo $this->Form->create(NULL, ['id'=>'list-delete-all-multi-form','url' => ['controller'=>'lexical-entries-word-lists', 'action' => 'ajax-delete-all']]);
+-                echo $this->Form->control('ids', ['type'=>'hidden', 'class'=>'idsinputfield', 'id'=>'list-delete-all-ids']);
+-                echo $this->Form->button($this->Html->icon('trash').' remove selected words from list', ['type' => 'submit','id'=>'list-ajax-delete-all-action']);
+-                echo $this->Form->end();
+-                //echo $this->Form->postLink(__('Delete All'), ['controller' => 'LexicalEntries', 'action' => 'ajax-delete-all' ], ['id'=>'ajax-delete-all-action', 'class'=>'btn', 'target'=>'_blank', 'data-target'=>'delete-all', 'data-table-name'=>'language-dictionary/lexical-entries' ]);
+-            echo "</div>";
++    <div class="col-6">
++        <div>
++            <?php 
++               // echo $this->Html->link(__('add words to list'), ['controller' => 'LexicalEntriesWordLists', 'action' => 'addEntriesTo', $wordList->id], ['class'=>'btn modalformpopper alert alert-info', 'data-toggle'=>'modal', 'data-target'=>'#lexicalentrieswordlistsformmodal', 'data-title'=>'add entries tolist', 'data-add-table'=>'#notablepersists', 'data-save-div'=>'.addentriestosavediv', 'data-row-id'=>$wordList->id]); 
++            
++                echo $this->Form->create('LexicalEntriesWordLists', ['horizontal'=>true,'url'=>['controller'=>'LexicalEntriesWordLists','action'=>'addEntriesTo', $wordList->id],'id'=>'addwordlistswordform', 'class'=>'ajaxsubmitform', 'data-save-div'=>'.new-entry-saved','data-add-table'=>'#']);
++         // echo $this->Form->textarea('wordlists-lexical-entries-ids', [ 'class'=>'textareaTagifyField']); 
+         ?>
+-        <?php if (!empty($wordList->lexical_entries)): ?>
++<?php
++    echo $this->Form->radio('language_id', [ 1 => 'Secwepemctsin', 2 => 'English'], ['class'=>'list_entry_search_language_select']);
++?>
++        <input
++          type="text"
++          name='word_list_id_tagit'
++          class='tokenInput'   
++          placeholder='write some tags' 
++          value=''
++          data-blacklist='' >
++          <button class="tags--removeAllBtn" type="button">Remove all these tags ⬆</button>  
+         <?php
+-            echo $this->Element('wordlist_entry_list');
+-        ?>
+-        <?php endif; ?>
++                echo  $this->Form->control('LexicalEntriesWordLists.lexical_entries_word_lists_ids', ['id'=>'lexical_entries_word_lists_ids', 'type'=>'hidden','value'=>'']);
++                echo  $this->Form->control('LexicalEntriesWordLists.word_list_id', ['type'=>'hidden','value'=>$wordList->id]);
++                echo  $this->Form->submit(__('add words to list'));
++                echo  $this->Form->end();
++            ?>
++            <div class='new-entry-saved'></div> 
++            </div>
++    </div>
++    <div class="row">
++        <div class="col-12">
+         </div>
+     </div>
+ </div>
++<div class='row'>
++    <div class="index col-12 col">
++    <?php
++       echo "<div id='list-multiple-delete-action-form' class='list-multi-action ui-state-default'>";
++        echo $this->Form->create(NULL, ['id'=>'list-delete-all-multi-form','url' => ['controller'=>'lexical-entries-word-lists', 'action' => 'ajax-delete-all']]);
++        echo $this->Form->control('ids', ['type'=>'hidden', 'class'=>'idsinputfield', 'id'=>'list-delete-all-ids']);
++        echo $this->Form->button($this->Html->icon('trash').' remove selected words from list', ['type' => 'submit','id'=>'list-ajax-delete-all-action']);
++        echo $this->Form->end();
++        //echo $this->Form->postLink(__('Delete All'), ['controller' => 'LexicalEntries', 'action' => 'ajax-delete-all' ], ['id'=>'ajax-delete-all-action', 'class'=>'btn', 'target'=>'_blank', 'data-target'=>'delete-all', 'data-table-name'=>'language-dictionary/lexical-entries' ]);
++        echo "</div>";
++      ?>
+ 
+-<script> 
+-// $(document).ready(function() {
+-    var inputElm = document.querySelector('input[name=word_list_id_tagit]'),
+-    whitelist = ["A# .NET", "A# (Axiom)", "A-0 System", "A+", "A++", "ABAP", "ABC", "ABC ALGOL", "ABSET", "ABSYS", "ACC", "Accent", "Ace DASL", "ACL2", "Avicsoft", "ACT-III", "Action!", "ActionScript", "Ada", "Adenine", "Agda", "Agilent VEE", "Agora", "AIMMS", "Alef", "ALF", "ALGOL 58", "ALGOL 60", "ALGOL 68", "ALGOL W", "Alice", "Alma-0", "AmbientTalk", "Amiga E", "AMOS", "AMPL", "Apex (Salesforce.com)", "APL", "AppleScript", "Arc", "ARexx", "Argus", "AspectJ", "Assembly language", "ATS", "Ateji PX", "AutoHotkey", "Autocoder", "AutoIt", "AutoLISP / Visual LISP", "Averest", "AWK", "Axum", "Active Server Pages", "ASP.NET", "B", "Babbage", "Bash", "BASIC", "bc", "BCPL", "BeanShell", "Batch (Windows/Dos)", "Bertrand", "BETA", "Bigwig", "Bistro", "BitC", "BLISS", "Blockly", "BlooP", "Blue", "Boo", "Boomerang", "Bourne shell (including bash and ksh)", "BREW", "BPEL", "B", "C--", "C++ – ISO/IEC 14882", "C# – ISO/IEC 23270", "C/AL", "Caché ObjectScript", "C Shell", "Caml", "Cayenne", "CDuce", "Cecil", "Cesil", "Céu", "Ceylon", "CFEngine", "CFML", "Cg", "Ch", "Chapel", "Charity", "Charm", "Chef", "CHILL", "CHIP-8", "chomski", "ChucK", "CICS", "Cilk", "Citrine (programming language)", "CL (IBM)", "Claire", "Clarion", "Clean", "Clipper", "CLIPS", "CLIST", "Clojure", "CLU", "CMS-2", "COBOL – ISO/IEC 1989", "CobolScript – COBOL Scripting language", "Cobra", "CODE", "CoffeeScript", "ColdFusion", "COMAL", "Combined Programming Language (CPL)", "COMIT", "Common Intermediate Language (CIL)", "Common Lisp (also known as CL)", "COMPASS", "Component Pascal", "Constraint Handling Rules (CHR)", "COMTRAN", "Converge", "Cool", "Coq", "Coral 66", "Corn", "CorVision", "COWSEL", "CPL", "CPL", "Cryptol", "csh", "Csound", "CSP", "CUDA", "Curl", "Curry", "Cybil", "Cyclone", "Cython", "Java", "Javascript", "M2001", "M4", "M#", "Machine code", "MAD (Michigan Algorithm Decoder)", "MAD/I", "Magik", "Magma", "make", "Maple", "MAPPER now part of BIS", "MARK-IV now VISION:BUILDER", "Mary", "MASM Microsoft Assembly x86", "MATH-MATIC", "Mathematica", "MATLAB", "Maxima (see also Macsyma)", "Max (Max Msp – Graphical Programming Environment)", "Maya (MEL)", "MDL", "Mercury", "Mesa", "Metafont", "Microcode", "MicroScript", "MIIS", "Milk (programming language)", "MIMIC", "Mirah", "Miranda", "MIVA Script", "ML", "Model 204", "Modelica", "Modula", "Modula-2", "Modula-3", "Mohol", "MOO", "Mortran", "Mouse", "MPD", "Mathcad", "MSIL – deprecated name for CIL", "MSL", "MUMPS", "Mystic Programming L"];
++    </div>
++</div>
++<div class='row'>
++    <div class="LexicalEntriesWordLists index col-9 col content">
++        <div class="m-0 p-o" id="pagination-container">
++            <?php 
++               //echo $this->Element('min_entries_list'); 
++               echo $this->Element('wordlist_entry_list', ['finderoptions'=>$finderoptions]); 
++            ?>
++        </div>
++    </div>
++    <div class='col-3'>
++        <p> </p>
++    </div>
++</div>
++<script>
++  var inputElm = document.querySelector('input[name=word_list_id_tagit]'),
++    whitelist = [];
+ 
+ // initialize Tagify on the above input node reference
+ var tagify = new Tagify(inputElm, {
+@@ -161,7 +180,11 @@ var mockAjax = (function mockAjax(){
+ // tag added callback
+ function onAddTag(e){
+     console.log("onAddTag: ", e.detail);
++    console.log("onAddTag lexical_entry_id:", e.detail.data.id);
+     console.log("original input value: ", inputElm.value)
++    var ids_field = document.getElementById("lexical_entries_word_lists_ids");
++    var idlist = ids_field.value+','+e.detail.data.id;
++    ids_field.value = idlist.replace(/^,/g, "");
+     tagify.off('add', onAddTag) // exmaple of removing a custom Tagify event
+ }
+ 
+@@ -175,7 +198,7 @@ function onInput(e){
+     console.log("onInput: ", e.detail);
+     tagify.whitelist = null; // reset current whitelist
+     tagify.loading(true) // show the loader animation
+-
++    var langid = $("input.list_entry_search_language_select[name='language_id']:checked").val();
+     // get new whitelist from a delayed mocked request (Promise)
+     // mockAjax()
+     //     .then(function(result){
+@@ -188,12 +211,13 @@ function onInput(e){
+     //     })
+     //     .catch(err => tagify.dropdown.hide())
+     $.ajax({
++        
+         url: '/language-dictionary/lexical-entries/add-auto-complete',
+         method: 'get',
+         dataType: 'json',
+         data: {
+             term: e.detail.value,
+-            language: "1,2"
++            language: langid
+         },
+         beforeSend: function(xhr) {
+             //WLcontrol.clearOptions();
+@@ -221,6 +245,7 @@ function onTagEdit(e){
+ // invalid tag added callback
+ function onInvalidTag(e){
+     console.log("onInvalidTag: ", e.detail);
++    console.log("onInvalidTag data-d?: ", e.detail.data.id);
+ }
+ 
+ // invalid tag added callback
+@@ -230,19 +255,63 @@ function onTagClick(e){
+ }
+ 
+ function onTagifyFocusBlur(e){
+-    console.log(e.type, "event fired")
++    console.log(e.type, "event fired");
++    console.log("e.data: ", e.detail );
++    console.log("e.data: ", e.data );
+ }
+ 
+ function onDropdownSelect(e){
+-    console.log("onDropdownSelect: ", e.detail)
+-    console.log("onDropdownSelect data-d?: ", e.detail.data.id)
+-
+-  var ids_field = document.getElementById("lexical-entries-word-lists-ids");
++    console.log("onDropdownSelect: ", e.detail);
++    console.log("onDropdownSelect data-d?: ", e.detail.data.id);
++    var ids_field = document.getElementById("LexicalEntriesWordLists[lexical_entries_word_lists_ids]");
+     var idlist = ids_field.value+','+e.detail.data.id;
+-    ids_field.value = idlist.replace(/^,/g, "");;
++    ids_field.value = idlist.replace(/^,/g, "");
+ }
+-
+-// });  
++    $(document).ready(function() {
++        $('th.list-row-select-check-all').html("<input type='checkbox' name='list-row-select-check-all' class='list-row-select-check-all'>");
++    $("#lexical-entry-word-lists-list-table").on('change', '.list-row-select-check-all', function (event) {
++        $("input.list-row-select-checkbox").prop('checked', $(this).prop('checked') ); //('checked', $(this).prop('checked'));
++        var idsList = "";
++        var idsArr = [];
++        var rowsSelected = 0;
++        $('input.list-row-select-checkbox:checked').each(function(index){
++            idsList += $(this).closest('tr').data('row-id')+",";
++            rowsSelected = 1;
++        })
++        $('.listidsLog').html('');
++        if(rowsSelected==1)
++        {
++            $('.list-multi-action').show(23);
++        }
++        else
++        {
++            $('.list-multi-action').hide(31);
++        }
++        $('.listidsLog').html(idsList);
++        $('.idsinputfield').val(idsList);
++        console.log(idsList);
++    });
++    $("#lexical-entry-word-lists-list-table").on('click', '.list-row-select-checkbox', function(event){
++        var idsList = "";
++        var idsArr = [];
++        var rowsSelected = 0;
++        $('input.list-row-select-checkbox:checked').each(function(index){
++            idsList += $(this).closest('tr').data('row-id')+",";
++            rowsSelected = 1;
++        })
++        $('.listidsLog').html('');
++        if(rowsSelected==1)
++        {
++            $('.list-multi-action').show(23);
++        }
++        else
++        {
++            $('.list-multi-action').hide(31);
++        }
++        $('.listidsLog').html(idsList);
++        $('.idsinputfield').val(idsList);
++        console.log(idsList);
++    });
+     $(document).ready(function() {
+     
+     
+@@ -265,18 +334,21 @@ function onDropdownSelect(e){
+             },
+             error: function( xhr )
+             {
+-                $(savediv).html('<div style="color:red;">x'+xhr.msg+'</div>');
++               // $(savediv).html('<div style="color:red;">x'+xhr.msg+'</div>');
+             },
+             success: function( data )
+             {
+-                $(savediv).html('<div style="color:green;">saved</div>');
++               // $(savediv).html('<div style="color:green;">saved</div>');
+                 //$(addtable+' tbody').prepend(data);
++                    if (data) {
++                        $('#lexical-entry-word-lists-list-table tbody').prepend(data);
++                    }
+             },
+             complete: function()
+             {
+                 $('.row-multi-selector').hide(13); 
+                 $("#loading").hide(200);  
+-                control.clearOptions();
++                //control.clearOptions();
+                 form.trigger("reset");
+             }
+         });
+@@ -326,6 +398,5 @@ function onDropdownSelect(e){
+             return false; 
+         });
+     });
+-</script>
+-</div>
+-    <?= $this->fetch('scriptBottom') ?>
++    });
++</script>
+\ No newline at end of file
