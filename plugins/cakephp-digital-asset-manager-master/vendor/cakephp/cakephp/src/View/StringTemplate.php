@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,9 +17,12 @@
 namespace Cake\View;
 
 use Cake\Core\Configure\Engine\PhpConfig;
+use Cake\Core\Exception\CakeException;
 use Cake\Core\InstanceConfigTrait;
 use Cake\Utility\Hash;
-use RuntimeException;
+use InvalidArgumentException;
+use function Cake\Core\deprecationWarning;
+use function Cake\Core\h;
 
 /**
  * Provides an interface for registering and inserting
@@ -28,7 +33,6 @@ use RuntimeException;
  */
 class StringTemplate
 {
-
     use InstanceConfigTrait {
         getConfig as get;
     }
@@ -36,12 +40,13 @@ class StringTemplate
     /**
      * List of attributes that can be made compact.
      *
-     * @var array
+     * @var array<string, bool>
      */
-    protected $_compactAttributes = [
+    protected array $_compactAttributes = [
         'allowfullscreen' => true,
         'async' => true,
         'autofocus' => true,
+        'autoload' => true,
         'autoplay' => true,
         'checked' => true,
         'compact' => true,
@@ -85,28 +90,28 @@ class StringTemplate
     /**
      * The default templates this instance holds.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [];
+    protected array $_defaultConfig = [];
 
     /**
      * A stack of template sets that have been stashed temporarily.
      *
      * @var array
      */
-    protected $_configStack = [];
+    protected array $_configStack = [];
 
     /**
      * Contains the list of compiled templates
      *
-     * @var array
+     * @var array<string, array>
      */
-    protected $_compiled = [];
+    protected array $_compiled = [];
 
     /**
      * Constructor.
      *
-     * @param array $config A set of templates to add.
+     * @param array<string, mixed> $config A set of templates to add.
      */
     public function __construct(array $config = [])
     {
@@ -118,11 +123,11 @@ class StringTemplate
      *
      * @return void
      */
-    public function push()
+    public function push(): void
     {
         $this->_configStack[] = [
             $this->_config,
-            $this->_compiled
+            $this->_compiled,
         ];
     }
 
@@ -131,12 +136,12 @@ class StringTemplate
      *
      * @return void
      */
-    public function pop()
+    public function pop(): void
     {
-        if (empty($this->_configStack)) {
+        if (!$this->_configStack) {
             return;
         }
-        list($this->_config, $this->_compiled) = array_pop($this->_configStack);
+        [$this->_config, $this->_compiled] = array_pop($this->_configStack);
     }
 
     /**
@@ -151,7 +156,7 @@ class StringTemplate
      * ]);
      * ```
      *
-     * @param array $templates An associative list of named templates.
+     * @param array<string, string> $templates An associative list of named templates.
      * @return $this
      */
     public function add(array $templates)
@@ -165,25 +170,30 @@ class StringTemplate
     /**
      * Compile templates into a more efficient printf() compatible format.
      *
-     * @param array $templates The template names to compile. If empty all templates will be compiled.
+     * @param array<string> $templates The template names to compile. If empty all templates will be compiled.
      * @return void
      */
-    protected function _compileTemplates(array $templates = [])
+    protected function _compileTemplates(array $templates = []): void
     {
-        if (empty($templates)) {
+        if (!$templates) {
             $templates = array_keys($this->_config);
         }
         foreach ($templates as $name) {
             $template = $this->get($name);
             if ($template === null) {
-                $this->_compiled[$name] = [null, null];
+                throw new InvalidArgumentException(sprintf('String template `%s` is not valid.', $name));
             }
 
+            assert(
+                is_string($template),
+                sprintf('Template for `%s` must be of type `string`, but is `%s`', $name, gettype($template)),
+            );
+
             $template = str_replace('%', '%%', $template);
-            preg_match_all('#\{\{([\w\d\._]+)\}\}#', $template, $matches);
+            preg_match_all('#\{\{([\w\.]+)\}\}#', $template, $matches);
             $this->_compiled[$name] = [
                 str_replace($matches[0], '%s', $template),
-                $matches[1]
+                $matches[1],
             ];
         }
     }
@@ -198,8 +208,12 @@ class StringTemplate
      * @param string $file The file to load
      * @return void
      */
-    public function load($file)
+    public function load(string $file): void
     {
+        if ($file === '') {
+            throw new CakeException('String template filename cannot be an empty string');
+        }
+
         $loader = new PhpConfig();
         $templates = $loader->read($file);
         $this->add($templates);
@@ -211,9 +225,9 @@ class StringTemplate
      * @param string $name The template to remove.
      * @return void
      */
-    public function remove($name)
+    public function remove(string $name): void
     {
-        $this->setConfig($name, null);
+        $this->deleteConfig($name);
         unset($this->_compiled[$name]);
     }
 
@@ -221,15 +235,16 @@ class StringTemplate
      * Format a template string with $data
      *
      * @param string $name The template name.
-     * @param array $data The data to insert.
-     * @return string|null Formatted string or null if template not found.
+     * @param array<string, mixed> $data The data to insert.
+     * @return string Formatted string
+     * @throws \InvalidArgumentException If template not found.
      */
-    public function format($name, array $data)
+    public function format(string $name, array $data): string
     {
         if (!isset($this->_compiled[$name])) {
-            throw new RuntimeException("Cannot find template named '$name'.");
+            throw new InvalidArgumentException(sprintf('Cannot find template named `%s`.', $name));
         }
-        list($template, $placeholders) = $this->_compiled[$name];
+        [$template, $placeholders] = $this->_compiled[$name];
 
         if (isset($data['templateVars'])) {
             $data += $data['templateVars'];
@@ -237,7 +252,7 @@ class StringTemplate
         }
         $replace = [];
         foreach ($placeholders as $placeholder) {
-            $replacement = isset($data[$placeholder]) ? $data[$placeholder] : null;
+            $replacement = $data[$placeholder] ?? null;
             if (is_array($replacement)) {
                 $replacement = implode('', $replacement);
             }
@@ -269,11 +284,11 @@ class StringTemplate
      * these templates uses the `name` and `value` variables. You can modify these
      * templates to change how attributes are formatted.
      *
-     * @param array|null $options Array of options.
-     * @param array|null $exclude Array of options to be excluded, the options here will not be part of the return.
+     * @param array<string, mixed>|null $options Array of options.
+     * @param array<string>|null $exclude Array of options to be excluded, the options here will not be part of the return.
      * @return string Composed attributes.
      */
-    public function formatAttributes($options, $exclude = null)
+    public function formatAttributes(?array $options, ?array $exclude = null): string
     {
         $insertBefore = ' ';
         $options = (array)$options + ['escape' => true];
@@ -282,13 +297,14 @@ class StringTemplate
             $exclude = [];
         }
 
-        $exclude = ['escape' => true, 'idPrefix' => true, 'templateVars' => true] + array_flip($exclude);
+        $exclude = ['escape' => true, 'idPrefix' => true, 'templateVars' => true, 'fieldName' => true]
+            + array_flip($exclude);
         $escape = $options['escape'];
         $attributes = [];
 
         foreach ($options as $key => $value) {
             if (!isset($exclude[$key]) && $value !== false && $value !== null) {
-                $attributes[] = $this->_formatAttribute($key, $value, $escape);
+                $attributes[] = $this->_formatAttribute((string)$key, $value, $escape);
             }
         }
         $out = trim(implode(' ', $attributes));
@@ -301,17 +317,17 @@ class StringTemplate
      * Works with minimized attributes that have the same value as their name such as 'disabled' and 'checked'
      *
      * @param string $key The name of the attribute to create
-     * @param string|array $value The value of the attribute to create.
+     * @param mixed $value The value of the attribute to create.
      * @param bool $escape Define if the value must be escaped
      * @return string The composed attribute.
      */
-    protected function _formatAttribute($key, $value, $escape = true)
+    protected function _formatAttribute(string $key, mixed $value, bool $escape = true): string
     {
         if (is_array($value)) {
             $value = implode(' ', $value);
         }
         if (is_numeric($key)) {
-            return "$value=\"$value\"";
+            return "{$value}=\"{$value}\"";
         }
         $truthy = [1, '1', true, 'true', $key];
         $isMinimized = isset($this->_compactAttributes[$key]);
@@ -319,7 +335,7 @@ class StringTemplate
             $key = h($key);
         }
         if ($isMinimized && in_array($value, $truthy, true)) {
-            return "$key=\"$key\"";
+            return "{$key}=\"{$key}\"";
         }
         if ($isMinimized) {
             return '';
@@ -329,44 +345,102 @@ class StringTemplate
     }
 
     /**
-     * Adds a class and returns a unique list either in array or space separated
+     * Merges two sets of CSS classes into a unique array.
      *
-     * @param array|string $input The array or string to add the class to
-     * @param array|string $newClass the new class or classes to add
-     * @param string $useIndex if you are inputting an array with an element other than default of 'class'.
-     * @return array|string
+     * Accepts class lists as arrays or space-separated strings and returns
+     * a unique, indexed array of all classes.
+     *
+     * @param array<string>|string $existing The existing class(es).
+     * @param array<string>|string $new The new class(es) to merge.
+     * @return array<string> A unique array of merged classes.
      */
-    public function addClass($input, $newClass, $useIndex = 'class')
+    public function addClassNames(array|string $existing, array|string $new): array
     {
+        if (is_string($existing)) {
+            $existing = $existing === '' ? [] : explode(' ', $existing);
+        }
+        if (is_string($new)) {
+            $new = $new === '' ? [] : explode(' ', $new);
+        }
+        $remove = [];
+        $add = [];
+        foreach ($new as $key => $value) {
+            if (is_string($key)) {
+                if ($value) {
+                    $add[] = $key;
+                } else {
+                    $remove[] = $key;
+                }
+            } else {
+                $add[] = $value;
+            }
+        }
+        // Remove any classes and then add.
+        $update = array_diff($existing, $remove);
+        $update = array_merge($update, $add);
+
+        return array_values(array_unique($update));
+    }
+
+    /**
+     * Adds CSS classes to an attribute array.
+     *
+     * Merges the provided classes with any existing classes in the specified key
+     * and returns the updated attribute array with unique class values.
+     *
+     * Deprecated: Passing a non-array as first argument is deprecated.
+     *   Pass an attributes array instead.
+     * Deprecated: Returning a non-array value is deprecated.
+     *   The method will only return arrays in the future.
+     *
+     * @param array<string, mixed>|string|null $input The attribute array to add classes to.
+     * @param array<string>|string|false|null $newClass The class(es) to add.
+     * @param string $useIndex The array key to use. Defaults to 'class'.
+     * @return array<string, string>|string|null The updated attribute array.
+     */
+    public function addClass(
+        mixed $input,
+        array|string|false|null $newClass,
+        string $useIndex = 'class',
+    ): array|string|null {
+        if (!is_array($input)) {
+            deprecationWarning(
+                '5.3.0',
+                'Passing a non-array as first argument to `StringTemplate::addClass()` is deprecated. ' .
+                'Pass an attributes array instead.',
+            );
+        }
+
         // NOOP
-        if (empty($newClass)) {
+        if (!$newClass) {
             return $input;
         }
 
-        if (is_array($input)) {
-            $class = Hash::get($input, $useIndex, []);
-        } else {
-            $class = $input;
-            $input = [];
-        }
-
-        // Convert and sanitise the inputs
-        if (!is_array($class)) {
-            if (is_string($class) && !empty($class)) {
-                $class = explode(' ', $class);
+        if (!is_array($input)) {
+            if (is_string($input) && $input !== '') {
+                $class = explode(' ', $input);
             } else {
                 $class = [];
             }
+
+            if (is_string($newClass)) {
+                $newClass = explode(' ', $newClass);
+            }
+
+            $class = array_unique(array_merge($class, $newClass));
+
+            deprecationWarning(
+                '5.3.0',
+                'Returning a non-array value from `StringTemplate::addClass()` is deprecated. ' .
+                'The method will only return arrays in the future.',
+            );
+
+            return Hash::insert([], $useIndex, $class);
         }
 
-        if (is_string($newClass)) {
-            $newClass = explode(' ', $newClass);
-        }
+        $existingClasses = Hash::get($input, $useIndex, []);
+        $mergedClasses = $this->addClassNames($existingClasses, $newClass);
 
-        $class = array_unique(array_merge($class, $newClass));
-
-        $input = Hash::insert($input, $useIndex, $class);
-
-        return $input;
+        return Hash::insert($input, $useIndex, $mergedClasses);
     }
 }

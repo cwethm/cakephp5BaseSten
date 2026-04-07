@@ -1,18 +1,22 @@
 <?php
+declare(strict_types=1);
+
 /**
- * Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
+ * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright     Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
- * @link          http://cakephp.org CakePHP(tm) Project
- * @license       http://www.opensource.org/licenses/mit-license.php MIT License
+ * @copyright     Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
+ * @link          https://cakephp.org CakePHP(tm) Project
+ * @license       https://www.opensource.org/licenses/mit-license.php MIT License
  */
 namespace Cake\Chronos;
 
 /**
  * Basic english only 'translator' for diffForHumans()
+ *
+ * @internal
  */
 class Translator
 {
@@ -21,7 +25,7 @@ class Translator
      *
      * @var array
      */
-    public static $strings = [
+    public static array $strings = [
         'year' => '1 year',
         'year_plural' => '{count} years',
         'month' => '1 month',
@@ -46,9 +50,9 @@ class Translator
      * Check if a translation key exists.
      *
      * @param string $key The key to check.
-     * @return bool Whether or not the key exists.
+     * @return bool Whether the key exists.
      */
-    public function exists($key)
+    public function exists(string $key): bool
     {
         return isset(static::$strings[$key]);
     }
@@ -61,7 +65,7 @@ class Translator
      * @param array $vars Additional context variables.
      * @return string The translated message or ''.
      */
-    public function plural($key, $count, array $vars = [])
+    public function plural(string $key, int $count, array $vars = []): string
     {
         if ($count === 1) {
             return $this->singular($key, $vars);
@@ -77,7 +81,7 @@ class Translator
      * @param array $vars Additional context variables.
      * @return string The translated message or ''.
      */
-    public function singular($key, array $vars = [])
+    public function singular(string $key, array $vars = []): string
     {
         if (isset(static::$strings[$key])) {
             $varKeys = array_keys($vars);

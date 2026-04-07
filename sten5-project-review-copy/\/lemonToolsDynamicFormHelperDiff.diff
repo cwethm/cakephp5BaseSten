@@ -1,0 +1,129 @@
+diff --git a/plugins/LemonTools/src/View/Helper/DynamicFormHelper.php b/plugins/LemonTools/src/View/Helper/DynamicFormHelper.php
+index 1111111..2222222 100644
+--- a/plugins/LemonTools/src/View/Helper/DynamicFormHelper.php
++++ b/plugins/LemonTools/src/View/Helper/DynamicFormHelper.php
+@@ -1,5 +1,6 @@
+ <?php
+ namespace LemonTools\View\Helper;
++
+ use Cake\Log\Log;
+ use Cake\View\Helper;
+ use Cake\View\Helper\FormHelper;
+@@ -93,65 +94,67 @@ class DynamicFormHelper extends Helper
+         }
+ 
+         // lemon_attribute_id control
+         if ($field === 'lemon_attribute_id') {
+-            $options['options'] = FactoryLocator::get('Table')->get('LanguageDictionary.LemonAttributes')
+-                ->find('list', ['keyField' => 'id', 'valueField' => 'local_name'])
+-                ->orderAsc('local_name')
+-                ->toArray();
+-
+-            $options['type']  = 'select';
+-            $options['empty'] = 'Choose…';
+-
+-            // tell DOMMutationBinder how to populate the "value" control
+-            $options['data-options-target'] = '#value';
+-            $options['data-options-url'] = Router::url([
+-                'plugin' => 'LemonTools',
+-                'controller' => 'Options',
+-                'action' => 'value',
+-                '?' => [] // binder appends ?attr_id=:value
+-            ]) . (strpos(Router::url('/'), '?') ? '&' : '?') . 'attr_id=:value';
+-
+-            if (!empty($entityData->lemon_attribute_id)) {
+-                $options['value'] = $entityData->lemon_attribute_id;
+-                $options['data-selected'] = (string)$entityData->lemon_attribute_id;
+-            }
+-            return $options;
++            // 1) Render as a select. If you already injected $options['options'], we keep them.
++            $options['type']  = 'select';
++            $options['empty'] = 'Choose…';
++
++            // 2) Binder hook: when this select changes, it should transform/populate the sibling #value control.
++            $options['data-options-target'] = '#value';
++
++            // 3) If you didn't preload options server‑side, let the binder fetch valid attributes for the current model.
++            //    (JS will replace the <select> options using this URL; it should append any needed query params.)
++            if (empty($options['options'])) {
++                $modelAlias = $presentationConfig['model'] ?? $this->contextModel ?? 'Forms';
++                $options['data-options-url'] = '/lemon-tools/options/object-properties?model='
++                    . rawurlencode((string)$modelAlias);
++            }
++
++            // 4) Preserve the selected value for hydration on initial render.
++            if (is_object($entityData) && !empty($entityData->lemon_attribute_id)) {
++                $options['data-selected'] = (string)$entityData->lemon_attribute_id;
++                $options['value'] ??= (string)$entityData->lemon_attribute_id;
++            }
++            return $options;
+         }
+ 
+-        if ($field === 'form_type' && empty($options['options'])) {
++        if ($field === 'form_type' && empty($options['options'])) {
+             $opts = $this->Schema->getAttributesForSubProperty(
+                 'http://lemon-model.net/lemon#lexicalForm',
+                 'uri',
+                 'local_name',
+                 !empty($contextDomain) ? ['domain_class' => $contextDomain] : []
+             );
+             if ($opts) {
+                 $options['type']    = 'select';
+                 $options['options'] = $opts;
+                 $options['empty']   = 'Choose...';
+                 return $options;
+             }
+         }
+ 
+         if ($field === 'value') {
+-            $options['type'] = 'select';   // binder will replace type as needed
+-            $options['empty'] = '';
+-            if (isset($entityData->value) && $entityData->value !== null) {
+-                $options['data-selected'] = (string)$entityData->value;
+-            }
+-            // important: make sure the control id is "value"
+-            $options['id'] ??= 'value';
+-            return $options;
++            // Default to text until an attribute is chosen; binder may morph to select/number/checkbox, etc.
++            $options['type'] = $options['type'] ?? 'text';
++
++            // Preserve selected value for hydration
++            if (is_object($entityData) && isset($entityData->value)) {
++                $options['data-selected'] = (string)$entityData->value;
++                $options['value'] ??= (string)$entityData->value;
++            }
++
++            // Important for binder targeting
++            $options['id'] ??= 'value';
++            return $options;
+         }
+ 
+         // 5) Generic schema-backed options (old behavior)
+         $meta = $this->Schema->getAttributeByField($field);
+         if ($meta && !empty($meta->description)) {
+             $options['help'] = $meta->description;
+         }
+         $options['options'] ??= $this->Schema->getAttributeOptions($field, $contextDomain);
+@@ -197,14 +200,18 @@ class DynamicFormHelper extends Helper
+         return $options;
+     }
+ 
+     public function control(string $field, EntityInterface|array $entityData, ?array $options = [], ?array $presentationConfig = []): string
+     {
+         $this->presentationConfig = $presentationConfig;
+         $options = $this->resolveOptions($field, $entityData, $options, $presentationConfig);
+ 
+-        // ensure predictable ids for binder targets
+-        if ($field === 'value') {
+-            $options['id'] ??= 'value';
+-        }
+-        if ($field === 'lemon_attribute_id') {
+-            $options['id'] ??= 'lemon-attribute-id';
+-        }
++        // Ensure predictable IDs for binder hooks/targets
++        if ($field === 'value')             { $options['id'] ??= 'value'; }
++        if ($field === 'lemon_attribute_id'){ $options['id'] ??= 'lemon-attribute-id'; }
+ 
+         $options = $this->_sanitizeFieldOptions($options, $field);
+         return $this->Form->control($field, $options);
+     }

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -12,32 +14,54 @@
  */
 namespace Cake\Controller\Exception;
 
-use Cake\Network\Exception\BadRequestException;
+use Cake\Http\Exception\BadRequestException;
+use Throwable;
+use function Cake\Core\deprecationWarning;
 
 /**
  * Security exception - used when SecurityComponent detects any issue with the current request
+ *
+ * @deprecated 5.2.0 This exception is no longer used in the CakePHP core.
  */
 class SecurityException extends BadRequestException
 {
     /**
      * Security Exception type
+     *
      * @var string
      */
-    protected $_type = 'secure';
+    protected string $_type = 'secure';
 
     /**
      * Reason for request blackhole
      *
-     * @var string
+     * @var string|null
      */
-    protected $_reason;
+    protected ?string $_reason = null;
+
+    /**
+     * Constructor
+     *
+     * @param string|null $message If no message is given 'Bad Request' will be the message
+     * @param int|null $code Status code, defaults to 400
+     * @param \Throwable|null $previous The previous exception.
+     */
+    public function __construct(?string $message = null, ?int $code = null, ?Throwable $previous = null)
+    {
+        deprecationWarning(
+            '5.2.0',
+            static::class . ' is deprecated. Use BadRequestException or a custom exception instead.',
+        );
+
+        parent::__construct($message, $code, $previous);
+    }
 
     /**
      * Getter for type
      *
      * @return string
      */
-    public function getType()
+    public function getType(): string
     {
         return $this->_type;
     }
@@ -48,7 +72,7 @@ class SecurityException extends BadRequestException
      * @param string $message Exception message
      * @return void
      */
-    public function setMessage($message)
+    public function setMessage(string $message): void
     {
         $this->message = $message;
     }
@@ -57,19 +81,21 @@ class SecurityException extends BadRequestException
      * Set Reason
      *
      * @param string|null $reason Reason details
-     * @return void
+     * @return $this
      */
-    public function setReason($reason = null)
+    public function setReason(?string $reason = null)
     {
         $this->_reason = $reason;
+
+        return $this;
     }
 
     /**
      * Get Reason
      *
-     * @return string
+     * @return string|null
      */
-    public function getReason()
+    public function getReason(): ?string
     {
         return $this->_reason;
     }

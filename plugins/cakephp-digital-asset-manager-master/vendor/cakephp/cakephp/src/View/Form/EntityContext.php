@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -16,12 +18,18 @@ namespace Cake\View\Form;
 
 use ArrayAccess;
 use Cake\Collection\Collection;
+use Cake\Core\Exception\CakeException;
 use Cake\Datasource\EntityInterface;
-use Cake\Http\ServerRequest;
-use Cake\ORM\TableRegistry;
+use Cake\Datasource\InvalidPropertyInterface;
+use Cake\ORM\Association\BelongsToMany;
+use Cake\ORM\Entity;
+use Cake\ORM\Locator\LocatorAwareTrait;
+use Cake\ORM\Table;
 use Cake\Utility\Inflector;
-use RuntimeException;
+use Cake\Validation\Validator;
+use InvalidArgumentException;
 use Traversable;
+use function Cake\Core\namespaceSplit;
 
 /**
  * Provides a form context around a single entity and its relations.
@@ -45,59 +53,51 @@ use Traversable;
  */
 class EntityContext implements ContextInterface
 {
-
-    /**
-     * The request object.
-     *
-     * @var \Cake\Http\ServerRequest
-     */
-    protected $_request;
+    use LocatorAwareTrait;
 
     /**
      * Context data for this object.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_context;
+    protected array $_context;
 
     /**
      * The name of the top level entity/table object.
      *
      * @var string
      */
-    protected $_rootName;
+    protected string $_rootName;
 
     /**
-     * Boolean to track whether or not the entity is a
+     * Boolean to track whether the entity is a
      * collection.
      *
      * @var bool
      */
-    protected $_isCollection = false;
+    protected bool $_isCollection = false;
 
     /**
      * A dictionary of tables
      *
-     * @var array
+     * @var array<\Cake\ORM\Table>
      */
-    protected $_tables = [];
+    protected array $_tables = [];
 
     /**
      * Dictionary of validators.
      *
-     * @var \Cake\Validation\Validator[]
+     * @var array<\Cake\Validation\Validator>
      */
-    protected $_validator = [];
+    protected array $_validator = [];
 
     /**
      * Constructor.
      *
-     * @param \Cake\Http\ServerRequest $request The request object.
-     * @param array $context Context info.
+     * @param array<string, mixed> $context Context info.
      */
-    public function __construct(ServerRequest $request, array $context)
+    public function __construct(array $context)
     {
-        $this->_request = $request;
         $context += [
             'entity' => null,
             'table' => null,
@@ -111,7 +111,7 @@ class EntityContext implements ContextInterface
      * Prepare some additional data from the context.
      *
      * If the table option was provided to the constructor and it
-     * was a string, ORM\TableRegistry will be used to get the correct table instance.
+     * was a string, TableLocator will be used to get the correct table instance.
      *
      * If an object is provided as the table option, it will be used as is.
      *
@@ -120,43 +120,42 @@ class EntityContext implements ContextInterface
      * like arrays, Collection objects and ResultSets.
      *
      * @return void
-     * @throws \RuntimeException When a table object cannot be located/inferred.
+     * @throws \Cake\Core\Exception\CakeException When a table object cannot be located/inferred.
      */
-    protected function _prepare()
+    protected function _prepare(): void
     {
         $table = $this->_context['table'];
+
+        /** @var \Cake\Datasource\EntityInterface|iterable<\Cake\Datasource\EntityInterface|array> $entity */
         $entity = $this->_context['entity'];
-        if (empty($table)) {
-            if (is_array($entity) || $entity instanceof Traversable) {
+        $this->_isCollection = is_iterable($entity);
+
+        if (!$table) {
+            if ($this->_isCollection) {
+                /** @var iterable<\Cake\Datasource\EntityInterface|array> $entity */
                 foreach ($entity as $e) {
                     $entity = $e;
                     break;
                 }
             }
-            $isEntity = $entity instanceof EntityInterface;
 
-            if ($isEntity) {
-                $table = $entity->source();
+            if ($entity instanceof EntityInterface) {
+                $table = $entity->getSource();
             }
-            if (!$table && $isEntity && get_class($entity) !== 'Cake\ORM\Entity') {
-                list(, $entityClass) = namespaceSplit(get_class($entity));
+            if (!$table && $entity instanceof EntityInterface && $entity::class !== Entity::class) {
+                [, $entityClass] = namespaceSplit($entity::class);
                 $table = Inflector::pluralize($entityClass);
             }
         }
-        if (is_string($table)) {
-            $table = TableRegistry::get($table);
+        if (is_string($table) && $table !== '') {
+            $table = $this->getTableLocator()->get($table);
         }
 
-        if (!is_object($table)) {
-            throw new RuntimeException(
-                'Unable to find table class for current entity'
-            );
+        if (!($table instanceof Table)) {
+            throw new CakeException('Unable to find table class for current entity.');
         }
-        $this->_isCollection = (
-            is_array($entity) ||
-            $entity instanceof Traversable
-        );
-        $alias = $this->_rootName = $table->getAlias();
+        $alias = $table->getAlias();
+        $this->_rootName = $alias;
         $this->_tables[$alias] = $table;
     }
 
@@ -165,27 +164,30 @@ class EntityContext implements ContextInterface
      *
      * Gets the primary key columns from the root entity's schema.
      *
-     * @return array
+     * @return array<string>
      */
-    public function primaryKey()
+    public function getPrimaryKey(): array
     {
         return (array)$this->_tables[$this->_rootName]->getPrimaryKey();
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isPrimaryKey($field)
+    public function isPrimaryKey(string $field): bool
     {
         $parts = explode('.', $field);
         $table = $this->_getTable($parts);
+        if (!$table) {
+            return false;
+        }
         $primaryKey = (array)$table->getPrimaryKey();
 
-        return in_array(array_pop($parts), $primaryKey);
+        return in_array(array_pop($parts), $primaryKey, true);
     }
 
     /**
-     * Check whether or not this form is a create or update.
+     * Check whether this form is a create or update.
      *
      * If the context is for a single entity, the entity's isNew() method will
      * be used. If isNew() returns null, a create operation will be assumed.
@@ -195,17 +197,17 @@ class EntityContext implements ContextInterface
      *
      * @return bool
      */
-    public function isCreate()
+    public function isCreate(): bool
     {
         $entity = $this->_context['entity'];
-        if (is_array($entity) || $entity instanceof Traversable) {
+        if (is_iterable($entity)) {
             foreach ($entity as $e) {
                 $entity = $e;
                 break;
             }
         }
         if ($entity instanceof EntityInterface) {
-            return $entity->isNew() !== false;
+            return $entity->isNew();
         }
 
         return true;
@@ -217,53 +219,59 @@ class EntityContext implements ContextInterface
      * Traverses the entity data and finds the value for $path.
      *
      * @param string $field The dot separated path to the value.
-     * @param array $options Options:
-     *   - `default`: Default value to return if no value found in request
-     *     data or entity.
+     * @param array<string, mixed> $options Options:
+     *
+     *   - `default`: Default value to return if no value found in data or
+     *     entity.
      *   - `schemaDefault`: Boolean indicating whether default value from table
      *     schema should be used if it's not explicitly provided.
      * @return mixed The value of the field or null on a miss.
      */
-    public function val($field, $options = [])
+    public function val(string $field, array $options = []): mixed
     {
         $options += [
             'default' => null,
-            'schemaDefault' => true
+            'schemaDefault' => true,
         ];
 
-        $val = $this->_request->getData($field);
-        if ($val !== null) {
-            return $val;
-        }
-        if (empty($this->_context['entity'])) {
+        if (!$this->_context['entity']) {
             return $options['default'];
         }
         $parts = explode('.', $field);
         $entity = $this->entity($parts);
 
-        if (end($parts) === '_ids' && !empty($entity)) {
+        if ($entity && end($parts) === '_ids') {
             return $this->_extractMultiple($entity, $parts);
         }
 
         if ($entity instanceof EntityInterface) {
-            $part = array_pop($parts);
-            $val = $entity->get($part);
+            $part = end($parts);
+
+            if ($entity instanceof InvalidPropertyInterface) {
+                $val = $entity->getInvalidField($part);
+                if ($val !== null) {
+                    return $val;
+                }
+            }
+
+            $val = $entity->has($part) ? $entity->get($part) : null;
             if ($val !== null) {
                 return $val;
             }
-            if ($options['default'] !== null
+            if (
+                $options['default'] !== null
                 || !$options['schemaDefault']
                 || !$entity->isNew()
             ) {
                 return $options['default'];
             }
 
-            return $this->_schemaDefault($part, $entity);
+            return $this->_schemaDefault($parts);
         }
         if (is_array($entity) || $entity instanceof ArrayAccess) {
             $key = array_pop($parts);
 
-            return isset($entity[$key]) ? $entity[$key] : $options['default'];
+            return $entity[$key] ?? $options['default'];
         }
 
         return null;
@@ -272,18 +280,18 @@ class EntityContext implements ContextInterface
     /**
      * Get default value from table schema for given entity field.
      *
-     * @param string $field Field name.
-     * @param \Cake\Datasource\EntityInterface $entity The entity.
+     * @param array<string> $parts Each one of the parts in a path for a field name
      * @return mixed
      */
-    protected function _schemaDefault($field, $entity)
+    protected function _schemaDefault(array $parts): mixed
     {
-        $table = $this->_getTable($entity);
-        if ($table === false) {
+        $table = $this->_getTable($parts);
+        if ($table === null) {
             return null;
         }
+        $field = end($parts);
         $defaults = $table->getSchema()->defaultValues();
-        if (!array_key_exists($field, $defaults)) {
+        if ($field === false || !array_key_exists($field, $defaults)) {
             return null;
         }
 
@@ -294,13 +302,13 @@ class EntityContext implements ContextInterface
      * Helper method used to extract all the primary key values out of an array, The
      * primary key column is guessed out of the provided $path array
      *
-     * @param array|\Traversable $values The list from which to extract primary keys from
-     * @param array $path Each one of the parts in a path for a field name
+     * @param mixed $values The list from which to extract primary keys from
+     * @param array<string> $path Each one of the parts in a path for a field name
      * @return array|null
      */
-    protected function _extractMultiple($values, $path)
+    protected function _extractMultiple(mixed $values, array $path): ?array
     {
-        if (!(is_array($values) || $values instanceof Traversable)) {
+        if (!is_iterable($values)) {
             return null;
         }
         $table = $this->_getTable($path, false);
@@ -310,18 +318,19 @@ class EntityContext implements ContextInterface
     }
 
     /**
-     * Fetch the leaf entity for the given path.
+     * Fetch the entity or data value for a given path
      *
-     * This method will traverse the given path and find the leaf
-     * entity. If the path does not contain a leaf entity false
-     * will be returned.
+     * This method will traverse the given path and find the entity
+     * or array value for a given path.
      *
-     * @param array|null $path Each one of the parts in a path for a field name
+     * If you only want the terminal Entity for a path use `leafEntity` instead.
+     *
+     * @param array<string>|null $path Each one of the parts in a path for a field name
      *  or null to get the entity passed in constructor context.
-     * @return \Cake\Datasource\EntityInterface|\Traversable|array|bool
-     * @throws \RuntimeException When properties cannot be read.
+     * @return \Cake\Datasource\EntityInterface|iterable|null
+     * @throws \Cake\Core\Exception\CakeException When properties cannot be read.
      */
-    public function entity($path = null)
+    public function entity(?array $path = null): EntityInterface|iterable|null
     {
         if ($path === null) {
             return $this->_context['entity'];
@@ -329,7 +338,7 @@ class EntityContext implements ContextInterface
 
         $oneElement = count($path) === 1;
         if ($oneElement && $this->_isCollection) {
-            return false;
+            return null;
         }
         $entity = $this->_context['entity'];
         if ($oneElement) {
@@ -346,16 +355,15 @@ class EntityContext implements ContextInterface
             $prop = $path[$i];
             $next = $this->_getProp($entity, $prop);
             $isLast = ($i === $last);
-
             if (!$isLast && $next === null && $prop !== '_ids') {
                 $table = $this->_getTable($path);
-
-                return $table->newEntity();
+                if ($table) {
+                    return $table->newEmptyEntity();
+                }
             }
 
             $isTraversable = (
-                is_array($next) ||
-                $next instanceof Traversable ||
+                is_iterable($next) ||
                 $next instanceof EntityInterface
             );
             if ($isLast || !$isTraversable) {
@@ -363,9 +371,75 @@ class EntityContext implements ContextInterface
             }
             $entity = $next;
         }
-        throw new RuntimeException(sprintf(
-            'Unable to fetch property "%s"',
-            implode('.', $path)
+        throw new CakeException(sprintf(
+            'Unable to fetch property `%s`.',
+            implode('.', $path),
+        ));
+    }
+
+    /**
+     * Fetch the terminal or leaf entity for the given path.
+     *
+     * Traverse the path until an entity cannot be found. Lists containing
+     * entities will be traversed if the first element contains an entity.
+     * Otherwise, the containing Entity will be assumed to be the terminal one.
+     *
+     * @param array|null $path Each one of the parts in a path for a field name
+     *  or null to get the entity passed in constructor context.
+     * @return array Containing the found entity, and remaining un-matched path.
+     * @throws \Cake\Core\Exception\CakeException When properties cannot be read.
+     */
+    protected function leafEntity(?array $path = null): array
+    {
+        if ($path === null) {
+            return $this->_context['entity'];
+        }
+
+        $oneElement = count($path) === 1;
+        if ($oneElement && $this->_isCollection) {
+            throw new CakeException(sprintf(
+                'Unable to fetch property `%s`.',
+                implode('.', $path),
+            ));
+        }
+        $entity = $this->_context['entity'];
+        if ($oneElement) {
+            return [$entity, $path];
+        }
+
+        if ($path[0] === $this->_rootName) {
+            $path = array_slice($path, 1);
+        }
+
+        $len = count($path);
+        $leafEntity = $entity;
+        for ($i = 0; $i < $len; $i++) {
+            $prop = $path[$i];
+            $next = $this->_getProp($entity, $prop);
+
+            // Did not dig into an entity, return the current one.
+            if (is_array($entity) && (!$next instanceof EntityInterface && !$next instanceof Traversable)) {
+                return [$leafEntity, array_slice($path, $i - 1)];
+            }
+
+            if ($next instanceof EntityInterface) {
+                $leafEntity = $next;
+            }
+
+            // If we are at the end of traversable elements
+            // return the last entity found.
+            $isTraversable = (
+                is_iterable($next) ||
+                $next instanceof EntityInterface
+            );
+            if (!$isTraversable) {
+                return [$leafEntity, array_slice($path, $i)];
+            }
+            $entity = $next;
+        }
+        throw new CakeException(sprintf(
+            'Unable to fetch property `%s`.',
+            implode('.', $path),
         ));
     }
 
@@ -376,7 +450,7 @@ class EntityContext implements ContextInterface
      * @param string $field The next field to fetch.
      * @return mixed
      */
-    protected function _getProp($target, $field)
+    protected function _getProp(mixed $target, string $field): mixed
     {
         if (is_array($target) && isset($target[$field])) {
             return $target[$field];
@@ -386,22 +460,24 @@ class EntityContext implements ContextInterface
         }
         if ($target instanceof Traversable) {
             foreach ($target as $i => $val) {
-                if ($i == $field) {
+                if ((string)$i === $field) {
                     return $val;
                 }
             }
 
             return false;
         }
+
+        return null;
     }
 
     /**
      * Check if a field should be marked as required.
      *
      * @param string $field The dot separated path to the field you want to check.
-     * @return bool
+     * @return bool|null
      */
-    public function isRequired($field)
+    public function isRequired(string $field): ?bool
     {
         $parts = explode('.', $field);
         $entity = $this->entity($parts);
@@ -413,14 +489,70 @@ class EntityContext implements ContextInterface
 
         $validator = $this->_getValidator($parts);
         $fieldName = array_pop($parts);
+
         if (!$validator->hasField($fieldName)) {
-            return false;
+            return null;
+        }
+        // If allowEmpty was given a callable (e.g. allowEmptyString('field', function(...) {})),
+        // we cannot evaluate it here because we don't have the submitted form data yet.
+        // Return null so FormHelper skips adding required="required" to the input.
+        if (is_callable($validator->field($fieldName)->isEmptyAllowed())) {
+            return null;
         }
         if ($this->type($field) !== 'boolean') {
-            return $validator->isEmptyAllowed($fieldName, $isNew) === false;
+            return !$validator->isEmptyAllowed($fieldName, $isNew);
         }
 
         return false;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredMessage(string $field): ?string
+    {
+        $parts = explode('.', $field);
+
+        $validator = $this->_getValidator($parts);
+        $fieldName = array_pop($parts);
+        if (!$validator->hasField($fieldName)) {
+            return null;
+        }
+
+        $ruleset = $validator->field($fieldName);
+        if ($ruleset->isEmptyAllowed()) {
+            return null;
+        }
+
+        return $validator->getNotEmptyMessage($fieldName);
+    }
+
+    /**
+     * Get field length from validation
+     *
+     * @param string $field The dot separated path to the field you want to check.
+     * @return int|null
+     */
+    public function getMaxLength(string $field): ?int
+    {
+        $parts = explode('.', $field);
+        $validator = $this->_getValidator($parts);
+        $fieldName = array_pop($parts);
+
+        if ($validator->hasField($fieldName)) {
+            foreach ($validator->field($fieldName)->rules() as $rule) {
+                if ($rule->get('rule') === 'maxLength') {
+                    return $rule->get('pass')[0];
+                }
+            }
+        }
+
+        $attributes = $this->attributes($field);
+        if (empty($attributes['length'])) {
+            return null;
+        }
+
+        return (int)$attributes['length'];
     }
 
     /**
@@ -428,11 +560,14 @@ class EntityContext implements ContextInterface
      *
      * If the context is for an array of entities, the 0th index will be used.
      *
-     * @return array Array of fieldnames in the table/entity.
+     * @return array<string> Array of field names in the table/entity.
      */
-    public function fieldNames()
+    public function fieldNames(): array
     {
         $table = $this->_getTable('0');
+        if (!$table) {
+            return [];
+        }
 
         return $table->getSchema()->columns();
     }
@@ -441,24 +576,30 @@ class EntityContext implements ContextInterface
      * Get the validator associated to an entity based on naming
      * conventions.
      *
-     * @param array $parts Each one of the parts in a path for a field name
+     * @param array<string> $parts Each one of the parts in a path for a field name
      * @return \Cake\Validation\Validator
+     * @throws \Cake\Core\Exception\CakeException If validator cannot be retrieved based on the parts.
      */
-    protected function _getValidator($parts)
+    protected function _getValidator(array $parts): Validator
     {
-        $keyParts = array_filter(array_slice($parts, 0, -1), function ($part) {
+        $keyParts = array_filter(array_slice($parts, 0, -1), function (string $part) {
             return !is_numeric($part);
         });
         $key = implode('.', $keyParts);
-        $entity = $this->entity($parts) ?: null;
+        $entity = $this->entity($parts);
 
         if (isset($this->_validator[$key])) {
-            $this->_validator[$key]->setProvider('entity', $entity);
+            if (is_object($entity)) {
+                $this->_validator[$key]->setProvider('entity', $entity);
+            }
 
             return $this->_validator[$key];
         }
 
         $table = $this->_getTable($parts);
+        if (!$table) {
+            throw new InvalidArgumentException(sprintf('Validator not found: `%s`.', $key));
+        }
         $alias = $table->getAlias();
 
         $method = 'default';
@@ -469,7 +610,10 @@ class EntityContext implements ContextInterface
         }
 
         $validator = $table->getValidator($method);
-        $validator->setProvider('entity', $entity);
+
+        if (is_object($entity)) {
+            $validator->setProvider('entity', $entity);
+        }
 
         return $this->_validator[$key] = $validator;
     }
@@ -477,18 +621,18 @@ class EntityContext implements ContextInterface
     /**
      * Get the table instance from a property path
      *
-     * @param array $parts Each one of the parts in a path for a field name
-     * @param bool $fallback Whether or not to fallback to the last found table
-     *  when a non-existent field/property is being encountered.
-     * @return \Cake\ORM\Table|bool Table instance or false
+     * @param \Cake\Datasource\EntityInterface|array<string>|string $parts Each one of the parts in a path for a field name
+     * @param bool $fallback Whether to fallback to the last found table
+     *  when a nonexistent field/property is being encountered.
+     * @return \Cake\ORM\Table|null Table instance or null
      */
-    protected function _getTable($parts, $fallback = true)
+    protected function _getTable(EntityInterface|array|string $parts, bool $fallback = true): ?Table
     {
         if (!is_array($parts) || count($parts) === 1) {
             return $this->_tables[$this->_rootName];
         }
 
-        $normalized = array_slice(array_filter($parts, function ($part) {
+        $normalized = array_slice(array_filter($parts, function (string $part) {
             return !is_numeric($part);
         }), 0, -1);
 
@@ -504,24 +648,23 @@ class EntityContext implements ContextInterface
         $table = $this->_tables[$this->_rootName];
         $assoc = null;
         foreach ($normalized as $part) {
-            if ($part === '_joinData') {
-                if ($assoc) {
-                    $table = $assoc->junction();
-                    $assoc = null;
-                    continue;
+            if ($assoc instanceof BelongsToMany && $part === $assoc->getJunctionProperty()) {
+                $table = $assoc->junction();
+                $assoc = null;
+                continue;
+            }
+            $associationCollection = $table->associations();
+            $assoc = $associationCollection->getByProperty($part);
+
+            if ($assoc === null) {
+                if ($fallback) {
+                    break;
                 }
-            } else {
-                $assoc = $table->associations()->getByProperty($part);
+
+                return null;
             }
 
-            if (!$assoc && $fallback) {
-                break;
-            }
-            if (!$assoc && !$fallback) {
-                return false;
-            }
-
-            $table = $assoc->target();
+            $table = $assoc->getTarget();
         }
 
         return $this->_tables[$path] = $table;
@@ -531,15 +674,14 @@ class EntityContext implements ContextInterface
      * Get the abstract field type for a given field name.
      *
      * @param string $field A dot separated path to get a schema type for.
-     * @return null|string An abstract data type or null.
-     * @see \Cake\Database\Type
+     * @return string|null An abstract data type or null.
+     * @see \Cake\Database\TypeFactory
      */
-    public function type($field)
+    public function type(string $field): ?string
     {
         $parts = explode('.', $field);
-        $table = $this->_getTable($parts);
 
-        return $table->getSchema()->baseColumnType(array_pop($parts));
+        return $this->_getTable($parts)?->getSchema()->baseColumnType(array_pop($parts));
     }
 
     /**
@@ -548,23 +690,27 @@ class EntityContext implements ContextInterface
      * @param string $field A dot separated path to get additional data on.
      * @return array An array of data describing the additional attributes on a field.
      */
-    public function attributes($field)
+    public function attributes(string $field): array
     {
         $parts = explode('.', $field);
         $table = $this->_getTable($parts);
-        $column = (array)$table->getSchema()->getColumn(array_pop($parts));
-        $whitelist = ['length' => null, 'precision' => null];
+        if (!$table) {
+            return [];
+        }
 
-        return array_intersect_key($column, $whitelist);
+        return array_intersect_key(
+            (array)$table->getSchema()->getColumn(array_pop($parts)),
+            array_flip(static::VALID_ATTRIBUTES),
+        );
     }
 
     /**
-     * Check whether or not a field has an error attached to it
+     * Check whether a field has an error attached to it
      *
      * @param string $field A dot separated path to check errors on.
      * @return bool Returns true if the errors for the field are not empty.
      */
-    public function hasError($field)
+    public function hasError(string $field): bool
     {
         return $this->error($field) !== [];
     }
@@ -575,13 +721,29 @@ class EntityContext implements ContextInterface
      * @param string $field A dot separated path to check errors on.
      * @return array An array of errors.
      */
-    public function error($field)
+    public function error(string $field): array
     {
         $parts = explode('.', $field);
-        $entity = $this->entity($parts);
+        try {
+            /**
+             * @var \Cake\Datasource\EntityInterface|null $entity
+             * @var array<string> $remainingParts
+             */
+            [$entity, $remainingParts] = $this->leafEntity($parts);
+        } catch (CakeException) {
+            return [];
+        }
+        if ($entity instanceof EntityInterface && count($remainingParts) === 0) {
+            return $entity->getErrors();
+        }
 
         if ($entity instanceof EntityInterface) {
-            return $entity->errors(array_pop($parts));
+            $error = $entity->getError(implode('.', $remainingParts));
+            if ($error) {
+                return $error;
+            }
+
+            return $entity->getError(array_pop($parts));
         }
 
         return [];

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,15 +17,17 @@
 namespace Cake\Cache;
 
 use Cake\Cache\Engine\NullEngine;
-use Cake\Core\ObjectRegistry;
+use Cake\Cache\Exception\CacheWriteException;
+use Cake\Cache\Exception\InvalidArgumentException;
 use Cake\Core\StaticConfigTrait;
-use InvalidArgumentException;
+use Closure;
+use Psr\SimpleCache\CacheInterface;
 use RuntimeException;
 
 /**
  * Cache provides a consistent interface to Caching in your application. It allows you
  * to use several different Cache engines, without coupling your application to a specific
- * implementation. It also allows you to change out cache storage or configuration without effecting
+ * implementation. It also allows you to change out cache storage or configuration without affecting
  * the rest of your application.
  *
  * ### Configuring Cache engines
@@ -33,91 +37,82 @@ use RuntimeException;
  *
  * ```
  * Cache::config('shared', [
- *    'className' => 'Cake\Cache\Engine\ApcEngine',
+ *    'className' => Cake\Cache\Engine\ApcuEngine::class,
  *    'prefix' => 'my_app_'
  * ]);
  * ```
  *
- * This would configure an APC cache engine to the 'shared' alias. You could then read and write
+ * This would configure an APCu cache engine to the 'shared' alias. You could then read and write
  * to that cache alias by using it for the `$config` parameter in the various Cache methods.
  *
  * In general all Cache operations are supported by all cache engines.
  * However, Cache::increment() and Cache::decrement() are not supported by File caching.
  *
- * There are 5 built-in caching engines:
+ * There are 7 built-in caching engines:
  *
+ * - `ApcuEngine` - Uses the APCu object cache, one of the fastest caching engines.
+ * - `ArrayEngine` - Uses only memory to store all data, not actually a persistent engine.
+ *    Can be useful in test or CLI environment.
  * - `FileEngine` - Uses simple files to store content. Poor performance, but good for
  *    storing large objects, or things that are not IO sensitive. Well suited to development
  *    as it is an easy cache to inspect and manually flush.
- * - `ApcEngine` - Uses the APC object cache, one of the fastest caching engines.
- * - `MemcacheEngine` - Uses the PECL::Memcache extension and Memcached for storage.
- *   Fast reads/writes, and benefits from memcache being distributed.
- * - `XcacheEngine` - Uses the Xcache extension, an alternative to APC.
- * - `WincacheEngine` - Uses Windows Cache Extension for PHP. Supports wincache 1.1.0 and higher.
- *   This engine is recommended to people deploying on windows with IIS.
+ * - `MemcachedEngine` - Uses the PECL::Memcached extension and Memcached for storage.
+ *    Fast reads/writes, and benefits from memcached being distributed.
  * - `RedisEngine` - Uses redis and php-redis extension to store cache data.
  *
  * See Cache engine documentation for expected configuration keys.
  *
  * @see config/app.php for configuration settings
- * @param string $name Name of the configuration
- * @param array $config Optional associative array of settings passed to the engine
- * @return array [engine, settings] on success, false on failure
  */
 class Cache
 {
-
     use StaticConfigTrait;
 
     /**
-     * An array mapping url schemes to fully qualified caching engine
+     * An array mapping URL schemes to fully qualified caching engine
      * class names.
      *
-     * @var array
+     * @var array<string, string>
+     * @phpstan-var array<string, class-string>
      */
-    protected static $_dsnClassMap = [
-        'apc' => 'Cake\Cache\Engine\ApcEngine',
-        'file' => 'Cake\Cache\Engine\FileEngine',
-        'memcached' => 'Cake\Cache\Engine\MemcachedEngine',
-        'null' => 'Cake\Cache\Engine\NullEngine',
-        'redis' => 'Cake\Cache\Engine\RedisEngine',
-        'wincache' => 'Cake\Cache\Engine\WincacheEngine',
-        'xcache' => 'Cake\Cache\Engine\XcacheEngine',
+    protected static array $_dsnClassMap = [
+        'array' => Engine\ArrayEngine::class,
+        'apcu' => Engine\ApcuEngine::class,
+        'file' => Engine\FileEngine::class,
+        'memcached' => Engine\MemcachedEngine::class,
+        'null' => Engine\NullEngine::class,
+        'redis' => Engine\RedisEngine::class,
     ];
 
     /**
-     * Flag for tracking whether or not caching is enabled.
+     * Flag for tracking whether caching is enabled.
      *
      * @var bool
      */
-    protected static $_enabled = true;
+    protected static bool $_enabled = true;
 
     /**
      * Group to Config mapping
      *
-     * @var array
+     * @var array<string, array>
      */
-    protected static $_groups = [];
+    protected static array $_groups = [];
 
     /**
      * Cache Registry used for creating and using cache adapters.
      *
-     * @var \Cake\Core\ObjectRegistry
+     * @var \Cake\Cache\CacheRegistry<\Cake\Cache\CacheEngine<object>>
      */
-    protected static $_registry;
+    protected static CacheRegistry $_registry;
 
     /**
      * Returns the Cache Registry instance used for creating and using cache adapters.
      *
-     * @return \Cake\Core\ObjectRegistry
+     * @return \Cake\Cache\CacheRegistry<\Cake\Cache\CacheEngine<object>>
      */
-    public static function getRegistry()
+    public static function getRegistry(): CacheRegistry
     {
-        if (!static::$_registry) {
-            static::$_registry = new CacheRegistry();
-        }
-
-        return static::$_registry;
+        return static::$_registry ??= new CacheRegistry();
     }
 
     /**
@@ -125,45 +120,29 @@ class Cache
      *
      * Also allows for injecting of a new registry instance.
      *
-     * @param \Cake\Core\ObjectRegistry $registry Injectable registry object.
+     * @param \Cake\Cache\CacheRegistry<\Cake\Cache\CacheEngine<object>> $registry Injectable registry object.
      * @return void
      */
-    public static function setRegistry(ObjectRegistry $registry)
+    public static function setRegistry(CacheRegistry $registry): void
     {
         static::$_registry = $registry;
-    }
-
-    /**
-     * Returns the Cache Registry instance used for creating and using cache adapters.
-     * Also allows for injecting of a new registry instance.
-     *
-     * @param \Cake\Core\ObjectRegistry|null $registry Injectable registry object.
-     * @return \Cake\Core\ObjectRegistry
-     * @deprecated Deprecated since 3.5. Use getRegistry() and setRegistry() instead.
-     */
-    public static function registry(ObjectRegistry $registry = null)
-    {
-        if ($registry) {
-            static::setRegistry($registry);
-        }
-
-        return static::getRegistry();
     }
 
     /**
      * Finds and builds the instance of the required engine class.
      *
      * @param string $name Name of the config array that needs an engine instance built
+     * @throws \Cake\Cache\Exception\InvalidArgumentException When a cache engine cannot be created.
+     * @throws \RuntimeException If loading of the engine failed.
      * @return void
-     * @throws \InvalidArgumentException When a cache engine cannot be created.
      */
-    protected static function _buildEngine($name)
+    protected static function _buildEngine(string $name): void
     {
         $registry = static::getRegistry();
 
         if (empty(static::$_config[$name]['className'])) {
             throw new InvalidArgumentException(
-                sprintf('The "%s" cache configuration does not exist.', $name)
+                sprintf('The `%s` cache configuration does not exist.', $name),
             );
         }
 
@@ -173,19 +152,27 @@ class Cache
             $registry->load($name, $config);
         } catch (RuntimeException $e) {
             if (!array_key_exists('fallback', $config)) {
+                // @phpstan-ignore argument.type (NullEngine is valid fallback)
                 $registry->set($name, new NullEngine());
                 trigger_error($e->getMessage(), E_USER_WARNING);
 
                 return;
             }
 
-            if ($config['fallback'] === $name) {
-                throw new InvalidArgumentException(
-                    sprintf('"%s" cache configuration cannot fallback to itself.', $name)
-                );
+            if ($config['fallback'] === false) {
+                throw $e;
             }
 
-            $fallbackEngine = clone static::engine($config['fallback']);
+            if ($config['fallback'] === $name) {
+                throw new InvalidArgumentException(sprintf(
+                    '`%s` cache configuration cannot fallback to itself.',
+                    $name,
+                ), 0, $e);
+            }
+
+            $fallbackEngine = clone static::pool($config['fallback']);
+            assert($fallbackEngine instanceof CacheEngine);
+
             $newConfig = $config + ['groups' => [], 'prefix' => null];
             $fallbackEngine->setConfig('groups', $newConfig['groups'], false);
             if ($newConfig['prefix']) {
@@ -199,6 +186,7 @@ class Cache
         }
 
         if (!empty($config['groups'])) {
+            /** @var string $group */
             foreach ($config['groups'] as $group) {
                 static::$_groups[$group][] = $name;
                 static::$_groups[$group] = array_unique(static::$_groups[$group]);
@@ -208,15 +196,12 @@ class Cache
     }
 
     /**
-     * Fetch the engine attached to a specific configuration name.
+     * Get a SimpleCacheEngine object for the named cache pool.
      *
-     * If the cache engine & configuration are missing an error will be
-     * triggered.
-     *
-     * @param string $config The configuration name you want an engine for.
-     * @return \Cake\Cache\CacheEngine When caching is disabled a null engine will be returned.
+     * @param string $config The name of the configured cache backend.
+     * @return \Psr\SimpleCache\CacheInterface&\Cake\Cache\CacheEngineInterface
      */
-    public static function engine($config)
+    public static function pool(string $config): CacheInterface&CacheEngineInterface
     {
         if (!static::$_enabled) {
             return new NullEngine();
@@ -224,28 +209,13 @@ class Cache
 
         $registry = static::getRegistry();
 
-        if (isset($registry->{$config})) {
-            return $registry->{$config};
+        if ($registry->has($config)) {
+            return $registry->get($config);
         }
 
         static::_buildEngine($config);
 
-        return $registry->{$config};
-    }
-
-    /**
-     * Garbage collection
-     *
-     * Permanently remove all expired and deleted data
-     *
-     * @param string $config [optional] The config name you wish to have garbage collected. Defaults to 'default'
-     * @param int|null $expires [optional] An expires timestamp. Defaults to NULL
-     * @return void
-     */
-    public static function gc($config = 'default', $expires = null)
-    {
-        $engine = static::engine($config);
-        $engine->gc($expires);
+        return $registry->get($config);
     }
 
     /**
@@ -270,24 +240,21 @@ class Cache
      * @param string $config Optional string configuration name to write to. Defaults to 'default'
      * @return bool True if the data was successfully cached, false on failure
      */
-    public static function write($key, $value, $config = 'default')
+    public static function write(string $key, mixed $value, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
         if (is_resource($value)) {
             return false;
         }
 
-        $success = $engine->write($key, $value);
+        $backend = static::pool($config);
+        $success = $backend->set($key, $value);
         if ($success === false && $value !== '') {
-            trigger_error(
-                sprintf(
-                    "%s cache was unable to write '%s' to %s cache",
-                    $config,
-                    $key,
-                    get_class($engine)
-                ),
-                E_USER_WARNING
-            );
+            throw new CacheWriteException(sprintf(
+                "%s cache was unable to write '%s' to %s cache",
+                $config,
+                $key,
+                $backend::class,
+            ));
         }
 
         return $success;
@@ -310,27 +277,14 @@ class Cache
      * Cache::writeMany(['cached_data_1' => 'data 1', 'cached_data_2' => 'data 2'], 'long_term');
      * ```
      *
-     * @param array $data An array of data to be stored in the cache
+     * @param iterable $data An array or Traversable of data to be stored in the cache
      * @param string $config Optional string configuration name to write to. Defaults to 'default'
-     * @return array of bools for each key provided, indicating true for success or false for fail
-     * @throws \RuntimeException
+     * @return bool True on success, false on failure
+     * @throws \Cake\Cache\Exception\InvalidArgumentException
      */
-    public static function writeMany($data, $config = 'default')
+    public static function writeMany(iterable $data, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
-        $return = $engine->writeMany($data);
-        foreach ($return as $key => $success) {
-            if ($success === false && $data[$key] !== '') {
-                throw new RuntimeException(sprintf(
-                    '%s cache was unable to write \'%s\' to %s cache',
-                    $config,
-                    $key,
-                    get_class($engine)
-                ));
-            }
-        }
-
-        return $return;
+        return static::pool($config)->setMultiple($data);
     }
 
     /**
@@ -352,13 +306,12 @@ class Cache
      *
      * @param string $key Identifier for the data
      * @param string $config optional name of the configuration to use. Defaults to 'default'
-     * @return mixed The cached data, or false if the data doesn't exist, has expired, or if there was an error fetching it
+     * @return mixed The cached data, or null if the data doesn't exist, has expired,
+     *  or if there was an error fetching it.
      */
-    public static function read($key, $config = 'default')
+    public static function read(string $key, string $config = 'default'): mixed
     {
-        $engine = static::engine($config);
-
-        return $engine->read($key);
+        return static::pool($config)->get($key);
     }
 
     /**
@@ -378,16 +331,15 @@ class Cache
      * Cache::readMany(['my_data_1', 'my_data_2], 'long_term');
      * ```
      *
-     * @param array $keys an array of keys to fetch from the cache
+     * @param iterable<string> $keys An array or Traversable of keys to fetch from the cache
      * @param string $config optional name of the configuration to use. Defaults to 'default'
-     * @return array An array containing, for each of the given $keys, the cached data or false if cached data could not be
-     * retrieved.
+     * @return iterable An array containing, for each of the given $keys,
+     *   the cached data or false if cached data could not be retrieved.
+     * @throws \Cake\Cache\Exception\InvalidArgumentException
      */
-    public static function readMany($keys, $config = 'default')
+    public static function readMany(iterable $keys, string $config = 'default'): iterable
     {
-        $engine = static::engine($config);
-
-        return $engine->readMany($keys);
+        return static::pool($config)->getMultiple($keys);
     }
 
     /**
@@ -396,17 +348,17 @@ class Cache
      * @param string $key Identifier for the data
      * @param int $offset How much to add
      * @param string $config Optional string configuration name. Defaults to 'default'
-     * @return mixed new value, or false if the data doesn't exist, is not integer,
+     * @return int|false New value, or false if the data doesn't exist, is not integer,
      *    or if there was an error fetching it.
+     * @throws \Cake\Cache\Exception\InvalidArgumentException When offset < 0
      */
-    public static function increment($key, $offset = 1, $config = 'default')
+    public static function increment(string $key, int $offset = 1, string $config = 'default'): int|false
     {
-        $engine = static::engine($config);
-        if (!is_int($offset) || $offset < 0) {
-            return false;
+        if ($offset < 0) {
+            throw new InvalidArgumentException('Offset cannot be less than `0`.');
         }
 
-        return $engine->increment($key, $offset);
+        return static::pool($config)->increment($key, $offset);
     }
 
     /**
@@ -415,17 +367,17 @@ class Cache
      * @param string $key Identifier for the data
      * @param int $offset How much to subtract
      * @param string $config Optional string configuration name. Defaults to 'default'
-     * @return mixed new value, or false if the data doesn't exist, is not integer,
+     * @return int|false New value, or false if the data doesn't exist, is not integer,
      *   or if there was an error fetching it
+     * @throws \Cake\Cache\Exception\InvalidArgumentException when offset < 0
      */
-    public static function decrement($key, $offset = 1, $config = 'default')
+    public static function decrement(string $key, int $offset = 1, string $config = 'default'): int|false
     {
-        $engine = static::engine($config);
-        if (!is_int($offset) || $offset < 0) {
-            return false;
+        if ($offset < 0) {
+            throw new InvalidArgumentException('Offset cannot be less than `0`.');
         }
 
-        return $engine->decrement($key, $offset);
+        return static::pool($config)->decrement($key, $offset);
     }
 
     /**
@@ -449,11 +401,9 @@ class Cache
      * @param string $config name of the configuration to use. Defaults to 'default'
      * @return bool True if the value was successfully deleted, false if it didn't exist or couldn't be removed
      */
-    public static function delete($key, $config = 'default')
+    public static function delete(string $key, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
-
-        return $engine->delete($key);
+        return static::pool($config)->delete($key);
     }
 
     /**
@@ -473,44 +423,38 @@ class Cache
      * Cache::deleteMany(['my_data_1', 'my_data_2], 'long_term');
      * ```
      *
-     * @param array $keys Array of cache keys to be deleted
+     * @param iterable<string> $keys Array or Traversable of cache keys to be deleted
      * @param string $config name of the configuration to use. Defaults to 'default'
-     * @return array of boolean values that are true if the value was successfully deleted, false if it didn't exist or
-     * couldn't be removed
+     * @return bool True on success, false on failure.
+     * @throws \Cake\Cache\Exception\InvalidArgumentException
      */
-    public static function deleteMany($keys, $config = 'default')
+    public static function deleteMany(iterable $keys, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
-
-        return $engine->deleteMany($keys);
+        return static::pool($config)->deleteMultiple($keys);
     }
 
     /**
      * Delete all keys from the cache.
      *
-     * @param bool $check if true will check expiration, otherwise delete all
      * @param string $config name of the configuration to use. Defaults to 'default'
      * @return bool True if the cache was successfully cleared, false otherwise
      */
-    public static function clear($check = false, $config = 'default')
+    public static function clear(string $config = 'default'): bool
     {
-        $engine = static::engine($config);
-
-        return $engine->clear($check);
+        return static::pool($config)->clear();
     }
 
     /**
      * Delete all keys from the cache from all configurations.
      *
-     * @param bool $check if true will check expiration, otherwise delete all
-     * @return array Status code. For each configuration, it reports the status of the operation
+     * @return array<string, bool> Status code. For each configuration, it reports the status of the operation
      */
-    public static function clearAll($check = false)
+    public static function clearAll(): array
     {
         $status = [];
 
         foreach (self::configured() as $config) {
-            $status[$config] = self::clear($check, $config);
+            $status[$config] = self::clear($config);
         }
 
         return $status;
@@ -523,11 +467,9 @@ class Cache
      * @param string $config name of the configuration to use. Defaults to 'default'
      * @return bool True if the cache group was successfully cleared, false otherwise
      */
-    public static function clearGroup($group, $config = 'default')
+    public static function clearGroup(string $group, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
-
-        return $engine->clearGroup($group);
+        return static::pool($config)->clearGroup($group);
     }
 
     /**
@@ -542,14 +484,14 @@ class Cache
      * $configs will equal to `['posts' => ['daily', 'weekly']]`
      * Calling this method will load all the configured engines.
      *
-     * @param string|null $group group name or null to retrieve all group mappings
-     * @return array map of group and all configuration that has the same group
-     * @throws \InvalidArgumentException
+     * @param string|null $group Group name or null to retrieve all group mappings
+     * @return array<string, array> Map of group and all configuration that has the same group
+     * @throws \Cake\Cache\Exception\InvalidArgumentException
      */
-    public static function groupConfigs($group = null)
+    public static function groupConfigs(?string $group = null): array
     {
-        foreach (array_keys(static::$_config) as $config) {
-            static::engine($config);
+        foreach (static::configured() as $config) {
+            static::pool($config);
         }
         if ($group === null) {
             return static::$_groups;
@@ -559,7 +501,7 @@ class Cache
             return [$group => self::$_groups[$group]];
         }
 
-        throw new InvalidArgumentException(sprintf('Invalid cache group %s', $group));
+        throw new InvalidArgumentException(sprintf('Invalid cache group `%s`.', $group));
     }
 
     /**
@@ -569,7 +511,7 @@ class Cache
      *
      * @return void
      */
-    public static function enable()
+    public static function enable(): void
     {
         static::$_enabled = true;
     }
@@ -581,17 +523,17 @@ class Cache
      *
      * @return void
      */
-    public static function disable()
+    public static function disable(): void
     {
         static::$_enabled = false;
     }
 
     /**
-     * Check whether or not caching is enabled.
+     * Check whether caching is enabled.
      *
      * @return bool
      */
-    public static function enabled()
+    public static function enabled(): bool
     {
         return static::$_enabled;
     }
@@ -599,8 +541,8 @@ class Cache
     /**
      * Provides the ability to easily do read-through caching.
      *
-     * When called if the $key is not set in $config, the $callable function
-     * will be invoked. The results will then be stored into the cache config
+     * If the key is not set, the default callback is run to get the default value.
+     * The results will then be stored into the cache config
      * at key.
      *
      * Examples:
@@ -609,26 +551,25 @@ class Cache
      *
      * ```
      * $results = Cache::remember('all_articles', function () {
-     *      return $this->find('all');
+     *      return $this->find('all')->toArray();
      * });
      * ```
      *
      * @param string $key The cache key to read/store data at.
-     * @param callable $callable The callable that provides data in the case when
-     *   the cache key is empty. Can be any callable type supported by your PHP.
+     * @param \Closure $default The callback that provides data in the case when
+     *   the cache key is empty.
      * @param string $config The cache configuration to use for this operation.
      *   Defaults to default.
-     * @return mixed If the key is found: the cached data, false if the data
-     *   missing/expired, or an error. If the key is not found: boolean of the
-     *   success of the write
+     * @return mixed If the key is found: the cached data.
+     *   If the key is not found the value returned by the default callback.
      */
-    public static function remember($key, $callable, $config = 'default')
+    public static function remember(string $key, Closure $default, string $config = 'default'): mixed
     {
         $existing = self::read($key, $config);
-        if ($existing !== false) {
+        if ($existing !== null) {
             return $existing;
         }
-        $results = call_user_func($callable);
+        $results = $default();
         self::write($key, $results, $config);
 
         return $results;
@@ -657,13 +598,12 @@ class Cache
      * @return bool True if the data was successfully cached, false on failure.
      *   Or if the key existed already.
      */
-    public static function add($key, $value, $config = 'default')
+    public static function add(string $key, mixed $value, string $config = 'default'): bool
     {
-        $engine = static::engine($config);
         if (is_resource($value)) {
             return false;
         }
 
-        return $engine->add($key, $value);
+        return static::pool($config)->add($key, $value);
     }
 }

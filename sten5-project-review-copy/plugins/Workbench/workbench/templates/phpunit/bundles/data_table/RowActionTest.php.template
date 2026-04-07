@@ -1,0 +1,240 @@
+<?php
+declare(strict_types=1);
+
+namespace {{namespace}};
+
+use Cake\TestSuite\TestCase;
+use {{target_namespace}}\{{target_class}};
+
+/**
+ * {{class_prefix}}RowActionTest
+ *
+ * Tests row-level action behavior of {{target_class}} UI primitive.
+ * Ensures row actions are properly configured and functional.
+ */
+class {{class_prefix}}RowActionTest extends TestCase
+{
+    /**
+     * Test that {{target_class}} renders row actions correctly.
+     */
+    public function testRowActionRendering(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'name' => ['title' => 'Name'],
+            ],
+            'data' => [
+                ['id' => 1, 'name' => 'John Doe'],
+            ],
+            'row_actions' => [
+                'edit' => ['url' => '/edit/{id}', 'title' => 'Edit'],
+                'delete' => ['url' => '/delete/{id}', 'title' => 'Delete'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Row actions should be present with URLs
+        $this->assertStringContainsString('/edit/1', $result);
+        $this->assertStringContainsString('/delete/1', $result);
+        $this->assertStringContainsString('Edit', $result);
+        $this->assertStringContainsString('Delete', $result);
+    }
+
+    /**
+     * Test that {{target_class}} substitutes row data in action URLs.
+     */
+    public function testRowActionUrlSubstitution(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'slug' => ['title' => 'Slug'],
+            ],
+            'data' => [
+                ['id' => 123, 'slug' => 'test-article'],
+            ],
+            'row_actions' => [
+                'view' => ['url' => '/articles/{slug}', 'title' => 'View'],
+                'edit' => ['url' => '/articles/{id}/edit', 'title' => 'Edit'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - URL placeholders should be replaced with row data
+        $this->assertStringContainsString('/articles/test-article', $result);
+        $this->assertStringContainsString('/articles/123/edit', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles conditional row actions.
+     */
+    public function testConditionalRowActions(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'status' => ['title' => 'Status'],
+            ],
+            'data' => [
+                ['id' => 1, 'status' => 'active'],
+                ['id' => 2, 'status' => 'inactive'],
+            ],
+            'row_actions' => [
+                'activate' => [
+                    'url' => '/activate/{id}',
+                    'title' => 'Activate',
+                    'condition' => 'status == "inactive"',
+                ],
+                'deactivate' => [
+                    'url' => '/deactivate/{id}',
+                    'title' => 'Deactivate',
+                    'condition' => 'status == "active"',
+                ],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Conditional actions should appear based on row data
+        $this->assertStringContainsString('/deactivate/1', $result); // active row
+        $this->assertStringContainsString('/activate/2', $result);   // inactive row
+        $this->assertStringNotContainsString('/activate/1', $result); // wrong condition
+        $this->assertStringNotContainsString('/deactivate/2', $result); // wrong condition
+    }
+
+    /**
+     * Test that {{target_class}} respects row action permissions.
+     */
+    public function testRowActionPermissions(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'name' => ['title' => 'Name'],
+            ],
+            'data' => [
+                ['id' => 1, 'name' => 'John Doe'],
+            ],
+            'row_actions' => [
+                'edit' => [
+                    'url' => '/edit/{id}',
+                    'title' => 'Edit',
+                    'permission' => 'edit_content',
+                ],
+                'delete' => [
+                    'url' => '/delete/{id}',
+                    'title' => 'Delete',
+                    'permission' => 'delete_content',
+                ],
+                'view' => [
+                    'url' => '/view/{id}',
+                    'title' => 'View',
+                    'permission' => null, // Public action
+                ],
+            ],
+            'user_permissions' => ['edit_content'], // User can only edit
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Only permitted actions should be visible
+        $this->assertStringContainsString('/edit/1', $result);
+        $this->assertStringContainsString('/view/1', $result);
+        $this->assertStringNotContainsString('/delete/1', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles row action attributes.
+     */
+    public function testRowActionAttributes(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+            ],
+            'data' => [
+                ['id' => 1],
+            ],
+            'row_actions' => [
+                'delete' => [
+                    'url' => '/delete/{id}',
+                    'title' => 'Delete',
+                    'class' => 'btn-danger',
+                    'confirm' => 'Are you sure?',
+                    'data-method' => 'post',
+                ],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Action attributes should be preserved
+        $this->assertStringContainsString('btn-danger', $result);
+        $this->assertStringContainsString('Are you sure?', $result);
+        $this->assertStringContainsString('data-method="post"', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles missing row actions gracefully.
+     */
+    public function testMissingRowActions(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+            ],
+            'data' => [
+                ['id' => 1],
+            ],
+            // No row_actions defined
+        ];
+
+        // Act & Assert
+        $this->assertNotEmpty($helper->render($data));
+        $this->assertIsString($helper->render($data));
+    }
+
+    /**
+     * Test that {{target_class}} handles empty row data for actions.
+     */
+    public function testEmptyRowDataForActions(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+            ],
+            'data' => [
+                ['id' => null], // Empty ID
+            ],
+            'row_actions' => [
+                'edit' => ['url' => '/edit/{id}', 'title' => 'Edit'],
+            ],
+        ];
+
+        // Act & Assert
+        $this->assertNotEmpty($helper->render($data));
+        $this->assertIsString($helper->render($data));
+    }
+}

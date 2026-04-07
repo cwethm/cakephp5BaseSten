@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,13 +16,15 @@
  */
 namespace Cake\View\Exception;
 
-use Cake\Core\Exception\Exception;
+use Cake\Core\Exception\CakeException;
 
 /**
  * Used when a cell class file cannot be found.
  */
-class MissingCellException extends Exception
+class MissingCellException extends CakeException
 {
-
-    protected $_messageTemplate = 'Cell class %s is missing.';
+    /**
+     * @inheritDoc
+     */
+    protected string $_messageTemplate = 'Cell class %s is missing.';
 }

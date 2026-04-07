@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="32mm"
+   height="32mm"
+   viewBox="0 0 32 32"
+   version="1.1"
+   id="svg288"
+   inkscape:version="1.2.2 (732a01da63, 2022-12-09, custom)"
+   sodipodi:docname="acute-comb-char.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview290"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.76257015"
+     inkscape:cx="-22.293031"
+     inkscape:cy="232.10979"
+     inkscape:window-width="1920"
+     inkscape:window-height="1043"
+     inkscape:window-x="1920"
+     inkscape:window-y="266"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs285" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <ellipse
+       style="fill:none;stroke:#040404;stroke-width:0;stroke-dasharray:none;stroke-dashoffset:0"
+       id="path1066-3"
+       cx="11.787252"
+       cy="17.434902"
+       rx="12.369352"
+       ry="11.062732"
+       inkscape:export-filename="acute-comb-char.png"
+       inkscape:export-xdpi="44.744473"
+       inkscape:export-ydpi="44.744473" />
+    <ellipse
+       style="fill:none;stroke:#040404;stroke-width:1.58501;stroke-dasharray:1.58501, 1.58501;stroke-dashoffset:0;stroke-opacity:0.640496"
+       id="path1068-6"
+       cx="15.881349"
+       cy="20.222372"
+       rx="6.7991385"
+       ry="7.6702199" />
+    <path
+       style="fill:#000000;fill-opacity:1;stroke:#040404;stroke-width:2.84041;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+       d="m 13.935238,7.3171378 4.98918,-3.018134"
+       id="path1395" />
+  </g>
+</svg>

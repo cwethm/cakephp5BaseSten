@@ -21,21 +21,8 @@ use Cake\TestSuite\Fixture\TestFixture;
  */
 class DatatypesFixture extends TestFixture
 {
-
     /**
      * @var array
      */
-    public $fields = [
-        'id' => ['type' => 'biginteger'],
-        'cost' => ['type' => 'decimal', 'length' => 20, 'precision' => 0, 'null' => true],
-        'floaty' => ['type' => 'float', 'null' => true],
-        'small' => ['type' => 'smallinteger', 'null' => true],
-        'tiny' => ['type' => 'tinyinteger', 'null' => true],
-        '_constraints' => ['primary' => ['type' => 'primary', 'columns' => ['id']]]
-    ];
-
-    /**
-     * @var array
-     */
-    public $records = [];
+    public array $records = [];
 }

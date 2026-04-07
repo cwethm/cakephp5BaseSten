@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,9 +16,8 @@
  */
 namespace Cake\Console;
 
-use Cake\Console\Exception\ConsoleException;
 use Cake\Utility\Text;
-use SimpleXmlElement;
+use SimpleXMLElement;
 
 /**
  * HelpFormatter formats help for console shells. Can format to either
@@ -29,34 +30,33 @@ use SimpleXmlElement;
  */
 class HelpFormatter
 {
-
     /**
      * The maximum number of arguments shown when generating usage.
      *
      * @var int
      */
-    protected $_maxArgs = 6;
+    protected int $_maxArgs = 6;
 
     /**
      * The maximum number of options shown when generating usage.
      *
      * @var int
      */
-    protected $_maxOptions = 6;
+    protected int $_maxOptions = 6;
 
     /**
      * Option parser.
      *
      * @var \Cake\Console\ConsoleOptionParser
      */
-    protected $_parser;
+    protected ConsoleOptionParser $_parser;
 
     /**
      * Alias to display in the output.
      *
      * @var string
      */
-    protected $_alias = 'cake';
+    protected string $_alias = 'cake';
 
     /**
      * Build the help formatter for an OptionParser
@@ -73,15 +73,10 @@ class HelpFormatter
      *
      * @param string $alias The alias
      * @return void
-     * @throws \Cake\Console\Exception\ConsoleException When alias is not a string.
      */
-    public function setAlias($alias)
+    public function setAlias(string $alias): void
     {
-        if (is_string($alias)) {
-            $this->_alias = $alias;
-        } else {
-            throw new ConsoleException('Alias must be of type string.');
-        }
+        $this->_alias = $alias;
     }
 
     /**
@@ -90,37 +85,21 @@ class HelpFormatter
      * @param int $width The width of the help output.
      * @return string
      */
-    public function text($width = 72)
+    public function text(int $width = 72): string
     {
         $parser = $this->_parser;
         $out = [];
         $description = $parser->getDescription();
-        if (!empty($description)) {
+        if ($description) {
             $out[] = Text::wrap($description, $width);
             $out[] = '';
         }
         $out[] = '<info>Usage:</info>';
         $out[] = $this->_generateUsage();
         $out[] = '';
-        $subcommands = $parser->subcommands();
-        if (!empty($subcommands)) {
-            $out[] = '<info>Subcommands:</info>';
-            $out[] = '';
-            $max = $this->_getMaxLength($subcommands) + 2;
-            foreach ($subcommands as $command) {
-                $out[] = Text::wrapBlock($command->help($max), [
-                    'width' => $width,
-                    'indent' => str_repeat(' ', $max),
-                    'indentAt' => 1
-                ]);
-            }
-            $out[] = '';
-            $out[] = sprintf('To see help on a subcommand use <info>`' . $this->_alias . ' %s [subcommand] --help`</info>', $parser->getCommand());
-            $out[] = '';
-        }
 
         $options = $parser->options();
-        if (!empty($options)) {
+        if ($options) {
             $max = $this->_getMaxLength($options) + 8;
             $out[] = '<info>Options:</info>';
             $out[] = '';
@@ -128,14 +107,14 @@ class HelpFormatter
                 $out[] = Text::wrapBlock($option->help($max), [
                     'width' => $width,
                     'indent' => str_repeat(' ', $max),
-                    'indentAt' => 1
+                    'indentAt' => 1,
                 ]);
             }
             $out[] = '';
         }
 
         $arguments = $parser->arguments();
-        if (!empty($arguments)) {
+        if ($arguments) {
             $max = $this->_getMaxLength($arguments) + 2;
             $out[] = '<info>Arguments:</info>';
             $out[] = '';
@@ -143,13 +122,13 @@ class HelpFormatter
                 $out[] = Text::wrapBlock($argument->help($max), [
                     'width' => $width,
                     'indent' => str_repeat(' ', $max),
-                    'indentAt' => 1
+                    'indentAt' => 1,
                 ]);
             }
             $out[] = '';
         }
         $epilog = $parser->getEpilog();
-        if (!empty($epilog)) {
+        if ($epilog) {
             $out[] = Text::wrap($epilog, $width);
             $out[] = '';
         }
@@ -164,13 +143,9 @@ class HelpFormatter
      *
      * @return string
      */
-    protected function _generateUsage()
+    protected function _generateUsage(): string
     {
         $usage = [$this->_alias . ' ' . $this->_parser->getCommand()];
-        $subcommands = $this->_parser->subcommands();
-        if (!empty($subcommands)) {
-            $usage[] = '[subcommand]';
-        }
         $options = [];
         foreach ($this->_parser->options() as $option) {
             $options[] = $option->usage();
@@ -194,36 +169,32 @@ class HelpFormatter
     /**
      * Iterate over a collection and find the longest named thing.
      *
-     * @param array $collection The collection to find a max length of.
+     * @param array<\Cake\Console\ConsoleInputOption|\Cake\Console\ConsoleInputArgument> $collection The collection to find a max length of.
      * @return int
      */
-    protected function _getMaxLength($collection)
+    protected function _getMaxLength(array $collection): int
     {
         $max = 0;
         foreach ($collection as $item) {
-            $max = (strlen($item->name()) > $max) ? strlen($item->name()) : $max;
+            $max = max(strlen($item->name()), $max);
         }
 
         return $max;
     }
 
     /**
-     * Get the help as an xml string.
+     * Get the help as an XML string.
      *
      * @param bool $string Return the SimpleXml object or a string. Defaults to true.
-     * @return string|\SimpleXmlElement See $string
+     * @return \SimpleXMLElement|string See $string
      */
-    public function xml($string = true)
+    public function xml(bool $string = true): SimpleXMLElement|string
     {
         $parser = $this->_parser;
-        $xml = new SimpleXmlElement('<shell></shell>');
+        $xml = new SimpleXMLElement('<shell></shell>');
         $xml->addChild('command', $parser->getCommand());
         $xml->addChild('description', $parser->getDescription());
 
-        $subcommands = $xml->addChild('subcommands');
-        foreach ($parser->subcommands() as $command) {
-            $command->xml($subcommands);
-        }
         $options = $xml->addChild('options');
         foreach ($parser->options() as $option) {
             $option->xml($options);
@@ -234,6 +205,6 @@ class HelpFormatter
         }
         $xml->addChild('epilog', $parser->getEpilog());
 
-        return $string ? $xml->asXML() : $xml;
+        return $string ? (string)$xml->asXML() : $xml;
     }
 }

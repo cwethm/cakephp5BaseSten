@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="32mm"
+   height="32mm"
+   viewBox="0 0 32 32"
+   version="1.1"
+   id="svg288"
+   inkscape:version="1.2.2 (732a01da63, 2022-12-09, custom)"
+   sodipodi:docname="apo-top-comb-char.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview290"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.76257015"
+     inkscape:cx="-22.293031"
+     inkscape:cy="232.10979"
+     inkscape:window-width="1920"
+     inkscape:window-height="1043"
+     inkscape:window-x="1920"
+     inkscape:window-y="266"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs285" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <ellipse
+       style="fill:none;stroke:#040404;stroke-width:0;stroke-dasharray:none;stroke-dashoffset:0"
+       id="path1066"
+       cx="104.78271"
+       cy="164.02515"
+       rx="8.7095556"
+       ry="7.7895327" />
+    <g
+       id="g1160"
+       transform="matrix(1.3953129,0,0,1.3953129,-24.632381,-25.226361)">
+      <ellipse
+         style="fill:none;stroke:#040404;stroke-width:1.11604;stroke-dasharray:1.11604, 1.11604;stroke-dashoffset:0;stroke-opacity:0.640496"
+         id="path1068"
+         cx="28.797932"
+         cy="32.407261"
+         rx="4.7874355"
+         ry="5.4007845"
+         inkscape:export-filename="apo-top-comb-char.png"
+         inkscape:export-xdpi="44.098385"
+         inkscape:export-ydpi="44.098385" />
+      <text
+         xml:space="preserve"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:16.9333px;font-family:sans-serif;-inkscape-font-specification:sans-serif;fill:none;stroke:#040404;stroke-width:0.7;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"
+         x="28.840778"
+         y="22.565096"
+         id="text1124"><tspan
+           sodipodi:role="line"
+           id="tspan1122"
+           style="font-style:italic;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:16.9333px;font-family:'Aboriginal Sans';-inkscape-font-specification:'Aboriginal Sans Italic';fill:#000000;fill-opacity:1;stroke:#040404;stroke-width:0.7;stroke-dasharray:none;stroke-opacity:1"
+           x="28.840778"
+           y="22.565096">,</tspan></text>
+    </g>
+  </g>
+</svg>

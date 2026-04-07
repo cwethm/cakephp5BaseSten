@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,8 +16,7 @@
  */
 namespace Cake\I18n;
 
-use Aura\Intl\Package;
-use RuntimeException;
+use Cake\Core\Exception\CakeException;
 
 /**
  * Wraps multiple message loaders calling them one after another until
@@ -23,19 +24,18 @@ use RuntimeException;
  */
 class ChainMessagesLoader
 {
-
     /**
      * The list of callables to execute one after another for loading messages
      *
-     * @var callable[]
+     * @var array<callable>
      */
-    protected $_loaders = [];
+    protected array $_loaders = [];
 
     /**
      * Receives a list of callable functions or objects that will be executed
      * one after another until one of them returns a non-empty translations package
      *
-     * @param callable[] $loaders List of callables to execute
+     * @param array<callable> $loaders List of callables to execute
      */
     public function __construct(array $loaders)
     {
@@ -46,16 +46,16 @@ class ChainMessagesLoader
      * Executes this object returning the translations package as configured in
      * the chain.
      *
-     * @return \Aura\Intl\Package
-     * @throws \RuntimeException if any of the loaders in the chain is not a valid callable
+     * @return \Cake\I18n\Package
+     * @throws \Cake\Core\Exception\CakeException if any of the loaders in the chain is not a valid callable
      */
-    public function __invoke()
+    public function __invoke(): Package
     {
         foreach ($this->_loaders as $k => $loader) {
             if (!is_callable($loader)) {
-                throw new RuntimeException(sprintf(
-                    'Loader "%s" in the chain is not a valid callable',
-                    $k
+                throw new CakeException(sprintf(
+                    'Loader `%s` in the chain is not a valid callable.',
+                    $k,
                 ));
             }
 
@@ -65,9 +65,9 @@ class ChainMessagesLoader
             }
 
             if (!($package instanceof Package)) {
-                throw new RuntimeException(sprintf(
-                    'Loader "%s" in the chain did not return a valid Package object',
-                    $k
+                throw new CakeException(sprintf(
+                    'Loader `%s` in the chain did not return a valid Package object.',
+                    $k,
                 ));
             }
 

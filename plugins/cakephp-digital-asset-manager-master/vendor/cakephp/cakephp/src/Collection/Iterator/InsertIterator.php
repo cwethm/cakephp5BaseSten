@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -21,51 +23,54 @@ use Cake\Collection\Collection;
  * The values to be inserted come out of another traversal object. This is useful
  * when you have two separate collections and want to merge them together by placing
  * each of the values from one collection into a property inside the other collection.
+ *
+ * @template TKey
+ * @template TValue
+ * @extends \Cake\Collection\Collection<TKey, TValue>
  */
 class InsertIterator extends Collection
 {
-
     /**
      * The collection from which to extract the values to be inserted
      *
-     * @var \Cake\Collection\Collection
+     * @var \Cake\Collection\Collection<mixed, mixed>
      */
-    protected $_values;
+    protected Collection $_values;
 
     /**
      * Holds whether the values collection is still valid. (has more records)
      *
      * @var bool
      */
-    protected $_validValues = true;
+    protected bool $_validValues = true;
 
     /**
      * An array containing each of the properties to be traversed to reach the
      * point where the values should be inserted.
      *
-     * @var array
+     * @var array<string>
      */
-    protected $_path;
+    protected array $_path;
 
     /**
      * The property name to which values will be assigned
      *
      * @var string
      */
-    protected $_target;
+    protected string $_target;
 
     /**
      * Constructs a new collection that will dynamically add properties to it out of
      * the values found in $values.
      *
-     * @param array|\Traversable $into The target collection to which the values will
+     * @param iterable<TKey, TValue> $into The target collection to which the values will
      * be inserted at the specified path.
      * @param string $path A dot separated list of properties that need to be traversed
      * to insert the value into the target collection.
-     * @param array|\Traversable $values The source collection from which the values will
+     * @param iterable<mixed, mixed> $values The source collection from which the values will
      * be inserted at the specified path.
      */
-    public function __construct($into, $path, $values)
+    public function __construct(iterable $into, string $path, iterable $values)
     {
         parent::__construct($into);
 
@@ -85,7 +90,7 @@ class InsertIterator extends Collection
      *
      * @return void
      */
-    public function next()
+    public function next(): void
     {
         parent::next();
         if ($this->_validValues) {
@@ -100,7 +105,7 @@ class InsertIterator extends Collection
      *
      * @return mixed
      */
-    public function current()
+    public function current(): mixed
     {
         $row = parent::current();
 
@@ -108,12 +113,12 @@ class InsertIterator extends Collection
             return $row;
         }
 
-        $pointer =& $row;
+        $pointer = &$row;
         foreach ($this->_path as $step) {
             if (!isset($pointer[$step])) {
                 return $row;
             }
-            $pointer =& $pointer[$step];
+            $pointer = &$pointer[$step];
         }
 
         $pointer[$this->_target] = $this->_values->current();
@@ -126,7 +131,7 @@ class InsertIterator extends Collection
      *
      * @return void
      */
-    public function rewind()
+    public function rewind(): void
     {
         parent::rewind();
         $this->_values->rewind();

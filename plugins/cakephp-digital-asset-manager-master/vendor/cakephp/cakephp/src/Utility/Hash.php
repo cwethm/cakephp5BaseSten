@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,8 +16,15 @@
 namespace Cake\Utility;
 
 use ArrayAccess;
+use Cake\Core\Exception\CakeException;
 use InvalidArgumentException;
-use RuntimeException;
+use const SORT_ASC;
+use const SORT_DESC;
+use const SORT_LOCALE_STRING;
+use const SORT_NATURAL;
+use const SORT_NUMERIC;
+use const SORT_REGULAR;
+use const SORT_STRING;
 
 /**
  * Library of array functions for manipulating and extracting data
@@ -26,57 +35,44 @@ use RuntimeException;
  * support for pseudo Xpath, its more fully featured dot notation provides
  * similar features in a more consistent implementation.
  *
- * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html
+ * @link https://book.cakephp.org/5/en/core-libraries/hash.html
  */
 class Hash
 {
-
     /**
      * Get a single value specified by $path out of $data.
      * Does not support the full dot notation feature set,
      * but is faster for simple read operations.
      *
-     * @param array|\ArrayAccess $data Array of data or object implementing
+     * @param \ArrayAccess<array-key, mixed>|array $data Array of data or object implementing
      *   \ArrayAccess interface to operate on.
-     * @param string|array $path The path being searched for. Either a dot
-     *   separated string, or an array of path segments.
-     * @param mixed $default The return value when the path does not exist
+     * @param array<string>|string|int|null $path The path being searched for. Either a dot
+     *   separated string, or an array of path segments. If null, returns $default.
+     * @param mixed $default The return value when the path does not exist or is null.
      * @throws \InvalidArgumentException
-     * @return mixed The value fetched from the array, or null.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::get
+     * @return mixed The value fetched from the array, or $default if path doesn't exist, is null,
+     *   or $data is empty.
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-get
      */
-    public static function get($data, $path, $default = null)
+    public static function get(ArrayAccess|array $data, array|string|int|null $path, mixed $default = null): mixed
     {
-        if (!(is_array($data) || $data instanceof ArrayAccess)) {
-            throw new InvalidArgumentException(
-                'Invalid data type, must be an array or \ArrayAccess instance.'
-            );
-        }
-
-        if (empty($data) || $path === null) {
+        if (!$data || $path === null) {
             return $default;
         }
 
-        if (is_string($path) || is_numeric($path)) {
-            $parts = explode('.', $path);
+        if (is_string($path) || is_int($path)) {
+            $parts = explode('.', (string)$path);
         } else {
-            if (!is_array($path)) {
-                throw new InvalidArgumentException(sprintf(
-                    'Invalid Parameter %s, should be dot separated path or array.',
-                    $path
-                ));
-            }
-
             $parts = $path;
         }
 
         switch (count($parts)) {
             case 1:
-                return isset($data[$parts[0]]) ? $data[$parts[0]] : $default;
+                return $data[$parts[0]] ?? $default;
             case 2:
-                return isset($data[$parts[0]][$parts[1]]) ? $data[$parts[0]][$parts[1]] : $default;
+                return $data[$parts[0]][$parts[1]] ?? $default;
             case 3:
-                return isset($data[$parts[0]][$parts[1]][$parts[2]]) ? $data[$parts[0]][$parts[1]][$parts[2]] : $default;
+                return $data[$parts[0]][$parts[1]][$parts[2]] ?? $default;
             default:
                 foreach ($parts as $key) {
                     if ((is_array($data) || $data instanceof ArrayAccess) && isset($data[$key])) {
@@ -106,7 +102,7 @@ class Hash
      *  - `>`, `<`, `>=`, `<=` Value comparison.
      *  - `=/.../` Regular expression pattern match.
      *
-     * Given a set of User array data, from a `$User->find('all')` call:
+     * Given a set of User array data, from a `$usersTable->find('all')` call:
      *
      * - `1.User.name` Get the name of the user at index 1.
      * - `{n}.User.name` Get the name of every user in the set of users.
@@ -115,35 +111,30 @@ class Hash
      * - `{n}.User[username=/^paul/]` Get User elements with username matching `^paul`.
      * - `{n}.User[id=1].name` Get the Users name with id matching `1`.
      *
-     * @param array|\ArrayAccess $data The data to extract from.
+     * @param \ArrayAccess<array-key, mixed>|array $data The data to extract from.
      * @param string $path The path to extract.
-     * @return array An array of the extracted values. Returns an empty array
+     * @return \ArrayAccess<array-key, mixed>|array An array of the extracted values. Returns an empty array
      *   if there are no matches.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::extract
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-extract
+     * @phpstan-return ($path is non-empty-string ? array : \ArrayAccess<array-key, mixed>|array)
      */
-    public static function extract($data, $path)
+    public static function extract(ArrayAccess|array $data, string $path): ArrayAccess|array
     {
-        if (!(is_array($data) || $data instanceof ArrayAccess)) {
-            throw new InvalidArgumentException(
-                'Invalid data type, must be an array or \ArrayAccess instance.'
-            );
-        }
-
-        if (empty($path)) {
+        if (!$path) {
             return $data;
         }
 
         // Simple paths.
         if (!preg_match('/[{\[]/', $path)) {
             $data = static::get($data, $path);
-            if ($data !== null && !(is_array($data) || $data instanceof ArrayAccess)) {
+            if ($data !== null && (!is_array($data) && !$data instanceof ArrayAccess)) {
                 return [$data];
             }
 
             return $data !== null ? (array)$data : [];
         }
 
-        if (strpos($path, '[') === false) {
+        if (!str_contains($path, '[')) {
             $tokens = explode('.', $path);
         } else {
             $tokens = Text::tokenize($path, '.', '[', ']');
@@ -156,10 +147,11 @@ class Hash
         foreach ($tokens as $token) {
             $next = [];
 
-            list($token, $conditions) = self::_splitConditions($token);
+            [$token, $conditions] = self::_splitConditions($token);
 
             foreach ($context[$_key] as $item) {
                 if (is_object($item) && method_exists($item, 'toArray')) {
+                    /** @var \Cake\Datasource\EntityInterface $item */
                     $item = $item->toArray();
                 }
                 foreach ((array)$item as $k => $v) {
@@ -173,7 +165,11 @@ class Hash
             if ($conditions) {
                 $filter = [];
                 foreach ($next as $item) {
-                    if ((is_array($item) || $item instanceof ArrayAccess) &&
+                    if (
+                        (
+                            is_array($item) ||
+                            $item instanceof ArrayAccess
+                        ) &&
                         static::_matches($item, $conditions)
                     ) {
                         $filter[] = $item;
@@ -190,10 +186,10 @@ class Hash
     /**
      * Split token conditions
      *
-     * @param string $token the token being splitted.
-     * @return array [token, conditions] with token splitted
+     * @param string $token the token being split.
+     * @return array [token, conditions] with token split
      */
-    protected static function _splitConditions($token)
+    protected static function _splitConditions(string $token): array
     {
         $conditions = false;
         $position = strpos($token, '[');
@@ -208,64 +204,64 @@ class Hash
     /**
      * Check a key against a token.
      *
-     * @param string $key The key in the array being searched.
+     * @param mixed $key The key in the array being searched.
      * @param string $token The token being matched.
      * @return bool
      */
-    protected static function _matchToken($key, $token)
+    protected static function _matchToken(mixed $key, string $token): bool
     {
-        switch ($token) {
-            case '{n}':
-                return is_numeric($key);
-            case '{s}':
-                return is_string($key);
-            case '{*}':
-                return true;
-            default:
-                return is_numeric($token) ? ($key == $token) : $key === $token;
-        }
+        return match ($token) {
+            '{n}' => is_numeric($key),
+            '{s}' => is_string($key),
+            '{*}' => true,
+            default => is_numeric($token) ? ($key == $token) : $key === $token,
+        };
     }
 
     /**
-     * Checks whether or not $data matches the attribute patterns
+     * Checks whether $data matches the attribute patterns
      *
-     * @param array|\ArrayAccess $data Array of data to match.
+     * @param \ArrayAccess<array-key, mixed>|array $data Array of data to match.
      * @param string $selector The patterns to match.
      * @return bool Fitness of expression.
      */
-    protected static function _matches($data, $selector)
+    protected static function _matches(ArrayAccess|array $data, string $selector): bool
     {
         preg_match_all(
             '/(\[ (?P<attr>[^=><!]+?) (\s* (?P<op>[><!]?[=]|[><]) \s* (?P<val>(?:\/.*?\/ | [^\]]+)) )? \])/x',
             $selector,
             $conditions,
-            PREG_SET_ORDER
+            PREG_SET_ORDER,
         );
 
         foreach ($conditions as $cond) {
             $attr = $cond['attr'];
-            $op = isset($cond['op']) ? $cond['op'] : null;
-            $val = isset($cond['val']) ? $cond['val'] : null;
+            $op = $cond['op'] ?? null;
+            $val = $cond['val'] ?? null;
 
             // Presence test.
-            if (empty($op) && empty($val) && !isset($data[$attr])) {
+            if (!$op && !$val && !isset($data[$attr])) {
                 return false;
             }
 
+            if (is_array($data)) {
+                $attrPresent = array_key_exists($attr, $data);
+            } else {
+                $attrPresent = $data->offsetExists($attr);
+            }
             // Empty attribute = fail.
-            if (!(isset($data[$attr]) || array_key_exists($attr, $data))) {
+            if (!$attrPresent) {
                 return false;
             }
 
-            $prop = null;
-            if (isset($data[$attr])) {
-                $prop = $data[$attr];
-            }
+            $prop = $data[$attr] ?? '';
             $isBool = is_bool($prop);
             if ($isBool && is_numeric($val)) {
                 $prop = $prop ? '1' : '0';
             } elseif ($isBool) {
                 $prop = $prop ? 'true' : 'false';
+            } elseif (is_numeric($prop)) {
+                $prop = (string)$prop;
             }
 
             // Pattern matches and other operators.
@@ -273,12 +269,15 @@ class Hash
                 if (!preg_match($val, $prop)) {
                     return false;
                 }
-            } elseif (($op === '=' && $prop != $val) ||
+                // phpcs:disable
+            } elseif (
+                ($op === '=' && $prop != $val) ||
                 ($op === '!=' && $prop == $val) ||
                 ($op === '>' && $prop <= $val) ||
                 ($op === '<' && $prop >= $val) ||
                 ($op === '>=' && $prop < $val) ||
                 ($op === '<=' && $prop > $val)
+                // phpcs:enable
             ) {
                 return false;
             }
@@ -291,16 +290,18 @@ class Hash
      * Insert $values into an array with the given $path. You can use
      * `{n}` and `{s}` elements to insert $data multiple times.
      *
-     * @param array $data The data to insert into.
+     * @template T of \ArrayAccess<array-key, mixed>|array
+     * @param T $data The data to insert into.
      * @param string $path The path to insert at.
-     * @param array|null $values The values to insert.
-     * @return array The data with $values inserted.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::insert
+     * @param mixed $values The values to insert.
+     * @return \ArrayAccess<array-key, mixed>|array The data with $values inserted.
+     * @phpstan-return (T is array ? array : \ArrayAccess<array-key, mixed>)
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-insert
      */
-    public static function insert(array $data, $path, $values = null)
+    public static function insert(ArrayAccess|array $data, string $path, mixed $values = null): ArrayAccess|array
     {
-        $noTokens = strpos($path, '[') === false;
-        if ($noTokens && strpos($path, '.') === false) {
+        $noTokens = !str_contains($path, '[');
+        if ($noTokens && !str_contains($path, '.')) {
             $data[$path] = $values;
 
             return $data;
@@ -312,22 +313,28 @@ class Hash
             $tokens = Text::tokenize($path, '.', '[', ']');
         }
 
-        if ($noTokens && strpos($path, '{') === false) {
+        if ($noTokens && !str_contains($path, '{')) {
             return static::_simpleOp('insert', $data, $tokens, $values);
         }
 
+        if (!is_iterable($data)) {
+            throw new CakeException('Cannot use path tokens of type `{}` or `[]` for non-iterable objects.');
+        }
+
+        /** @var string $token */
         $token = array_shift($tokens);
         $nextPath = implode('.', $tokens);
 
-        list($token, $conditions) = static::_splitConditions($token);
+        [$token, $conditions] = static::_splitConditions($token);
 
         foreach ($data as $k => $v) {
-            if (static::_matchToken($k, $token)) {
-                if (!$conditions || static::_matches($v, $conditions)) {
-                    $data[$k] = $nextPath
-                        ? static::insert($v, $nextPath, $values)
-                        : array_merge($v, (array)$values);
-                }
+            if (
+                static::_matchToken($k, $token) &&
+                (!$conditions || ((is_array($v) || $v instanceof ArrayAccess) && static::_matches($v, $conditions)))
+            ) {
+                $data[$k] = $nextPath
+                    ? static::insert($v, $nextPath, $values)
+                    : array_merge($v, (array)$values);
             }
         }
 
@@ -338,14 +345,18 @@ class Hash
      * Perform a simple insert/remove operation.
      *
      * @param string $op The operation to do.
-     * @param array $data The data to operate on.
-     * @param array $path The path to work on.
+     * @param \ArrayAccess<array-key, mixed>|array $data The data to operate on.
+     * @param array<string> $path The path to work on.
      * @param mixed $values The values to insert when doing inserts.
-     * @return array data.
+     * @return \ArrayAccess<array-key, mixed>|array
      */
-    protected static function _simpleOp($op, $data, $path, $values = null)
-    {
-        $_list =& $data;
+    protected static function _simpleOp(
+        string $op,
+        ArrayAccess|array $data,
+        array $path,
+        mixed $values = null,
+    ): ArrayAccess|array {
+        $_list = &$data;
 
         $count = count($path);
         $last = $count - 1;
@@ -356,16 +367,14 @@ class Hash
 
                     return $data;
                 }
-                if (!isset($_list[$key])) {
-                    $_list[$key] = [];
-                }
-                $_list =& $_list[$key];
-                if (!is_array($_list)) {
+                $_list[$key] ??= [];
+                $_list = &$_list[$key];
+                if (!is_array($_list) && !$_list instanceof ArrayAccess) {
                     $_list = [];
                 }
             } elseif ($op === 'remove') {
                 if ($i === $last) {
-                    if (is_array($_list)) {
+                    if (is_array($_list) || $_list instanceof ArrayAccess) {
                         unset($_list[$key]);
                     }
 
@@ -374,9 +383,11 @@ class Hash
                 if (!isset($_list[$key])) {
                     return $data;
                 }
-                $_list =& $_list[$key];
+                $_list = &$_list[$key];
             }
         }
+
+        return $data;
     }
 
     /**
@@ -384,17 +395,19 @@ class Hash
      * You can use `{n}` and `{s}` to remove multiple elements
      * from $data.
      *
-     * @param array $data The data to operate on
+     * @template T of \ArrayAccess<array-key, mixed>|array
+     * @param T $data The data to operate on
      * @param string $path A path expression to use to remove.
-     * @return array The modified array.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::remove
+     * @return \ArrayAccess<array-key, mixed>|array The modified array.
+     * @phpstan-return (T is array ? array : \ArrayAccess<array-key, mixed>)
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-remove
      */
-    public static function remove(array $data, $path)
+    public static function remove(ArrayAccess|array $data, string $path): ArrayAccess|array
     {
-        $noTokens = strpos($path, '[') === false;
-        $noExpansion = strpos($path, '{') === false;
+        $noTokens = !str_contains($path, '[');
+        $noExpansion = !str_contains($path, '{');
 
-        if ($noExpansion && $noTokens && strpos($path, '.') === false) {
+        if ($noExpansion && $noTokens && !str_contains($path, '.')) {
             unset($data[$path]);
 
             return $data;
@@ -406,14 +419,20 @@ class Hash
             return static::_simpleOp('remove', $data, $tokens);
         }
 
+        if (!is_iterable($data)) {
+            throw new CakeException('Cannot use path tokens of type `{}` or `[]` for non-iterable objects.');
+        }
+
+        /** @var string $token */
         $token = array_shift($tokens);
         $nextPath = implode('.', $tokens);
 
-        list($token, $conditions) = self::_splitConditions($token);
+        [$token, $conditions] = self::_splitConditions($token);
 
         foreach ($data as $k => $v) {
             $match = static::_matchToken($k, $token);
-            if ($match && is_array($v)) {
+            if ($match && (is_array($v) || $v instanceof ArrayAccess)) {
+                /** @var \ArrayAccess<array-key, mixed>|array $v */
                 if ($conditions) {
                     if (static::_matches($v, $conditions)) {
                         if ($nextPath !== '') {
@@ -443,69 +462,80 @@ class Hash
      * following the path specified in `$groupPath`.
      *
      * @param array $data Array from where to extract keys and values
-     * @param string $keyPath A dot-separated string.
-     * @param string|null $valuePath A dot-separated string.
+     * @param array<string>|string|null $keyPath A dot-separated string.
+     * @param array<string>|string|null $valuePath A dot-separated string.
      * @param string|null $groupPath A dot-separated string.
      * @return array Combined array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::combine
-     * @throws \RuntimeException When keys and values count is unequal.
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-combine
+     * @throws \InvalidArgumentException When keys and values count is unequal.
      */
-    public static function combine(array $data, $keyPath, $valuePath = null, $groupPath = null)
-    {
-        if (empty($data)) {
+    public static function combine(
+        array $data,
+        array|string|null $keyPath,
+        array|string|null $valuePath = null,
+        ?string $groupPath = null,
+    ): array {
+        if (!$data) {
             return [];
         }
 
         if (is_array($keyPath)) {
+            /** @var string $format */
             $format = array_shift($keyPath);
             $keys = static::format($data, $keyPath, $format);
+            assert(is_array($keys));
+        } elseif ($keyPath === null) {
+            $keys = $keyPath;
         } else {
             $keys = static::extract($data, $keyPath);
+            assert(is_array($keys));
         }
-        if (empty($keys)) {
+        if ($keyPath !== null && empty($keys)) {
             return [];
         }
 
         $vals = null;
-        if (!empty($valuePath) && is_array($valuePath)) {
+        if ($valuePath && is_array($valuePath)) {
             $format = array_shift($valuePath);
             $vals = static::format($data, $valuePath, $format);
-        } elseif (!empty($valuePath)) {
+            assert(is_array($vals));
+        } elseif ($valuePath) {
             $vals = static::extract($data, $valuePath);
+            assert(is_array($vals));
         }
-        if (empty($vals)) {
-            $vals = array_fill(0, count($keys), null);
+        if (!$vals) {
+            $vals = array_fill(0, $keys === null ? count($data) : count($keys), null);
         }
 
-        if (count($keys) !== count($vals)) {
-            throw new RuntimeException(
-                'Hash::combine() needs an equal number of keys + values.'
+        if (is_array($keys) && count($keys) !== count($vals)) {
+            throw new InvalidArgumentException(
+                '`Hash::combine()` needs an equal number of keys + values.',
             );
         }
 
         if ($groupPath !== null) {
             $group = static::extract($data, $groupPath);
-            if (!empty($group)) {
-                $c = count($keys);
+            if ($group) {
+                $c = is_array($keys) ? count($keys) : count($vals);
                 $out = [];
                 for ($i = 0; $i < $c; $i++) {
-                    if (!isset($group[$i])) {
-                        $group[$i] = 0;
+                    $group[$i] ??= 0;
+                    $out[$group[$i]] ??= [];
+                    if ($keys === null) {
+                        $out[$group[$i]][] = $vals[$i];
+                    } else {
+                        $out[$group[$i]][$keys[$i]] = $vals[$i];
                     }
-                    if (!isset($out[$group[$i]])) {
-                        $out[$group[$i]] = [];
-                    }
-                    $out[$group[$i]][$keys[$i]] = $vals[$i];
                 }
 
                 return $out;
             }
         }
-        if (empty($vals)) {
+        if (!$vals) {
             return [];
         }
 
-        return array_combine($keys, $vals);
+        return array_combine($keys ?? range(0, count($vals) - 1), $vals);
     }
 
     /**
@@ -521,19 +551,21 @@ class Hash
      * The `$format` string can use any format options that `vsprintf()` and `sprintf()` do.
      *
      * @param array $data Source array from which to extract the data
-     * @param array $paths An array containing one or more Hash::extract()-style key paths
+     * @param array<string> $paths An array containing one or more Hash::extract()-style key paths
      * @param string $format Format string into which values will be inserted, see sprintf()
-     * @return array|null An array of strings extracted from `$path` and formatted with `$format`
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::format
+     * @return array<string>|null An array of strings extracted from `$path` and formatted with `$format`,
+     *   or null if $paths is empty.
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-format
      * @see sprintf()
      * @see \Cake\Utility\Hash::extract()
+     * @phpstan-return ($paths is non-empty-array ? array : null)
      */
-    public static function format(array $data, array $paths, $format)
+    public static function format(array $data, array $paths, string $format): ?array
     {
         $extracted = [];
         $count = count($paths);
 
-        if (!$count) {
+        if ($count === 0) {
             return null;
         }
 
@@ -541,6 +573,7 @@ class Hash
             $extracted[] = static::extract($data, $paths[$i]);
         }
         $out = [];
+        /** @var array<mixed, array> $data */
         $data = $extracted;
         $count = count($data[0]);
 
@@ -562,18 +595,18 @@ class Hash
      * Determines if one array contains the exact keys and values of another.
      *
      * @param array $data The data to search through.
-     * @param array $needle The values to file in $data
+     * @param array $needle The values to find in $data
      * @return bool true If $data contains $needle, false otherwise
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::contains
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-contains
      */
-    public static function contains(array $data, array $needle)
+    public static function contains(array $data, array $needle): bool
     {
-        if (empty($data) || empty($needle)) {
+        if (!$data || !$needle) {
             return false;
         }
         $stack = [];
 
-        while (!empty($needle)) {
+        while ($needle) {
             $key = key($needle);
             $val = $needle[$key];
             unset($needle[$key]);
@@ -582,15 +615,15 @@ class Hash
                 $next = $data[$key];
                 unset($data[$key]);
 
-                if (!empty($val)) {
+                if ($val) {
                     $stack[] = [$val, $next];
                 }
             } elseif (!array_key_exists($key, $data) || $data[$key] != $val) {
                 return false;
             }
 
-            if (empty($needle) && !empty($stack)) {
-                list($needle, $data) = array_pop($stack);
+            if (!$needle && $stack) {
+                [$needle, $data] = array_pop($stack);
             }
         }
 
@@ -598,7 +631,7 @@ class Hash
     }
 
     /**
-     * Test whether or not a given path exists in $data.
+     * Test whether a given path exists in $data.
      * This method uses the same path syntax as Hash::extract()
      *
      * Checking for paths that could target more than one element will
@@ -608,28 +641,28 @@ class Hash
      * @param string $path The path to check for.
      * @return bool Existence of path.
      * @see \Cake\Utility\Hash::extract()
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::check
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-check
      */
-    public static function check(array $data, $path)
+    public static function check(array $data, string $path): bool
     {
         $results = static::extract($data, $path);
         if (!is_array($results)) {
             return false;
         }
 
-        return count($results) > 0;
+        return $results !== [];
     }
 
     /**
      * Recursively filters a data set.
      *
      * @param array $data Either an array to filter, or value when in callback
-     * @param callable|array $callback A function to filter the data with. Defaults to
-     *   `static::_filter()` Which strips out all non-zero empty values.
+     * @param callable|null $callback A function to filter the data with. Defaults to
+     *   all non-empty or zero values.
      * @return array Filtered array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::filter
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-filter
      */
-    public static function filter(array $data, $callback = ['self', '_filter'])
+    public static function filter(array $data, ?callable $callback = null): array
     {
         foreach ($data as $k => $v) {
             if (is_array($v)) {
@@ -637,7 +670,7 @@ class Hash
             }
         }
 
-        return array_filter($data, $callback);
+        return array_filter($data, $callback ?? static::_filter(...));
     }
 
     /**
@@ -646,35 +679,33 @@ class Hash
      * @param mixed $var Array to filter.
      * @return bool
      */
-    protected static function _filter($var)
+    protected static function _filter(mixed $var): bool
     {
-        return $var === 0 || $var === 0.0 || $var === '0' || !empty($var);
+        return in_array($var, [0, 0.0, '0'], true) || !empty($var);
     }
 
     /**
      * Collapses a multi-dimensional array into a single dimension, using a delimited array path for
-     * each array element's key, i.e. [['Foo' => ['Bar' => 'Far']]] becomes
-     * ['0.Foo.Bar' => 'Far'].)
+     * each array element's key, i.e. `[['Foo' => ['Bar' => 'Far']]]` becomes `['0.Foo.Bar' => 'Far']`.
      *
      * @param array $data Array to flatten
      * @param string $separator String used to separate array key elements in a path, defaults to '.'
      * @return array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::flatten
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-flatten
      */
-    public static function flatten(array $data, $separator = '.')
+    public static function flatten(array $data, string $separator = '.'): array
     {
         $result = [];
         $stack = [];
-        $path = null;
+        $path = '';
 
-        reset($data);
         while (!empty($data)) {
-            $key = key($data);
+            $key = array_key_first($data);
             $element = $data[$key];
             unset($data[$key]);
 
-            if (is_array($element) && !empty($element)) {
-                if (!empty($data)) {
+            if (is_array($element) && $element !== []) {
+                if ($data) {
                     $stack[] = [$data, $path];
                 }
                 $data = $element;
@@ -684,8 +715,8 @@ class Hash
                 $result[$path . $key] = $element;
             }
 
-            if (empty($data) && !empty($stack)) {
-                list($data, $path) = array_pop($stack);
+            if (!$data && $stack) {
+                [$data, $path] = array_pop($stack);
                 reset($data);
             }
         }
@@ -700,32 +731,36 @@ class Hash
      * into a multi-dimensional array. So, `['0.Foo.Bar' => 'Far']` becomes
      * `[['Foo' => ['Bar' => 'Far']]]`.
      *
+     * @phpstan-param non-empty-string $separator
      * @param array $data Flattened array
      * @param string $separator The delimiter used
      * @return array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::expand
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-expand
      */
-    public static function expand(array $data, $separator = '.')
+    public static function expand(array $data, string $separator = '.'): array
     {
-        $result = [];
-        foreach ($data as $flat => $value) {
-            $keys = explode($separator, $flat);
-            $keys = array_reverse($keys);
-            $child = [
-                $keys[0] => $value
-            ];
-            array_shift($keys);
-            foreach ($keys as $k) {
-                $child = [
-                    $k => $child
-                ];
+        $hash = [];
+        foreach ($data as $path => $value) {
+            $keys = explode($separator, (string)$path);
+            if (count($keys) === 1) {
+                $hash[$path] = $value;
+                continue;
             }
 
-            $stack = [[$child, &$result]];
-            static::_merge($stack, $result);
+            $valueKey = end($keys);
+            $keys = array_slice($keys, 0, -1);
+
+            $keyHash = &$hash;
+            foreach ($keys as $key) {
+                if (!array_key_exists($key, $keyHash)) {
+                    $keyHash[$key] = [];
+                }
+                $keyHash = &$keyHash[$key];
+            }
+            $keyHash[$valueKey] = $value;
         }
 
-        return $result;
+        return $hash;
     }
 
     /**
@@ -735,14 +770,14 @@ class Hash
      * Hash::merge() will behave in a recursive fashion (unlike `array_merge`). But it will not act recursively for
      * keys that contain scalar values (unlike `array_merge_recursive`).
      *
-     * Note: This function will work with an unlimited amount of arguments and typecasts non-array parameters into arrays.
+     * This function will work with an unlimited amount of arguments and typecasts non-array parameters into arrays.
      *
      * @param array $data Array to be merged
      * @param mixed $merge Array to merge with. The argument and all trailing arguments will be array cast when merged
      * @return array Merged array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::merge
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-merge
      */
-    public static function merge(array $data, $merge)
+    public static function merge(array $data, mixed $merge): array
     {
         $args = array_slice(func_get_args(), 1);
         $return = $data;
@@ -764,16 +799,23 @@ class Hash
      * @param array $return The return value to operate on.
      * @return void
      */
-    protected static function _merge($stack, &$return)
+    protected static function _merge(array $stack, array &$return): void
     {
-        while (!empty($stack)) {
+        while ($stack !== []) {
             foreach ($stack as $curKey => &$curMerge) {
                 foreach ($curMerge[0] as $key => &$val) {
-                    $isArray = is_array($curMerge[1]);
-                    if ($isArray && !empty($curMerge[1][$key]) && (array)$curMerge[1][$key] === $curMerge[1][$key] && (array)$val === $val) {
+                    if (!is_array($curMerge[1])) {
+                        continue;
+                    }
+
+                    if (
+                        !empty($curMerge[1][$key])
+                        && (array)$curMerge[1][$key] === $curMerge[1][$key]
+                        && (array)$val === $val
+                    ) {
                         // Recurse into the current merge data as it is an array.
                         $stack[] = [&$val, &$curMerge[1][$key]];
-                    } elseif ((int)$key === $key && $isArray && isset($curMerge[1][$key])) {
+                    } elseif ((int)$key === $key && isset($curMerge[1][$key])) {
                         $curMerge[1][] = $val;
                     } else {
                         $curMerge[1][$key] = $val;
@@ -790,11 +832,11 @@ class Hash
      *
      * @param array $data The array to check.
      * @return bool true if values are numeric, false otherwise
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::numeric
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-numeric
      */
-    public static function numeric(array $data)
+    public static function numeric(array $data): bool
     {
-        if (empty($data)) {
+        if (!$data) {
             return false;
         }
 
@@ -810,11 +852,11 @@ class Hash
      *
      * @param array $data Array to count dimensions on
      * @return int The number of dimensions in $data
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::dimensions
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-dimensions
      */
-    public static function dimensions(array $data)
+    public static function dimensions(array $data): int
     {
-        if (empty($data)) {
+        if (!$data) {
             return 0;
         }
         reset($data);
@@ -837,22 +879,20 @@ class Hash
      *
      * @param array $data Array to count dimensions on
      * @return int The maximum number of dimensions in $data
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::maxDimensions
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-maxdimensions
      */
-    public static function maxDimensions(array $data)
+    public static function maxDimensions(array $data): int
     {
         $depth = [];
-        if (is_array($data) && !empty($data)) {
-            foreach ($data as $value) {
-                if (is_array($value)) {
-                    $depth[] = static::maxDimensions($value) + 1;
-                } else {
-                    $depth[] = 1;
-                }
+        foreach ($data as $value) {
+            if (is_array($value)) {
+                $depth[] = static::maxDimensions($value) + 1;
+            } else {
+                $depth[] = 1;
             }
         }
 
-        return empty($depth) ? 0 : max($depth);
+        return $depth === [] ? 0 : max($depth);
     }
 
     /**
@@ -863,9 +903,9 @@ class Hash
      * @param string $path The path to extract for mapping over.
      * @param callable $function The function to call on each extracted value.
      * @return array An array of the modified values.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::map
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-map
      */
-    public static function map(array $data, $path, $function)
+    public static function map(array $data, string $path, callable $function): array
     {
         $values = (array)static::extract($data, $path);
 
@@ -879,9 +919,9 @@ class Hash
      * @param string $path The path to extract from $data.
      * @param callable $function The function to call on each extracted value.
      * @return mixed The reduced value.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::reduce
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-reduce
      */
-    public static function reduce(array $data, $path, $function)
+    public static function reduce(array $data, string $path, callable $function): mixed
     {
         $values = (array)static::extract($data, $path);
 
@@ -911,13 +951,13 @@ class Hash
      * @param string $path The path to extract from $data.
      * @param callable $function The function to call on each extracted value.
      * @return mixed The results of the applied method.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::apply
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-apply
      */
-    public static function apply(array $data, $path, $function)
+    public static function apply(array $data, string $path, callable $function): mixed
     {
         $values = (array)static::extract($data, $path);
 
-        return call_user_func($function, $values);
+        return $function($values);
     }
 
     /**
@@ -925,8 +965,8 @@ class Hash
      *
      * ### Sort directions
      *
-     * - `asc` Sort ascending.
-     * - `desc` Sort descending.
+     * - `asc` or \SORT_ASC Sort ascending.
+     * - `desc` or \SORT_DESC Sort descending.
      *
      * ### Sort types
      *
@@ -948,14 +988,18 @@ class Hash
      *
      * @param array $data An array of data to sort
      * @param string $path A Set-compatible path to the array value
-     * @param string $dir See directions above. Defaults to 'asc'.
-     * @param array|string $type See direction types above. Defaults to 'regular'.
+     * @param string|int $dir See directions above. Defaults to 'asc'.
+     * @param array<string, mixed>|string $type See direction types above. Defaults to 'regular'.
      * @return array Sorted array of data
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::sort
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-sort
      */
-    public static function sort(array $data, $path, $dir = 'asc', $type = 'regular')
-    {
-        if (empty($data)) {
+    public static function sort(
+        array $data,
+        string $path,
+        string|int $dir = 'asc',
+        array|string $type = 'regular',
+    ): array {
+        if (!$data) {
             return [];
         }
         $originalKeys = array_keys($data);
@@ -964,6 +1008,7 @@ class Hash
             $data = array_values($data);
         }
         $sortValues = static::extract($data, $path);
+        assert(is_array($sortValues));
         $dataCount = count($data);
 
         // Make sortValues match the data length, as some keys could be missing
@@ -980,9 +1025,16 @@ class Hash
         }
         $result = static::_squash($sortValues);
         $keys = static::extract($result, '{n}.id');
+
         $values = static::extract($result, '{n}.value');
 
-        $dir = strtolower($dir);
+        if (is_string($dir)) {
+            $dir = strtolower($dir);
+        }
+        if (!in_array($dir, [SORT_ASC, SORT_DESC], true)) {
+            $dir = $dir === 'asc' ? SORT_ASC : SORT_DESC;
+        }
+
         $ignoreCase = false;
 
         // $type can be overloaded for case insensitive sort
@@ -993,11 +1045,6 @@ class Hash
         }
         $type = strtolower($type);
 
-        if ($dir === 'asc') {
-            $dir = SORT_ASC;
-        } else {
-            $dir = SORT_DESC;
-        }
         if ($type === 'numeric') {
             $type = SORT_NUMERIC;
         } elseif ($type === 'string') {
@@ -1036,10 +1083,10 @@ class Hash
      * Squashes an array to a single hash so it can be sorted.
      *
      * @param array $data The data to squash.
-     * @param string|null $key The key for the data.
+     * @param string|int|null $key The key for the data.
      * @return array
      */
-    protected static function _squash(array $data, $key = null)
+    protected static function _squash(array $data, string|int|null $key = null): array
     {
         $stack = [];
         foreach ($data as $k => $r) {
@@ -1047,7 +1094,7 @@ class Hash
             if ($key !== null) {
                 $id = $key;
             }
-            if (is_array($r) && !empty($r)) {
+            if (is_array($r) && $r !== []) {
                 $stack = array_merge($stack, static::_squash($r, $id));
             } else {
                 $stack[] = ['id' => $id, 'value' => $r];
@@ -1066,15 +1113,15 @@ class Hash
      * @param array $compare Second value
      * @return array Returns the key => value pairs that are not common in $data and $compare
      *    The expression for this function is ($data - $compare) + ($compare - ($data - $compare))
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::diff
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-diff
      */
-    public static function diff(array $data, array $compare)
+    public static function diff(array $data, array $compare): array
     {
-        if (empty($data)) {
-            return (array)$compare;
+        if (!$data) {
+            return $compare;
         }
-        if (empty($compare)) {
-            return (array)$data;
+        if (!$compare) {
+            return $data;
         }
         $intersection = array_intersect_key($data, $compare);
         while (($key = key($intersection)) !== null) {
@@ -1093,21 +1140,21 @@ class Hash
      * @param array $data The data to append onto.
      * @param array $compare The data to compare and append onto.
      * @return array The merged array.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::mergeDiff
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-mergediff
      */
-    public static function mergeDiff(array $data, array $compare)
+    public static function mergeDiff(array $data, array $compare): array
     {
-        if (empty($data) && !empty($compare)) {
+        if (!$data && $compare !== []) {
             return $compare;
         }
-        if (empty($compare)) {
+        if (!$compare) {
             return $data;
         }
         foreach ($compare as $key => $value) {
             if (!array_key_exists($key, $data)) {
                 $data[$key] = $value;
-            } elseif (is_array($value)) {
-                $data[$key] = static::mergeDiff($data[$key], $compare[$key]);
+            } elseif (is_array($value) && is_array($data[$key])) {
+                $data[$key] = static::mergeDiff($data[$key], $value);
             }
         }
 
@@ -1119,10 +1166,11 @@ class Hash
      *
      * @param array $data List to normalize
      * @param bool $assoc If true, $data will be converted to an associative array.
+     * @param mixed $default The default value to use when a top level numeric key is converted to associative form.
      * @return array
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::normalize
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-normalize
      */
-    public static function normalize(array $data, $assoc = true)
+    public static function normalize(array $data, bool $assoc = true, mixed $default = null): array
     {
         $keys = array_keys($data);
         $count = count($keys);
@@ -1140,7 +1188,7 @@ class Hash
             $newList = [];
             for ($i = 0; $i < $count; $i++) {
                 if (is_int($keys[$i])) {
-                    $newList[$data[$keys[$i]]] = null;
+                    $newList[$data[$keys[$i]]] = $default;
                 } else {
                     $newList[$keys[$i]] = $data[$keys[$i]];
                 }
@@ -1156,7 +1204,7 @@ class Hash
      *
      * ### Options:
      *
-     * - `children` The key name to use in the resultset for children.
+     * - `children` The key name to use in the result set for children.
      * - `idPath` The path to a key that identifies each entry. Should be
      *   compatible with Hash::extract(). Defaults to `{n}.$alias.id`
      * - `parentPath` The path to a key that identifies the parent of each entry.
@@ -1164,13 +1212,14 @@ class Hash
      * - `root` The id of the desired top-most result.
      *
      * @param array $data The data to nest.
-     * @param array $options Options are:
-     * @return array of results, nested
+     * @param array<string, string|null> $options Options.
+     * @return array<array> of results, nested
      * @see \Cake\Utility\Hash::extract()
      * @throws \InvalidArgumentException When providing invalid data.
-     * @link https://book.cakephp.org/3.0/en/core-libraries/hash.html#Cake\Utility\Hash::nest
+     * @link https://book.cakephp.org/5/en/core-libraries/hash.html#hash-nest
+     * @phpstan-param array{idPath?: string, parentPath?: string, children?: string, root?: string|null} $options
      */
-    public static function nest(array $data, array $options = [])
+    public static function nest(array $data, array $options = []): array
     {
         if (!$data) {
             return $data;
@@ -1178,14 +1227,15 @@ class Hash
 
         $alias = key(current($data));
         $options += [
-            'idPath' => "{n}.$alias.id",
-            'parentPath' => "{n}.$alias.parent_id",
+            'idPath' => "{n}.{$alias}.id",
+            'parentPath' => "{n}.{$alias}.parent_id",
             'children' => 'children',
-            'root' => null
+            'root' => null,
         ];
-
-        $return = $idMap = [];
+        $return = [];
+        $idMap = [];
         $ids = static::extract($data, $options['idPath']);
+        assert(is_array($ids));
 
         $idKeys = explode('.', $options['idPath']);
         array_shift($idKeys);
@@ -1200,14 +1250,14 @@ class Hash
             $parentId = static::get($result, $parentKeys);
 
             if (isset($idMap[$id][$options['children']])) {
-                $idMap[$id] = array_merge($result, (array)$idMap[$id]);
+                $idMap[$id] = array_merge($result, $idMap[$id]);
             } else {
                 $idMap[$id] = array_merge($result, [$options['children'] => []]);
             }
             if (!$parentId || !in_array($parentId, $ids)) {
-                $return[] =& $idMap[$id];
+                $return[] = &$idMap[$id];
             } else {
-                $idMap[$parentId][$options['children']][] =& $idMap[$id];
+                $idMap[$parentId][$options['children']][] = &$idMap[$id];
             }
         }
 
@@ -1224,11 +1274,12 @@ class Hash
         foreach ($return as $i => $result) {
             $id = static::get($result, $idKeys);
             $parentId = static::get($result, $parentKeys);
-            if ($id !== $root && $parentId != $root) {
+            if ($id !== $root && $parentId !== $root) {
                 unset($return[$i]);
             }
         }
 
+        /** @var array<array> */
         return array_values($return);
     }
 }

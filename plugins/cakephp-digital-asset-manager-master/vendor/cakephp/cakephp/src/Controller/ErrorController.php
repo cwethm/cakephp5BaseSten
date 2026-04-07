@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,7 +16,8 @@
  */
 namespace Cake\Controller;
 
-use Cake\Event\Event;
+use Cake\Event\EventInterface;
+use Cake\View\JsonView;
 
 /**
  * Error Handling Controller
@@ -23,25 +26,36 @@ use Cake\Event\Event;
  */
 class ErrorController extends Controller
 {
-
     /**
-     * Initialization hook method.
+     * Get alternate view classes that can be used in
+     * content-type negotiation.
      *
-     * @return void
+     * @return array<string>
      */
-    public function initialize()
+    public function viewClasses(): array
     {
-        $this->loadComponent('RequestHandler');
+        return [JsonView::class];
     }
 
     /**
      * beforeRender callback.
      *
-     * @param \Cake\Event\Event $event Event.
-     * @return void
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event Event.
+     * @return \Cake\Http\Response|null|void
      */
-    public function beforeRender(Event $event)
+    public function beforeRender(EventInterface $event)
     {
-        $this->viewBuilder()->setTemplatePath('Error');
+        $builder = $this->viewBuilder();
+        $templatePath = 'Error';
+
+        if (
+            $this->request->getParam('prefix') &&
+            in_array($builder->getTemplate(), ['error400', 'error500'], true)
+        ) {
+            $parts = explode(DIRECTORY_SEPARATOR, (string)$builder->getTemplatePath(), -1);
+            $templatePath = implode(DIRECTORY_SEPARATOR, $parts) . DIRECTORY_SEPARATOR . 'Error';
+        }
+
+        $builder->setTemplatePath($templatePath);
     }
 }

@@ -24,16 +24,30 @@
         "source": "https://github.com/cakephp/datasource"
     },
     "require": {
-        "php": ">=5.6.0",
-        "cakephp/core": "^3.0.0"
+        "php": ">=8.2",
+        "cakephp/core": "^5.3.0",
+        "psr/simple-cache": "^2.0 || ^3.0"
     },
-    "suggest": {
-        "cakephp/utility": "Require this if you decide to use EntityTrait",
-        "cakephp/collection": "Require this if you decide to use ResultSetInterface"
+    "require-dev": {
+        "cakephp/cache": "^5.3.0",
+        "cakephp/collection": "^5.3.0",
+        "cakephp/utility": "^5.3.0"
     },
     "autoload": {
         "psr-4": {
             "Cake\\Datasource\\": "."
+        }
+    },
+    "suggest": {
+        "cakephp/utility": "If you decide to use EntityTrait.",
+        "cakephp/collection": "If you decide to use ResultSetInterface.",
+        "cakephp/cache": "If you decide to use Query caching."
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "extra": {
+        "branch-alias": {
+            "dev-5.next": "5.4.x-dev"
         }
     }
 }

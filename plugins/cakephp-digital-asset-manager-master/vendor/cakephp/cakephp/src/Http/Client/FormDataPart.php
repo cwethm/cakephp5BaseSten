@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -13,6 +15,9 @@
  */
 namespace Cake\Http\Client;
 
+use Cake\Utility\Text;
+use Stringable;
+
 /**
  * Contains the data and behavior for a single
  * part in a Multipart FormData request body.
@@ -22,57 +27,35 @@ namespace Cake\Http\Client;
  *
  * @internal
  */
-class FormDataPart
+class FormDataPart implements Stringable
 {
-
-    /**
-     * Name of the value.
-     *
-     * @var string
-     */
-    protected $_name;
-
-    /**
-     * Value to send.
-     *
-     * @var string
-     */
-    protected $_value;
-
     /**
      * Content type to use
      *
-     * @var string
+     * @var string|null
      */
-    protected $_type;
-
-    /**
-     * Disposition to send
-     *
-     * @var string
-     */
-    protected $_disposition;
+    protected ?string $type = null;
 
     /**
      * Filename to send if using files.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_filename;
+    protected ?string $filename = null;
 
     /**
      * The encoding used in this part.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_transferEncoding;
+    protected ?string $transferEncoding = null;
 
     /**
      * The contentId for the part
      *
-     * @var string
+     * @var string|null
      */
-    protected $_contentId;
+    protected ?string $contentId = null;
 
     /**
      * Constructor
@@ -80,12 +63,14 @@ class FormDataPart
      * @param string $name The name of the data.
      * @param string $value The value of the data.
      * @param string $disposition The type of disposition to use, defaults to form-data.
+     * @param string|null $charset The charset of the data.
      */
-    public function __construct($name, $value, $disposition = 'form-data')
-    {
-        $this->_name = $name;
-        $this->_value = $value;
-        $this->_disposition = $disposition;
+    public function __construct(
+        protected string $name,
+        protected string $value,
+        protected string $disposition = 'form-data',
+        protected ?string $charset = null,
+    ) {
     }
 
     /**
@@ -94,29 +79,31 @@ class FormDataPart
      * By passing in `false` you can disable the disposition
      * header from being added.
      *
-     * @param null|string $disposition Use null to get/string to set.
-     * @return string|null
+     * @param string|null $disposition Use null to get/string to set.
+     * @return string
      */
-    public function disposition($disposition = null)
+    public function disposition(?string $disposition = null): string
     {
         if ($disposition === null) {
-            return $this->_disposition;
+            return $this->disposition;
         }
-        $this->_disposition = $disposition;
+
+        return $this->disposition = $disposition;
     }
 
     /**
      * Get/set the contentId for a part.
      *
-     * @param null|string $id The content id.
+     * @param string|null $id The content id.
      * @return string|null
      */
-    public function contentId($id = null)
+    public function contentId(?string $id = null): ?string
     {
         if ($id === null) {
-            return $this->_contentId;
+            return $this->contentId;
         }
-        $this->_contentId = $id;
+
+        return $this->contentId = $id;
     }
 
     /**
@@ -125,29 +112,31 @@ class FormDataPart
      * Setting the filename to `false` will exclude it from the
      * generated output.
      *
-     * @param null|string $filename Use null to get/string to set.
+     * @param string|null $filename Use null to get/string to set.
      * @return string|null
      */
-    public function filename($filename = null)
+    public function filename(?string $filename = null): ?string
     {
         if ($filename === null) {
-            return $this->_filename;
+            return $this->filename;
         }
-        $this->_filename = $filename;
+
+        return $this->filename = $filename;
     }
 
     /**
      * Get/set the content type.
      *
-     * @param null|string $type Use null to get/string to set.
+     * @param string|null $type Use null to get/string to set.
      * @return string|null
      */
-    public function type($type)
+    public function type(?string $type): ?string
     {
         if ($type === null) {
-            return $this->_type;
+            return $this->type;
         }
-        $this->_type = $type;
+
+        return $this->type = $type;
     }
 
     /**
@@ -155,15 +144,16 @@ class FormDataPart
      *
      * Useful when content bodies are in encodings like base64.
      *
-     * @param null|string $type The type of encoding the value has.
+     * @param string|null $type The type of encoding the value has.
      * @return string|null
      */
-    public function transferEncoding($type)
+    public function transferEncoding(?string $type): ?string
     {
         if ($type === null) {
-            return $this->_transferEncoding;
+            return $this->transferEncoding;
         }
-        $this->_transferEncoding = $type;
+
+        return $this->transferEncoding = $type;
     }
 
     /**
@@ -171,9 +161,9 @@ class FormDataPart
      *
      * @return string
      */
-    public function name()
+    public function name(): string
     {
-        return $this->_name;
+        return $this->name;
     }
 
     /**
@@ -181,9 +171,9 @@ class FormDataPart
      *
      * @return string
      */
-    public function value()
+    public function value(): string
     {
-        return $this->_value;
+        return $this->value;
     }
 
     /**
@@ -193,34 +183,52 @@ class FormDataPart
      *
      * @return string
      */
-    public function __toString()
+    public function __toString(): string
     {
         $out = '';
-        if ($this->_disposition) {
-            $out .= 'Content-Disposition: ' . $this->_disposition;
-            if ($this->_name) {
-                $out .= '; name="' . $this->_name . '"';
+        if ($this->disposition) {
+            $out .= 'Content-Disposition: ' . $this->disposition;
+            if ($this->name) {
+                $out .= '; ' . $this->_headerParameterToString('name', $this->name);
             }
-            if ($this->_filename) {
-                $out .= '; filename="' . $this->_filename . '"';
+            if ($this->filename) {
+                $out .= '; ' . $this->_headerParameterToString('filename', $this->filename);
             }
             $out .= "\r\n";
         }
-        if ($this->_type) {
-            $out .= 'Content-Type: ' . $this->_type . "\r\n";
+        if ($this->type) {
+            $out .= 'Content-Type: ' . $this->type . "\r\n";
         }
-        if ($this->_transferEncoding) {
-            $out .= 'Content-Transfer-Encoding: ' . $this->_transferEncoding . "\r\n";
+        if ($this->transferEncoding) {
+            $out .= 'Content-Transfer-Encoding: ' . $this->transferEncoding . "\r\n";
         }
-        if ($this->_contentId) {
-            $out .= 'Content-ID: <' . $this->_contentId . ">\r\n";
+        if ($this->contentId) {
+            $out .= 'Content-ID: <' . $this->contentId . ">\r\n";
         }
         $out .= "\r\n";
-        $out .= (string)$this->_value;
+        $out .= $this->value;
 
         return $out;
     }
-}
 
-// @deprecated Add backwards compat alias.
-class_alias('Cake\Http\Client\FormDataPart', 'Cake\Network\Http\FormData\Part');
+    /**
+     * Get the string for the header parameter.
+     *
+     * If the value contains non-ASCII letters an additional header indicating
+     * the charset encoding will be set.
+     *
+     * @param string $name The name of the header parameter
+     * @param string $value The value of the header parameter
+     * @return string
+     */
+    protected function _headerParameterToString(string $name, string $value): string
+    {
+        $transliterated = Text::transliterate(str_replace('"', '', $value));
+        $return = sprintf('%s="%s"', $name, $transliterated);
+        if ($this->charset !== null && $value !== $transliterated) {
+            $return .= sprintf("; %s*=%s''%s", $name, strtolower($this->charset), rawurlencode($value));
+        }
+
+        return $return;
+    }
+}

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,8 +16,8 @@
  */
 namespace Cake\Event\Decorator;
 
-use Cake\Event\Event;
-use RuntimeException;
+use Cake\Event\EventInterface;
+use InvalidArgumentException;
 
 /**
  * Event Condition Decorator
@@ -25,15 +27,13 @@ use RuntimeException;
  */
 class ConditionDecorator extends AbstractDecorator
 {
-
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function __invoke()
+    public function __invoke(mixed ...$args): mixed
     {
-        $args = func_get_args();
         if (!$this->canTrigger($args[0])) {
-            return;
+            return null;
         }
 
         return $this->_call($args);
@@ -42,10 +42,11 @@ class ConditionDecorator extends AbstractDecorator
     /**
      * Checks if the event is triggered for this listener.
      *
-     * @param \Cake\Event\Event $event Event object.
+     * @template TSubject of object
+     * @param \Cake\Event\EventInterface<TSubject> $event Event object.
      * @return bool
      */
-    public function canTrigger(Event $event)
+    public function canTrigger(EventInterface $event): bool
     {
         $if = $this->_evaluateCondition('if', $event);
         $unless = $this->_evaluateCondition('unless', $event);
@@ -56,23 +57,20 @@ class ConditionDecorator extends AbstractDecorator
     /**
      * Evaluates the filter conditions
      *
+     * @template TSubject of object
      * @param string $condition Condition type
-     * @param \Cake\Event\Event $event Event object
+     * @param \Cake\Event\EventInterface<TSubject> $event Event object
      * @return bool
      */
-    protected function _evaluateCondition($condition, Event $event)
+    protected function _evaluateCondition(string $condition, EventInterface $event): bool
     {
         if (!isset($this->_options[$condition])) {
-            if ($condition === 'unless') {
-                return false;
-            }
-
-            return true;
+            return $condition !== 'unless';
         }
         if (!is_callable($this->_options[$condition])) {
-            throw new RuntimeException(self::class . ' the `' . $condition . '` condition is not a callable!');
+            throw new InvalidArgumentException(self::class . ' the `' . $condition . '` condition is not a callable!');
         }
 
-        return $this->_options[$condition]($event);
+        return (bool)$this->_options[$condition]($event);
     }
 }

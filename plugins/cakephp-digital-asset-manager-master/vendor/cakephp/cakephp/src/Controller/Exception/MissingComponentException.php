@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -12,13 +14,15 @@
  */
 namespace Cake\Controller\Exception;
 
-use Cake\Core\Exception\Exception;
+use Cake\Core\Exception\CakeException;
 
 /**
  * Used when a component cannot be found.
  */
-class MissingComponentException extends Exception
+class MissingComponentException extends CakeException
 {
-
-    protected $_messageTemplate = 'Component class %s could not be found.';
+    /**
+     * @inheritDoc
+     */
+    protected string $_messageTemplate = 'Component class `%s` could not be found.';
 }

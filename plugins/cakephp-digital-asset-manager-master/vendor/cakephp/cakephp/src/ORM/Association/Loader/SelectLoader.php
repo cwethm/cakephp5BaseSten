@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,12 +16,14 @@
  */
 namespace Cake\ORM\Association\Loader;
 
+use Cake\Database\Exception\DatabaseException;
 use Cake\Database\Expression\IdentifierExpression;
 use Cake\Database\Expression\TupleComparison;
+use Cake\Database\ExpressionInterface;
 use Cake\Database\ValueBinder;
 use Cake\ORM\Association;
-use InvalidArgumentException;
-use RuntimeException;
+use Cake\ORM\Query\SelectQuery;
+use Closure;
 
 /**
  * Implements the logic for loading an association using a SELECT query
@@ -28,48 +32,47 @@ use RuntimeException;
  */
 class SelectLoader
 {
-
     /**
      * The alias of the association loading the results
      *
      * @var string
      */
-    protected $alias;
+    protected string $alias;
 
     /**
      * The alias of the source association
      *
      * @var string
      */
-    protected $sourceAlias;
+    protected string $sourceAlias;
 
     /**
      * The alias of the target association
      *
      * @var string
      */
-    protected $targetAlias;
+    protected string $targetAlias;
 
     /**
      * The foreignKey to the target association
      *
-     * @var string|array
+     * @var array|string
      */
-    protected $foreignKey;
+    protected array|string $foreignKey;
 
     /**
      * The strategy to use for loading, either select or subquery
      *
      * @var string
      */
-    protected $strategy;
+    protected string $strategy;
 
     /**
      * The binding key for the source association.
      *
-     * @var string
+     * @var array|string
      */
-    protected $bindingKey;
+    protected array|string $bindingKey;
 
     /**
      * A callable that will return a query object used for loading the association results
@@ -83,20 +86,20 @@ class SelectLoader
      *
      * @var string
      */
-    protected $associationType;
+    protected string $associationType;
 
     /**
      * The sorting options for loading the association
      *
-     * @var string
+     * @var \Cake\Database\ExpressionInterface|\Closure|array|string|null
      */
-    protected $sort;
+    protected ExpressionInterface|Closure|array|string|null $sort = null;
 
     /**
      * Copies the options array to properties in this class. The keys in the array correspond
      * to properties in this class.
      *
-     * @param array $options Properties to be copied to this class
+     * @param array<string, mixed> $options Properties to be copied to this class
      */
     public function __construct(array $options)
     {
@@ -108,17 +111,17 @@ class SelectLoader
         $this->bindingKey = $options['bindingKey'];
         $this->finder = $options['finder'];
         $this->associationType = $options['associationType'];
-        $this->sort = isset($options['sort']) ? $options['sort'] : null;
+        $this->sort = $options['sort'] ?? null;
     }
 
     /**
      * Returns a callable that can be used for injecting association results into a given
      * iterator. The options accepted by this method are the same as `Association::eagerLoader()`
      *
-     * @param array $options Same options as `Association::eagerLoader()`
-     * @return callable
+     * @param array<string, mixed> $options Same options as `Association::eagerLoader()`
+     * @return \Closure
      */
-    public function buildEagerLoader(array $options)
+    public function buildEagerLoader(array $options): Closure
     {
         $options += $this->_defaultOptions();
         $fetchQuery = $this->_buildQuery($options);
@@ -130,16 +133,16 @@ class SelectLoader
     /**
      * Returns the default options to use for the eagerLoader
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    protected function _defaultOptions()
+    protected function _defaultOptions(): array
     {
         return [
             'foreignKey' => $this->foreignKey,
             'conditions' => [],
             'strategy' => $this->strategy,
             'nestKey' => $this->alias,
-            'sort' => $this->sort
+            'sort' => $this->sort,
         ];
     }
 
@@ -148,42 +151,53 @@ class SelectLoader
      * in the target table that are associated to those specified in $options from
      * the source table
      *
-     * @param array $options options accepted by eagerLoader()
-     * @return \Cake\ORM\Query
+     * @param array<string, mixed> $options options accepted by eagerLoader()
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      * @throws \InvalidArgumentException When a key is required for associations but not selected.
      */
-    protected function _buildQuery($options)
+    protected function _buildQuery(array $options): SelectQuery
     {
         $key = $this->_linkField($options);
         $filter = $options['keys'];
         $useSubquery = $options['strategy'] === Association::STRATEGY_SUBQUERY;
         $finder = $this->finder;
-
-        if (!isset($options['fields'])) {
-            $options['fields'] = [];
-        }
+        $options['fields'] ??= [];
 
         $query = $finder();
+        assert($query instanceof SelectQuery);
         if (isset($options['finder'])) {
-            list($finderName, $opts) = $this->_extractFinder($options['finder']);
-            $query = $query->find($finderName, $opts);
+            [$finderName, $opts] = $this->_extractFinder($options['finder']);
+            $query = $query->find($finderName, ...$opts);
         }
+
+        /** @var \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $selectQuery */
+        $selectQuery = $options['query'];
+
+        // Disable hydration for external queries when parent has DTO projection
+        // The DTO's setFromArray() expects arrays, not entities
+        $shouldHydrate = $selectQuery->isHydrationEnabled() && !$selectQuery->isDtoProjectionEnabled();
 
         $fetchQuery = $query
             ->select($options['fields'])
             ->where($options['conditions'])
             ->eagerLoaded(true)
-            ->enableHydration($options['query']->isHydrationEnabled());
+            ->enableHydration($shouldHydrate)
+            ->setConnectionRole($selectQuery->getConnectionRole());
+        if ($selectQuery->isResultsCastingEnabled()) {
+            $fetchQuery->enableResultsCasting();
+        } else {
+            $fetchQuery->disableResultsCasting();
+        }
 
         if ($useSubquery) {
-            $filter = $this->_buildSubquery($options['query']);
+            $filter = $this->_buildSubquery($selectQuery);
             $fetchQuery = $this->_addFilteringJoin($fetchQuery, $key, $filter);
         } else {
             $fetchQuery = $this->_addFilteringCondition($fetchQuery, $key, $filter);
         }
 
         if (!empty($options['sort'])) {
-            $fetchQuery->order($options['sort']);
+            $fetchQuery->orderBy($options['sort']);
         }
 
         if (!empty($options['contain'])) {
@@ -191,6 +205,8 @@ class SelectLoader
         }
 
         if (!empty($options['queryBuilder'])) {
+            assert(is_callable($options['queryBuilder']));
+            /** @var \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $fetchQuery */
             $fetchQuery = $options['queryBuilder']($fetchQuery);
         }
 
@@ -211,11 +227,11 @@ class SelectLoader
      * $query->contain(['Comments' => ['finder' => ['translations' => []]]]);
      * $query->contain(['Comments' => ['finder' => ['translations' => ['locales' => ['en_US']]]]]);
      *
-     * @param string|array $finderData The finder name or an array having the name as key
+     * @param array|string $finderData The finder name or an array having the name as key
      * and options as value.
      * @return array
      */
-    protected function _extractFinder($finderData)
+    protected function _extractFinder(array|string $finderData): array
     {
         $finderData = (array)$finderData;
 
@@ -229,43 +245,39 @@ class SelectLoader
     /**
      * Checks that the fetching query either has auto fields on or
      * has the foreignKey fields selected.
-     * If the required fields are missing, throws an exception.
+     * If the required fields are missing, automatically adds them to ensure
+     * entities can be properly identified and loaded.
      *
-     * @param \Cake\ORM\Query $fetchQuery The association fetching query
-     * @param array $key The foreign key fields to check
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $fetchQuery The association fetching query
+     * @param array<string> $key The foreign key fields to check
      * @return void
-     * @throws InvalidArgumentException
+     * @throws \InvalidArgumentException
      */
-    protected function _assertFieldsPresent($fetchQuery, $key)
+    protected function _assertFieldsPresent(SelectQuery $fetchQuery, array $key): void
     {
-        $select = $fetchQuery->aliasFields($fetchQuery->clause('select'));
-        if (empty($select)) {
+        if ($fetchQuery->isAutoFieldsEnabled()) {
             return;
         }
-        $missingKey = function ($fieldList, $key) {
-            foreach ($key as $keyField) {
-                if (!in_array($keyField, $fieldList, true)) {
-                    return true;
-                }
-            }
 
-            return false;
-        };
-
-        $missingFields = $missingKey($select, $key);
-        if ($missingFields) {
-            $driver = $fetchQuery->getConnection()->getDriver();
-            $quoted = array_map([$driver, 'quoteIdentifier'], $key);
-            $missingFields = $missingKey($select, $quoted);
+        $select = $fetchQuery->aliasFields($fetchQuery->clause('select'));
+        if (!$select) {
+            return;
         }
 
+        $missingFields = [];
+        foreach ($key as $keyField) {
+            if (!in_array($keyField, $select, true)) {
+                $driver = $fetchQuery->getDriver();
+                $quoted = $driver->quoteIdentifier($keyField);
+                if (!in_array($quoted, $select, true)) {
+                    $missingFields[] = $keyField;
+                }
+            }
+        }
+
+        // Automatically add missing primary key fields to the query
         if ($missingFields) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    'You are required to select the "%s" field(s)',
-                    implode(', ', (array)$key)
-                )
-            );
+            $fetchQuery->select($missingFields);
         }
     }
 
@@ -274,12 +286,12 @@ class SelectLoader
      * target table query given a filter key and some filtering values when the
      * filtering needs to be done using a subquery.
      *
-     * @param \Cake\ORM\Query $query Target table's query
-     * @param string $key the fields that should be used for filtering
-     * @param \Cake\ORM\Query $subquery The Subquery to use for filtering
-     * @return \Cake\ORM\Query
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query Target table's query
+     * @param array<string>|string $key the fields that should be used for filtering
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $subquery The Subquery to use for filtering
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    protected function _addFilteringJoin($query, $key, $subquery)
+    protected function _addFilteringJoin(SelectQuery $query, array|string $key, SelectQuery $subquery): SelectQuery
     {
         $filter = [];
         $aliasedTable = $this->sourceAlias;
@@ -297,13 +309,12 @@ class SelectLoader
             $conditions = $this->_createTupleCondition($query, $key, $filter, '=');
         } else {
             $filter = current($filter);
+            $conditions = $query->expr([$key => $filter]);
         }
-
-        $conditions = isset($conditions) ? $conditions : $query->newExpr([$key => $filter]);
 
         return $query->innerJoin(
             [$aliasedTable => $subquery],
-            $conditions
+            $conditions,
         );
     }
 
@@ -311,18 +322,18 @@ class SelectLoader
      * Appends any conditions required to load the relevant set of records in the
      * target table query given a filter key and some filtering values.
      *
-     * @param \Cake\ORM\Query $query Target table's query
-     * @param string|array $key the fields that should be used for filtering
-     * @param mixed $filter the value that should be used to match for $key
-     * @return \Cake\ORM\Query
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query Target table's query
+     * @param array<string>|string $key The fields that should be used for filtering
+     * @param mixed $filter The value that should be used to match for $key
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    protected function _addFilteringCondition($query, $key, $filter)
+    protected function _addFilteringCondition(SelectQuery $query, array|string $key, mixed $filter): SelectQuery
     {
         if (is_array($key)) {
             $conditions = $this->_createTupleCondition($query, $key, $filter, 'IN');
+        } else {
+            $conditions = [$key . ' IN' => $filter];
         }
-
-        $conditions = isset($conditions) ? $conditions : [$key . ' IN' => $filter];
 
         return $query->andWhere($conditions);
     }
@@ -331,14 +342,18 @@ class SelectLoader
      * Returns a TupleComparison object that can be used for matching all the fields
      * from $keys with the tuple values in $filter using the provided operator.
      *
-     * @param \Cake\ORM\Query $query Target table's query
-     * @param array $keys the fields that should be used for filtering
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query Target table's query
+     * @param array<string> $keys the fields that should be used for filtering
      * @param mixed $filter the value that should be used to match for $key
      * @param string $operator The operator for comparing the tuples
      * @return \Cake\Database\Expression\TupleComparison
      */
-    protected function _createTupleCondition($query, $keys, $filter, $operator)
-    {
+    protected function _createTupleCondition(
+        SelectQuery $query,
+        array $keys,
+        mixed $filter,
+        string $operator,
+    ): TupleComparison {
         $types = [];
         $defaults = $query->getDefaultTypes();
         foreach ($keys as $k) {
@@ -354,10 +369,11 @@ class SelectLoader
      * Generates a string used as a table field that contains the values upon
      * which the filter should be applied
      *
-     * @param array $options The options for getting the link field.
-     * @return string|array
+     * @param array<string, mixed> $options The options for getting the link field.
+     * @return array<string>|string
+     * @throws \Cake\Database\Exception\DatabaseException
      */
-    protected function _linkField($options)
+    protected function _linkField(array $options): array|string
     {
         $links = [];
         $name = $this->alias;
@@ -365,10 +381,10 @@ class SelectLoader
         if ($options['foreignKey'] === false && $this->associationType === Association::ONE_TO_MANY) {
             $msg = 'Cannot have foreignKey = false for hasMany associations. ' .
                    'You must provide a foreignKey column.';
-            throw new RuntimeException($msg);
+            throw new DatabaseException($msg);
         }
 
-        $keys = in_array($this->associationType, [Association::ONE_TO_ONE, Association::ONE_TO_MANY]) ?
+        $keys = in_array($this->associationType, [Association::ONE_TO_ONE, Association::ONE_TO_MANY], true) ?
             $this->foreignKey :
             $this->bindingKey;
 
@@ -388,26 +404,35 @@ class SelectLoader
      * target table, it is constructed by cloning the original query that was used
      * to load records in the source table.
      *
-     * @param \Cake\ORM\Query $query the original query used to load source records
-     * @return \Cake\ORM\Query
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query the original query used to load source records
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    protected function _buildSubquery($query)
+    protected function _buildSubquery(SelectQuery $query): SelectQuery
     {
         $filterQuery = clone $query;
-        $filterQuery->enableAutoFields(false);
+        $filterQuery->disableAutoFields();
         $filterQuery->mapReduce(null, null, true);
         $filterQuery->formatResults(null, true);
         $filterQuery->contain([], true);
-        $filterQuery->valueBinder(new ValueBinder());
+        $filterQuery->setValueBinder(new ValueBinder());
 
-        if (!$filterQuery->clause('limit')) {
+        // Only remove limit and order when BOTH are missing or when order exists without limit
+        // When limit exists with order, preserve both for proper subquery results
+        $hasLimit = $filterQuery->clause('limit') !== null;
+        $hasOrder = $filterQuery->clause('order') !== null;
+
+        // Remove order if there's no limit to avoid SQL grouping errors
+        // But preserve both when they exist together
+        if (!$hasLimit) {
             $filterQuery->limit(null);
-            $filterQuery->order([], true);
             $filterQuery->offset(null);
+            if ($hasOrder) {
+                $filterQuery->orderBy([], true);
+            }
         }
 
         $fields = $this->_subqueryFields($query);
-        $filterQuery->select($fields['select'], true)->group($fields['group']);
+        $filterQuery->select($fields['select'], true)->groupBy($fields['group']);
 
         return $filterQuery;
     }
@@ -419,10 +444,10 @@ class SelectLoader
      * those columns are also included as the fields may be calculated or constant values,
      * that need to be present to ensure the correct association data is loaded.
      *
-     * @param \Cake\ORM\Query $query The query to get fields from.
-     * @return array The list of fields for the subquery.
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query The query to get fields from.
+     * @return array<string, array> The list of fields for the subquery.
      */
-    protected function _subqueryFields($query)
+    protected function _subqueryFields(SelectQuery $query): array
     {
         $keys = (array)$this->bindingKey;
 
@@ -431,12 +456,14 @@ class SelectLoader
         }
 
         $fields = $query->aliasFields($keys, $this->sourceAlias);
-        $group = $fields = array_values($fields);
+        $group = array_values($fields);
+        $fields = $group;
 
+        /** @var \Cake\Database\Expression\QueryExpression $order */
         $order = $query->clause('order');
         if ($order) {
             $columns = $query->clause('select');
-            $order->iterateParts(function ($direction, $field) use (&$fields, $columns) {
+            $order->iterateParts(function ($direction, $field) use (&$fields, $columns): void {
                 if (isset($columns[$field])) {
                     $fields[$field] = $columns[$field];
                 }
@@ -450,29 +477,38 @@ class SelectLoader
      * Builds an array containing the results from fetchQuery indexed by
      * the foreignKey value corresponding to this association.
      *
-     * @param \Cake\ORM\Query $fetchQuery The query to get results from
-     * @param array $options The options passed to the eager loader
-     * @return array
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $fetchQuery The query to get results from
+     * @param array<string, mixed> $options The options passed to the eager loader
+     * @return array<string, mixed>
      */
-    protected function _buildResultMap($fetchQuery, $options)
+    protected function _buildResultMap(SelectQuery $fetchQuery, array $options): array
     {
         $resultMap = [];
-        $singleResult = in_array($this->associationType, [Association::MANY_TO_ONE, Association::ONE_TO_ONE]);
-        $keys = in_array($this->associationType, [Association::ONE_TO_ONE, Association::ONE_TO_MANY]) ?
+        $singleResult = in_array($this->associationType, [Association::MANY_TO_ONE, Association::ONE_TO_ONE], true);
+        $keys = in_array($this->associationType, [Association::ONE_TO_ONE, Association::ONE_TO_MANY], true) ?
             $this->foreignKey :
             $this->bindingKey;
         $key = (array)$keys;
 
-        foreach ($fetchQuery->all() as $result) {
+        $preserveKeys = $fetchQuery->getOptions()['preserveKeys'] ?? false;
+
+        foreach ($fetchQuery->all() as $i => $result) {
             $values = [];
             foreach ($key as $k) {
                 $values[] = $result[$k];
             }
+
             if ($singleResult) {
                 $resultMap[implode(';', $values)] = $result;
-            } else {
-                $resultMap[implode(';', $values)][] = $result;
+                continue;
             }
+
+            if ($preserveKeys) {
+                $resultMap[implode(';', $values)][$i] = $result;
+                continue;
+            }
+
+            $resultMap[implode(';', $values)][] = $result;
         }
 
         return $resultMap;
@@ -482,13 +518,13 @@ class SelectLoader
      * Returns a callable to be used for each row in a query result set
      * for injecting the eager loaded rows
      *
-     * @param \Cake\ORM\Query $fetchQuery the Query used to fetch results
-     * @param array $resultMap an array with the foreignKey as keys and
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $fetchQuery the Query used to fetch results
+     * @param array<string, mixed> $resultMap an array with the foreignKey as keys and
      * the corresponding target table results as value.
-     * @param array $options The options passed to the eagerLoader method
+     * @param array<string, mixed> $options The options passed to the eagerLoader method
      * @return \Closure
      */
-    protected function _resultInjector($fetchQuery, $resultMap, $options)
+    protected function _resultInjector(SelectQuery $fetchQuery, array $resultMap, array $options): Closure
     {
         $keys = $this->associationType === Association::MANY_TO_ONE ?
             $this->foreignKey :
@@ -497,7 +533,7 @@ class SelectLoader
         $sourceKeys = [];
         foreach ((array)$keys as $key) {
             $f = $fetchQuery->aliasField($key, $this->sourceAlias);
-            $sourceKeys[] = key($f);
+            $sourceKeys[] = (string)key($f);
         }
 
         $nestKey = $options['nestKey'];
@@ -521,12 +557,12 @@ class SelectLoader
      * for injecting the eager loaded rows when the matching needs to
      * be done with multiple foreign keys
      *
-     * @param array $resultMap A keyed arrays containing the target table
-     * @param array $sourceKeys An array with aliased keys to match
+     * @param array<string, mixed> $resultMap A keyed arrays containing the target table
+     * @param array<string> $sourceKeys An array with aliased keys to match
      * @param string $nestKey The key under which results should be nested
      * @return \Closure
      */
-    protected function _multiKeysInjector($resultMap, $sourceKeys, $nestKey)
+    protected function _multiKeysInjector(array $resultMap, array $sourceKeys, string $nestKey): Closure
     {
         return function ($row) use ($resultMap, $sourceKeys, $nestKey) {
             $values = [];

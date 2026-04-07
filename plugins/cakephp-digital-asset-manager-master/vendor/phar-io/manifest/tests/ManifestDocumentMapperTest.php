@@ -1,5 +1,13 @@
-<?php
-
+<?php declare(strict_types = 1);
+/*
+ * This file is part of PharIo\Manifest.
+ *
+ * Copyright (c) Arne Blankerts <arne@blankerts.de>, Sebastian Heuer <sebastian@phpeople.de>, Sebastian Bergmann <sebastian@phpunit.de> and contributors
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ *
+ */
 namespace PharIo\Manifest;
 
 /**
@@ -42,11 +50,9 @@ namespace PharIo\Manifest;
  * @uses \PharIo\Version\Version
  * @uses \PharIo\Version\VersionConstraint
  */
-class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
+class ManifestDocumentMapperTest extends \PHPUnit\Framework\TestCase {
     /**
      * @dataProvider dataProvider
-     *
-     * @param $expected
      *
      * @uses         \PharIo\Manifest\Application
      * @uses         \PharIo\Manifest\ApplicationName
@@ -54,7 +60,7 @@ class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
      * @uses         \PharIo\Manifest\Extension
      * @uses         \PharIo\Manifest\ExtensionElement
      */
-    public function testCanSerializeToString($expected) {
+    public function testCanSerializeToString($expected): void {
         $manifestDocument = ManifestDocument::fromFile($expected);
         $mapper           = new ManifestDocumentMapper();
 
@@ -66,13 +72,14 @@ class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
 
     public function dataProvider() {
         return [
-            'application' => [__DIR__ . '/_fixture/phpunit-5.6.5.xml'],
-            'library'     => [__DIR__ . '/_fixture/library.xml'],
-            'extension'   => [__DIR__ . '/_fixture/extension.xml']
+            'application'   => [__DIR__ . '/_fixture/phpunit-5.6.5.xml'],
+            'library'       => [__DIR__ . '/_fixture/library.xml'],
+            'extension'     => [__DIR__ . '/_fixture/extension.xml'],
+            'noemailauthor' => [__DIR__ . '/_fixture/noemailauthor.xml']
         ];
     }
 
-    public function testThrowsExceptionOnUnsupportedType() {
+    public function testThrowsExceptionOnUnsupportedType(): void {
         $manifestDocument = ManifestDocument::fromFile(__DIR__ . '/_fixture/custom.xml');
         $mapper           = new ManifestDocumentMapper();
 
@@ -80,7 +87,7 @@ class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
         $mapper->map($manifestDocument);
     }
 
-    public function testInvalidVersionInformationThrowsException() {
+    public function testInvalidVersionInformationThrowsException(): void {
         $manifestDocument = ManifestDocument::fromFile(__DIR__ . '/_fixture/invalidversion.xml');
         $mapper           = new ManifestDocumentMapper();
 
@@ -88,7 +95,7 @@ class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
         $mapper->map($manifestDocument);
     }
 
-    public function testInvalidVersionConstraintThrowsException() {
+    public function testInvalidVersionConstraintThrowsException(): void {
         $manifestDocument = ManifestDocument::fromFile(__DIR__ . '/_fixture/invalidversionconstraint.xml');
         $mapper           = new ManifestDocumentMapper();
 
@@ -99,12 +106,11 @@ class ManifestDocumentMapperTest extends \PHPUnit_Framework_TestCase {
     /**
      * @uses \PharIo\Manifest\ExtensionElement
      */
-    public function testInvalidCompatibleConstraintThrowsException() {
+    public function testInvalidCompatibleConstraintThrowsException(): void {
         $manifestDocument = ManifestDocument::fromFile(__DIR__ . '/_fixture/extension-invalidcompatible.xml');
         $mapper           = new ManifestDocumentMapper();
 
         $this->expectException(ManifestDocumentMapperException::class);
         $mapper->map($manifestDocument);
     }
-
 }

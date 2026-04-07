@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,6 +17,8 @@
 namespace Cake\View\Widget;
 
 use Cake\View\Form\ContextInterface;
+use Cake\View\StringTemplate;
+use function Cake\Core\h;
 
 /**
  * Form 'widget' for creating labels.
@@ -24,20 +28,19 @@ use Cake\View\Form\ContextInterface;
  */
 class LabelWidget implements WidgetInterface
 {
-
     /**
      * Templates
      *
      * @var \Cake\View\StringTemplate
      */
-    protected $_templates;
+    protected StringTemplate $_templates;
 
     /**
      * The template to use.
      *
      * @var string
      */
-    protected $_labelTemplate = 'label';
+    protected string $_labelTemplate = 'label';
 
     /**
      * Constructor.
@@ -49,7 +52,7 @@ class LabelWidget implements WidgetInterface
      *
      * @param \Cake\View\StringTemplate $templates Templates list.
      */
-    public function __construct($templates)
+    public function __construct(StringTemplate $templates)
     {
         $this->_templates = $templates;
     }
@@ -65,18 +68,18 @@ class LabelWidget implements WidgetInterface
      *
      * All other attributes will be converted into HTML attributes.
      *
-     * @param array $data Data array.
+     * @param array<string, mixed> $data Data array.
      * @param \Cake\View\Form\ContextInterface $context The current form context.
      * @return string
      */
-    public function render(array $data, ContextInterface $context)
+    public function render(array $data, ContextInterface $context): string
     {
         $data += [
             'text' => '',
             'input' => '',
             'hidden' => '',
             'escape' => true,
-            'templateVars' => []
+            'templateVars' => [],
         ];
 
         return $this->_templates->format($this->_labelTemplate, [
@@ -89,9 +92,9 @@ class LabelWidget implements WidgetInterface
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function secureFields(array $data)
+    public function secureFields(array $data): array
     {
         return [];
     }

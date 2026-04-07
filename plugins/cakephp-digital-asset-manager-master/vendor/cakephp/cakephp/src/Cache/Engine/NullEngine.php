@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,103 +17,108 @@
 namespace Cake\Cache\Engine;
 
 use Cake\Cache\CacheEngine;
+use DateInterval;
 
 /**
- * Null cache engine, all operations return false.
+ * Null cache engine, all operations appear to work, but do nothing.
  *
  * This is used internally for when Cache::disable() has been called.
+ *
+ * @extends \Cake\Cache\CacheEngine<\Cake\Cache\Engine\NullEngine>
  */
 class NullEngine extends CacheEngine
 {
-
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function init(array $config = [])
+    public function init(array $config = []): bool
     {
         return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function gc($expires = null)
+    public function set(string $key, mixed $value, DateInterval|int|null $ttl = null): bool
     {
-        return false;
+        return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function write($key, $value)
+    public function setMultiple(iterable $values, DateInterval|int|null $ttl = null): bool
     {
+        return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function writeMany($data)
+    public function get(string $key, mixed $default = null): mixed
     {
+        return $default;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function read($key)
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
-        return false;
+        $result = [];
+
+        foreach ($keys as $key) {
+            $result[$key] = $default;
+        }
+
+        return $result;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function readMany($keys)
+    public function increment(string $key, int $offset = 1): int|false
     {
-        return [];
+        return 1;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function increment($key, $offset = 1)
+    public function decrement(string $key, int $offset = 1): int|false
     {
+        return 0;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function decrement($key, $offset = 1)
+    public function delete(string $key): bool
     {
+        return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function delete($key)
+    public function deleteMultiple(iterable $keys): bool
     {
+        return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function deleteMany($keys)
+    public function clear(): bool
     {
-        return [];
+        return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function clear($check)
+    public function clearGroup(string $group): bool
     {
-        return false;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function clearGroup($group)
-    {
-        return false;
+        return true;
     }
 }

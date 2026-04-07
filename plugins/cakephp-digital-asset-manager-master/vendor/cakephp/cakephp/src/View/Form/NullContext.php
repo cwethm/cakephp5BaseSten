@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,111 +16,115 @@
  */
 namespace Cake\View\Form;
 
-use Cake\Http\ServerRequest;
-
 /**
  * Provides a context provider that does nothing.
  *
  * This context provider simply fulfils the interface requirements
- * that FormHelper has and allows access to the request data.
+ * that FormHelper has.
  */
 class NullContext implements ContextInterface
 {
-
-    /**
-     * The request object.
-     *
-     * @var \Cake\Http\ServerRequest
-     */
-    protected $_request;
-
     /**
      * Constructor.
      *
-     * @param \Cake\Http\ServerRequest $request The request object.
      * @param array $context Context info.
      */
-    public function __construct(ServerRequest $request, array $context)
+    public function __construct(array $context)
     {
-        $this->_request = $request;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function primaryKey()
+    public function getPrimaryKey(): array
     {
         return [];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isPrimaryKey($field)
+    public function isPrimaryKey(string $field): bool
     {
         return false;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isCreate()
+    public function isCreate(): bool
     {
         return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function val($field)
-    {
-        return $this->_request->getData($field);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function isRequired($field)
-    {
-        return false;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function fieldNames()
-    {
-        return [];
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function type($field)
+    public function val(string $field, array $options = []): mixed
     {
         return null;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function attributes($field)
+    public function isRequired(string $field): ?bool
+    {
+        return null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredMessage(string $field): ?string
+    {
+        return null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getMaxLength(string $field): ?int
+    {
+        return null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function fieldNames(): array
     {
         return [];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function hasError($field)
+    public function type(string $field): ?string
+    {
+        return null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function attributes(string $field): array
+    {
+        return [];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function hasError(string $field): bool
     {
         return false;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function error($field)
+    public function error(string $field): array
     {
         return [];
     }
