@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -16,10 +18,16 @@ namespace Cake\ORM;
 
 use ArrayObject;
 use BadMethodCallException;
+use Cake\Collection\CollectionInterface;
 use Cake\Core\App;
-use Cake\Database\Schema\TableSchema;
-use Cake\Database\Type;
-use Cake\Datasource\ConnectionInterface;
+use Cake\Core\Configure;
+use Cake\Core\Exception\CakeException;
+use Cake\Database\Connection;
+use Cake\Database\Exception\DatabaseException;
+use Cake\Database\Expression\QueryExpression;
+use Cake\Database\Schema\TableSchemaInterface;
+use Cake\Database\TypeFactory;
+use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\EntityInterface;
 use Cake\Datasource\Exception\InvalidPrimaryKeyException;
 use Cake\Datasource\RepositoryInterface;
@@ -35,12 +43,23 @@ use Cake\ORM\Association\HasOne;
 use Cake\ORM\Exception\MissingEntityException;
 use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\ORM\Exception\RolledbackTransactionException;
+use Cake\ORM\Query\DeleteQuery;
+use Cake\ORM\Query\InsertQuery;
+use Cake\ORM\Query\QueryFactory;
+use Cake\ORM\Query\SelectQuery;
+use Cake\ORM\Query\UpdateQuery;
 use Cake\ORM\Rule\IsUnique;
 use Cake\Utility\Inflector;
 use Cake\Validation\ValidatorAwareInterface;
 use Cake\Validation\ValidatorAwareTrait;
+use Closure;
+use Exception;
 use InvalidArgumentException;
-use RuntimeException;
+use Psr\SimpleCache\CacheInterface;
+use ReflectionFunction;
+use ReflectionNamedType;
+use function Cake\Core\deprecationWarning;
+use function Cake\Core\namespaceSplit;
 
 /**
  * Represents a single database table.
@@ -76,152 +95,186 @@ use RuntimeException;
  * You can use Table::updateAll() and Table::deleteAll() to do bulk updates/deletes.
  * You should be aware that events will *not* be fired for bulk updates/deletes.
  *
- * ### Callbacks/events
+ * ### Events
  *
- * Table objects provide a few callbacks/events you can hook into to augment/replace
- * find operations. Each event uses the standard event subsystem in CakePHP
+ * Table objects emit several events during as life-cycle hooks during find, delete and save
+ * operations. All events use the CakePHP event package:
  *
- * - `beforeFind(Event $event, Query $query, ArrayObject $options, boolean $primary)`
- *   Fired before each find operation. By stopping the event and supplying a
- *   return value you can bypass the find operation entirely. Any changes done
- *   to the $query instance will be retained for the rest of the find. The
- *   $primary parameter indicates whether or not this is the root query,
- *   or an associated query.
+ * - `Model.beforeFind` Fired before each find operation. By stopping the event and
+ *   supplying a return value you can bypass the find operation entirely. Any
+ *   changes done to the $query instance will be retained for the rest of the find. The
+ *   `$primary` parameter indicates whether this is the root query, or an
+ *   associated query.
  *
- * - `buildValidator(Event $event, Validator $validator, string $name)`
- *   Allows listeners to modify validation rules for the provided named validator.
+ * - `Model.buildValidator` Allows listeners to modify validation rules
+ *   for the provided named validator.
  *
- * - `buildRules(Event $event, RulesChecker $rules)`
- *   Allows listeners to modify the rules checker by adding more rules.
+ * - `Model.buildRules` Allows listeners to modify the rules checker by adding more rules.
+ *   Behaviors or custom listeners can subscribe to this event. For tables you don't
+ *   need to subscribe to this event, simply override the `Table::buildRules()` method.
  *
- * - `beforeRules(Event $event, EntityInterface $entity, ArrayObject $options, string $operation)`
- *   Fired before an entity is validated using the rules checker. By stopping this event,
- *   you can return the final value of the rules checking operation.
+ * - `Model.beforeRules` Fired before an entity is validated using the rules checker.
+ *   By stopping this event, you can return the final value of the rules checking operation.
  *
- * - `afterRules(Event $event, EntityInterface $entity, ArrayObject $options, bool $result, string $operation)`
- *   Fired after the rules have been checked on the entity. By stopping this event,
- *   you can return the final value of the rules checking operation.
+ * - `Model.afterRules` Fired after the rules have been checked on the entity. By
+ *   stopping this event, you can return the final value of the rules checking operation.
  *
- * - `beforeSave(Event $event, EntityInterface $entity, ArrayObject $options)`
- *   Fired before each entity is saved. Stopping this event will abort the save
- *   operation. When the event is stopped the result of the event will be returned.
+ * - `Model.beforeSave` Fired before each entity is saved. Stopping this event will
+ *   abort the save operation. When the event is stopped the result of the event will be returned.
  *
- * - `afterSave(Event $event, EntityInterface $entity, ArrayObject $options)`
- *   Fired after an entity is saved.
+ * - `Model.afterSave` Fired after an entity is saved.
  *
- * - `afterSaveCommit(Event $event, EntityInterface $entity, ArrayObject $options)`
- *   Fired after the transaction in which the save operation is wrapped has been committed.
- *   It’s also triggered for non atomic saves where database operations are implicitly committed.
- *   The event is triggered only for the primary table on which save() is directly called.
- *   The event is not triggered if a transaction is started before calling save.
+ * - `Model.afterSaveCommit` Fired after the transaction in which the save operation is
+ *   wrapped has been committed. It’s also triggered for non atomic saves where database
+ *   operations are implicitly committed. The event is triggered only for the primary
+ *   table on which save() is directly called. The event is not triggered if a
+ *   transaction is started before calling save.
  *
- * - `beforeDelete(Event $event, EntityInterface $entity, ArrayObject $options)`
- *   Fired before an entity is deleted. By stopping this event you will abort
- *   the delete operation.
+ * - `Model.beforeDelete` Fired before an entity is deleted. By stopping this
+ *   event you will abort the delete operation.
  *
- * - `afterDelete(Event $event, EntityInterface $entity, ArrayObject $options)`
- *   Fired after an entity has been deleted.
+ * - `Model.afterDelete` Fired after an entity has been deleted.
+ *
+ * ### Callbacks
+ *
+ * You can subscribe to the events listed above in your table classes by implementing the
+ * lifecycle methods below:
+ *
+ * - `beforeFind(EventInterface $event, SelectQuery $query, ArrayObject $options, boolean $primary)`
+ * - `beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options)`
+ * - `afterMarshal(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `buildValidator(EventInterface $event, Validator $validator, string $name)`
+ * - `beforeRules(EventInterface $event, EntityInterface $entity, ArrayObject $options, string $operation)`
+ * - `afterRules(EventInterface $event, EntityInterface $entity, ArrayObject $options, bool $result, string $operation)`
+ * - `beforeSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `afterSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `afterSaveCommit(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `beforeDelete(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `afterDelete(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
+ * - `afterDeleteCommit(EventInterface $event, EntityInterface $entity, ArrayObject $options)`
  *
  * @see \Cake\Event\EventManager for reference on the events system.
+ * @link https://book.cakephp.org/5/en/orm/table-objects.html#event-list
+ * @template TBehaviors of array<string, \Cake\ORM\Behavior> = array{}
+ * @implements \Cake\Event\EventDispatcherInterface<\Cake\ORM\Table>
  */
 class Table implements RepositoryInterface, EventListenerInterface, EventDispatcherInterface, ValidatorAwareInterface
 {
-
+    /**
+     * @use \Cake\Event\EventDispatcherTrait<\Cake\ORM\Table>
+     */
     use EventDispatcherTrait;
     use RulesAwareTrait;
     use ValidatorAwareTrait;
+
+    /**
+     * Name of default validation set.
+     *
+     * @var string
+     */
+    public const DEFAULT_VALIDATOR = 'default';
 
     /**
      * The alias this object is assigned to validators as.
      *
      * @var string
      */
-    const VALIDATOR_PROVIDER_NAME = 'table';
+    public const VALIDATOR_PROVIDER_NAME = 'table';
 
     /**
      * The name of the event dispatched when a validator has been built.
      *
      * @var string
      */
-    const BUILD_VALIDATOR_EVENT = 'Model.buildValidator';
+    public const BUILD_VALIDATOR_EVENT = 'Model.buildValidator';
 
     /**
      * The rules class name that is used.
      *
-     * @var string
+     * @var class-string<\Cake\ORM\RulesChecker>
      */
-    const RULES_CLASS = 'Cake\ORM\RulesChecker';
+    public const RULES_CLASS = RulesChecker::class;
+
+    /**
+     * The IsUnique class name that is used.
+     *
+     * @var class-string<\Cake\ORM\Rule\IsUnique>
+     */
+    public const IS_UNIQUE_CLASS = IsUnique::class;
 
     /**
      * Name of the table as it can be found in the database
      *
-     * @var string
+     * @var string|null
      */
-    protected $_table;
+    protected ?string $_table = null;
 
     /**
      * Human name giving to this particular instance. Multiple objects representing
      * the same database table can exist by using different aliases.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_alias;
+    protected ?string $_alias = null;
 
     /**
      * Connection instance
      *
-     * @var \Cake\Database\Connection
+     * @var \Cake\Database\Connection|null
      */
-    protected $_connection;
+    protected ?Connection $_connection = null;
 
     /**
      * The schema object containing a description of this table fields
      *
-     * @var \Cake\Database\Schema\TableSchema
+     * @var \Cake\Database\Schema\TableSchemaInterface|null
      */
-    protected $_schema;
+    protected ?TableSchemaInterface $_schema = null;
 
     /**
      * The name of the field that represents the primary key in the table
      *
-     * @var string|array
+     * @var array<string>|string|null
      */
-    protected $_primaryKey;
+    protected array|string|null $_primaryKey = null;
 
     /**
-     * The name of the field that represents a human readable representation of a row
+     * The name of the field that represents a human-readable representation of a row
      *
-     * @var string
+     * @var array<string>|string|null
      */
-    protected $_displayField;
+    protected array|string|null $_displayField = null;
 
     /**
      * The associations container for this Table.
      *
      * @var \Cake\ORM\AssociationCollection
      */
-    protected $_associations;
+    protected AssociationCollection $_associations;
 
     /**
      * BehaviorRegistry for this table
      *
      * @var \Cake\ORM\BehaviorRegistry
      */
-    protected $_behaviors;
+    protected BehaviorRegistry $_behaviors;
 
     /**
      * The name of the class that represent a single row for this table
      *
-     * @var string
+     * @var string|null
+     * @phpstan-var class-string<\Cake\Datasource\EntityInterface>|null
      */
-    protected $_entityClass;
+    protected ?string $_entityClass = null;
 
     /**
      * Registry key used to create this table object
      *
-     * @var string
+     * @var string|null
      */
-    protected $_registryAlias;
+    protected ?string $_registryAlias = null;
+
+    protected QueryFactory $queryFactory;
 
     /**
      * Initializes a new instance
@@ -233,7 +286,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * - connection: The connection instance to use
      * - entityClass: The fully namespaced class name of the entity class that will
      *   represent rows in this table.
-     * - schema: A \Cake\Database\Schema\TableSchema object or an array that can be
+     * - schema: A \Cake\Database\Schema\TableSchemaInterface object or an array that can be
      *   passed to it.
      * - eventManager: An instance of an event manager to use for internal events
      * - behaviors: A BehaviorRegistry. Generally not used outside of tests.
@@ -242,54 +295,41 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *   validation set, or an associative array, where key is the name of the
      *   validation set and value the Validator instance.
      *
-     * @param array $config List of options for this table
+     * @param array<string, mixed> $config List of options for this table.
      */
     public function __construct(array $config = [])
     {
-        if (!empty($config['registryAlias'])) {
-            $this->setRegistryAlias($config['registryAlias']);
+        $methodConfigs = [
+            'registryAlias',
+            'table',
+            'alias',
+            'connection',
+            'schema',
+            'entityClass',
+        ];
+        foreach ($methodConfigs as $cfg) {
+            if (isset($config[$cfg])) {
+                $this->{'set' . $cfg}($config[$cfg]);
+            }
         }
-        if (!empty($config['table'])) {
-            $this->setTable($config['table']);
-        }
-        if (!empty($config['alias'])) {
-            $this->setAlias($config['alias']);
-        }
-        if (!empty($config['connection'])) {
-            $this->setConnection($config['connection']);
-        }
-        if (!empty($config['schema'])) {
-            $this->setSchema($config['schema']);
-        }
-        if (!empty($config['entityClass'])) {
-            $this->setEntityClass($config['entityClass']);
-        }
-        $eventManager = $behaviors = $associations = null;
-        if (!empty($config['eventManager'])) {
-            $eventManager = $config['eventManager'];
-        }
-        if (!empty($config['behaviors'])) {
-            $behaviors = $config['behaviors'];
-        }
-        if (!empty($config['associations'])) {
-            $associations = $config['associations'];
-        }
-        if (!empty($config['validator'])) {
-            if (!is_array($config['validator'])) {
-                $this->setValidator(static::DEFAULT_VALIDATOR, $config['validator']);
-            } else {
+        if (isset($config['validator'])) {
+            if (is_array($config['validator'])) {
                 foreach ($config['validator'] as $name => $validator) {
                     $this->setValidator($name, $validator);
                 }
+            } else {
+                $this->setValidator(static::DEFAULT_VALIDATOR, $config['validator']);
             }
         }
-        $this->_eventManager = $eventManager ?: new EventManager();
-        $this->_behaviors = $behaviors ?: new BehaviorRegistry();
+        $this->_eventManager = $config['eventManager'] ?? new EventManager();
+        $this->_behaviors = $config['behaviors'] ?? new BehaviorRegistry();
         $this->_behaviors->setTable($this);
-        $this->_associations = $associations ?: new AssociationCollection();
+        $this->_associations = $config['associations'] ?? new AssociationCollection();
+        $this->queryFactory = $config['queryFactory'] ?? new QueryFactory();
 
         $this->initialize($config);
-        $this->_eventManager->on($this);
+
+        $this->getEventManager()->on($this);
         $this->dispatchEvent('Model.initialize');
     }
 
@@ -297,12 +337,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Get the default connection name.
      *
      * This method is used to get the fallback connection name if an
-     * instance is created through the TableRegistry without a connection.
+     * instance is created through the TableLocator without a connection.
      *
      * @return string
-     * @see \Cake\ORM\TableRegistry::get()
+     * @see \Cake\ORM\Locator\TableLocator::get()
      */
-    public static function defaultConnectionName()
+    public static function defaultConnectionName(): string
     {
         return 'default';
     }
@@ -322,20 +362,23 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *  }
      * ```
      *
-     * @param array $config Configuration options passed to the constructor
+     * @param array<string, mixed> $config Configuration options passed to the constructor
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
     }
 
     /**
      * Sets the database table name.
      *
+     * This can include the database schema name in the form 'schema.table'.
+     * If the name must be quoted, enable automatic identifier quoting.
+     *
      * @param string $table Table name.
      * @return $this
      */
-    public function setTable($table)
+    public function setTable(string $table)
     {
         $this->_table = $table;
 
@@ -345,15 +388,19 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     /**
      * Returns the database table name.
      *
+     * This can include the database schema name if set using `setTable()`.
+     *
      * @return string
      */
-    public function getTable()
+    public function getTable(): string
     {
         if ($this->_table === null) {
-            $table = namespaceSplit(get_class($this));
-            $table = substr(end($table), 0, -5);
+            $table = namespaceSplit(static::class);
+            $table = substr((string)end($table), 0, -5) ?: $this->_alias;
             if (!$table) {
-                $table = $this->getAlias();
+                throw new CakeException(
+                    'You must specify either the `alias` or the `table` option for the constructor.',
+                );
             }
             $this->_table = Inflector::underscore($table);
         }
@@ -362,28 +409,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     }
 
     /**
-     * Returns the database table name or sets a new one.
-     *
-     * @deprecated 3.4.0 Use setTable()/getTable() instead.
-     * @param string|null $table the new table name
-     * @return string
-     */
-    public function table($table = null)
-    {
-        if ($table !== null) {
-            $this->setTable($table);
-        }
-
-        return $this->getTable();
-    }
-
-    /**
      * Sets the table alias.
      *
      * @param string $alias Table alias
      * @return $this
      */
-    public function setAlias($alias)
+    public function setAlias(string $alias)
     {
         $this->_alias = $alias;
 
@@ -395,11 +426,16 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @return string
      */
-    public function getAlias()
+    public function getAlias(): string
     {
         if ($this->_alias === null) {
-            $alias = namespaceSplit(get_class($this));
-            $alias = substr(end($alias), 0, -5) ?: $this->_table;
+            $alias = namespaceSplit(static::class);
+            $alias = substr((string)end($alias), 0, -5) ?: $this->_table;
+            if (!$alias) {
+                throw new CakeException(
+                    'You must specify either the `alias` or the `table` option for the constructor.',
+                );
+            }
             $this->_alias = $alias;
         }
 
@@ -407,29 +443,16 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     }
 
     /**
-     * {@inheritDoc}
-     * @deprecated 3.4.0 Use setAlias()/getAlias() instead.
-     */
-    public function alias($alias = null)
-    {
-        if ($alias !== null) {
-            $this->setAlias($alias);
-        }
-
-        return $this->getAlias();
-    }
-
-    /**
      * Alias a field with the table's current alias.
      *
-     * If field is already aliased it will result in no-op.
+     * If field is already aliased, it will result in no-op.
      *
      * @param string $field The field to alias.
      * @return string The field prefixed with the table alias.
      */
-    public function aliasField($field)
+    public function aliasField(string $field): string
     {
-        if (strpos($field, '.') !== false) {
+        if (str_contains($field, '.')) {
             return $field;
         }
 
@@ -442,7 +465,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param string $registryAlias The key used to access this object.
      * @return $this
      */
-    public function setRegistryAlias($registryAlias)
+    public function setRegistryAlias(string $registryAlias)
     {
         $this->_registryAlias = $registryAlias;
 
@@ -454,38 +477,18 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @return string
      */
-    public function getRegistryAlias()
+    public function getRegistryAlias(): string
     {
-        if ($this->_registryAlias === null) {
-            $this->_registryAlias = $this->getAlias();
-        }
-
-        return $this->_registryAlias;
-    }
-
-    /**
-     * Returns the table registry key used to create this table instance or sets one.
-     *
-     * @deprecated 3.4.0 Use setRegistryAlias()/getRegistryAlias() instead.
-     * @param string|null $registryAlias the key used to access this object
-     * @return string
-     */
-    public function registryAlias($registryAlias = null)
-    {
-        if ($registryAlias !== null) {
-            $this->setRegistryAlias($registryAlias);
-        }
-
-        return $this->getRegistryAlias();
+        return $this->_registryAlias ??= $this->getAlias();
     }
 
     /**
      * Sets the connection instance.
      *
-     * @param \Cake\Datasource\ConnectionInterface $connection The connection instance
+     * @param \Cake\Database\Connection $connection The connection instance
      * @return $this
      */
-    public function setConnection(ConnectionInterface $connection)
+    public function setConnection(Connection $connection)
     {
         $this->_connection = $connection;
 
@@ -497,55 +500,47 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @return \Cake\Database\Connection
      */
-    public function getConnection()
+    public function getConnection(): Connection
     {
-        return $this->_connection;
-    }
-
-    /**
-     * Returns the connection instance or sets a new one
-     *
-     * @deprecated 3.4.0 Use setConnection()/getConnection() instead.
-     * @param \Cake\Datasource\ConnectionInterface|null $connection The new connection instance
-     * @return \Cake\Datasource\ConnectionInterface
-     */
-    public function connection(ConnectionInterface $connection = null)
-    {
-        if ($connection !== null) {
-            $this->setConnection($connection);
+        if (!$this->_connection) {
+            $connection = ConnectionManager::get(static::defaultConnectionName());
+            assert($connection instanceof Connection);
+            $this->_connection = $connection;
         }
 
-        return $this->getConnection();
+        return $this->_connection;
     }
 
     /**
      * Returns the schema table object describing this table's properties.
      *
-     * @return \Cake\Database\Schema\TableSchema
+     * @return \Cake\Database\Schema\TableSchemaInterface
      */
-    public function getSchema()
+    public function getSchema(): TableSchemaInterface
     {
         if ($this->_schema === null) {
-            $this->_schema = $this->_initializeSchema(
-                $this->getConnection()
-                    ->getSchemaCollection()
-                    ->describe($this->getTable())
-            );
+            $this->_schema = $this->getConnection()
+                ->getSchemaCollection()
+                ->describe($this->getTable());
+            if (Configure::read('debug')) {
+                $this->checkAliasLengths();
+            }
         }
 
+        /** @var \Cake\Database\Schema\TableSchemaInterface */
         return $this->_schema;
     }
 
     /**
      * Sets the schema table object describing this table's properties.
      *
-     * If an array is passed, a new TableSchema will be constructed
+     * If an array is passed, a new TableSchemaInterface will be constructed
      * out of it and used as the schema for this table.
      *
-     * @param array|\Cake\Database\Schema\TableSchema $schema Schema to be used for this table
+     * @param \Cake\Database\Schema\TableSchemaInterface|array $schema Schema to be used for this table
      * @return $this
      */
-    public function setSchema($schema)
+    public function setSchema(TableSchemaInterface|array $schema)
     {
         if (is_array($schema)) {
             $constraints = [];
@@ -555,7 +550,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
                 unset($schema['_constraints']);
             }
 
-            $schema = new TableSchema($this->getTable(), $schema);
+            $schema = $this->getConnection()->getWriteDriver()->newTableSchema($this->getTable(), $schema);
 
             foreach ($constraints as $name => $value) {
                 $schema->addConstraint($name, $value);
@@ -563,54 +558,46 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         }
 
         $this->_schema = $schema;
+        if (Configure::read('debug')) {
+            $this->checkAliasLengths();
+        }
 
         return $this;
     }
 
     /**
-     * Returns the schema table object describing this table's properties.
+     * Checks if all table name + column name combinations used for
+     * queries fit into the max length allowed by database driver.
      *
-     * If a TableSchema is passed, it will be used for this table
-     * instead of the default one.
-     *
-     * If an array is passed, a new TableSchema will be constructed
-     * out of it and used as the schema for this table.
-     *
-     * @deprecated 3.4.0 Use setSchema()/getSchema() instead.
-     * @param array|\Cake\Database\Schema\TableSchema|null $schema New schema to be used for this table
-     * @return \Cake\Database\Schema\TableSchema
+     * @return void
+     * @throws \Cake\Database\Exception\DatabaseException When an alias combination is too long
      */
-    public function schema($schema = null)
+    protected function checkAliasLengths(): void
     {
-        if ($schema !== null) {
-            $this->setSchema($schema);
+        if ($this->_schema === null) {
+            throw new DatabaseException(sprintf(
+                'Unable to check max alias lengths for `%s` without schema.',
+                $this->getAlias(),
+            ));
         }
 
-        return $this->getSchema();
-    }
+        $maxLength = $this->getConnection()->getWriteDriver()->getMaxAliasLength();
+        if ($maxLength === null) {
+            return;
+        }
 
-    /**
-     * Override this function in order to alter the schema used by this table.
-     * This function is only called after fetching the schema out of the database.
-     * If you wish to provide your own schema to this table without touching the
-     * database, you can override schema() or inject the definitions though that
-     * method.
-     *
-     * ### Example:
-     *
-     * ```
-     * protected function _initializeSchema(\Cake\Database\Schema\TableSchema $schema) {
-     *  $schema->setColumnType('preferences', 'json');
-     *  return $schema;
-     * }
-     * ```
-     *
-     * @param \Cake\Database\Schema\TableSchema $schema The table definition fetched from database.
-     * @return \Cake\Database\Schema\TableSchema the altered schema
-     */
-    protected function _initializeSchema(TableSchema $schema)
-    {
-        return $schema;
+        $table = $this->getAlias();
+        foreach ($this->_schema->columns() as $name) {
+            if (strlen($table . '__' . $name) > $maxLength) {
+                $nameLength = $maxLength - 2;
+                throw new DatabaseException(
+                    'ORM queries generate field aliases using the table name/alias and column name. ' .
+                    "The table alias `{$table}` and column `{$name}` create an alias longer than ({$nameLength}). " .
+                    'You must change the table schema in the database and shorten either the table or column ' .
+                    'identifier so they fit within the database alias limits.',
+                );
+            }
+        }
     }
 
     /**
@@ -622,20 +609,18 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param string $field The field to check for.
      * @return bool True if the field exists, false if it does not.
      */
-    public function hasField($field)
+    public function hasField(string $field): bool
     {
-        $schema = $this->getSchema();
-
-        return $schema->getColumn($field) !== null;
+        return $this->getSchema()->getColumn($field) !== null;
     }
 
     /**
      * Sets the primary key field name.
      *
-     * @param string|array $key Sets a new name to be used as primary key
+     * @param array<string>|string $key Sets a new name to be used as primary key
      * @return $this
      */
-    public function setPrimaryKey($key)
+    public function setPrimaryKey(array|string $key)
     {
         $this->_primaryKey = $key;
 
@@ -645,12 +630,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     /**
      * Returns the primary key field name.
      *
-     * @return string|array
+     * @return array<string>|string
      */
-    public function getPrimaryKey()
+    public function getPrimaryKey(): array|string
     {
         if ($this->_primaryKey === null) {
-            $key = (array)$this->getSchema()->primaryKey();
+            $key = $this->getSchema()->getPrimaryKey();
             if (count($key) === 1) {
                 $key = $key[0];
             }
@@ -661,30 +646,14 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     }
 
     /**
-     * Returns the primary key field name or sets a new one
-     *
-     * @deprecated 3.4.0 Use setPrimaryKey()/getPrimaryKey() instead.
-     * @param string|array|null $key Sets a new name to be used as primary key
-     * @return string|array
-     */
-    public function primaryKey($key = null)
-    {
-        if ($key !== null) {
-            $this->setPrimaryKey($key);
-        }
-
-        return $this->getPrimaryKey();
-    }
-
-    /**
      * Sets the display field.
      *
-     * @param string $key Name to be used as display field.
+     * @param array<string>|string $field Name to be used as display field.
      * @return $this
      */
-    public function setDisplayField($key)
+    public function setDisplayField(array|string $field)
     {
-        $this->_displayField = $key;
+        $this->_displayField = $field;
 
         return $this;
     }
@@ -692,63 +661,59 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     /**
      * Returns the display field.
      *
-     * @return string
+     * @return array<string>|string|null
      */
-    public function getDisplayField()
+    public function getDisplayField(): array|string|null
     {
-        if ($this->_displayField === null) {
-            $schema = $this->getSchema();
-            $primary = (array)$this->getPrimaryKey();
-            $this->_displayField = array_shift($primary);
-            if ($schema->getColumn('title')) {
-                $this->_displayField = 'title';
-            }
-            if ($schema->getColumn('name')) {
-                $this->_displayField = 'name';
+        if ($this->_displayField !== null) {
+            return $this->_displayField;
+        }
+
+        $schema = $this->getSchema();
+        foreach (['title', 'name', 'label'] as $field) {
+            if ($schema->hasColumn($field)) {
+                return $this->_displayField = $field;
             }
         }
 
-        return $this->_displayField;
-    }
-
-    /**
-     * Returns the display field or sets a new one
-     *
-     * @deprecated 3.4.0 Use setDisplayField()/getDisplayField() instead.
-     * @param string|null $key sets a new name to be used as display field
-     * @return string
-     */
-    public function displayField($key = null)
-    {
-        if ($key !== null) {
-            return $this->setDisplayField($key);
+        foreach ($schema->columns() as $column) {
+            $columnSchema = $schema->getColumn($column);
+            if (
+                $columnSchema &&
+                $columnSchema['null'] !== true &&
+                $columnSchema['type'] === 'string' &&
+                !preg_match('/pass|token|secret/i', $column)
+            ) {
+                return $this->_displayField = $column;
+            }
         }
 
-        return $this->getDisplayField();
+        return $this->_displayField = $this->getPrimaryKey();
     }
 
     /**
      * Returns the class used to hydrate rows for this table.
      *
-     * @return string
+     * @return class-string<\Cake\Datasource\EntityInterface>
      */
-    public function getEntityClass()
+    public function getEntityClass(): string
     {
         if (!$this->_entityClass) {
-            $default = '\Cake\ORM\Entity';
-            $self = get_called_class();
+            $default = Entity::class;
+            $self = static::class;
             $parts = explode('\\', $self);
 
-            if ($self === __CLASS__ || count($parts) < 3) {
+            if ($self === self::class || count($parts) < 3) {
                 return $this->_entityClass = $default;
             }
 
-            $alias = Inflector::singularize(substr(array_pop($parts), 0, -5));
-            $name = implode('\\', array_slice($parts, 0, -1)) . '\Entity\\' . $alias;
+            $alias = Inflector::classify(Inflector::underscore(substr(array_pop($parts), 0, -5)));
+            $name = implode('\\', array_slice($parts, 0, -1)) . '\\Entity\\' . $alias;
             if (!class_exists($name)) {
                 return $this->_entityClass = $default;
             }
 
+            /** @var class-string<\Cake\Datasource\EntityInterface>|null $class */
             $class = App::className($name, 'Model/Entity');
             if (!$class) {
                 throw new MissingEntityException([$name]);
@@ -767,34 +732,17 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @throws \Cake\ORM\Exception\MissingEntityException when the entity class cannot be found
      * @return $this
      */
-    public function setEntityClass($name)
+    public function setEntityClass(string $name)
     {
+        /** @var class-string<\Cake\Datasource\EntityInterface>|null $class */
         $class = App::className($name, 'Model/Entity');
-        if (!$class) {
+        if ($class === null) {
             throw new MissingEntityException([$name]);
         }
 
         $this->_entityClass = $class;
 
         return $this;
-    }
-
-    /**
-     * Returns the class used to hydrate rows for this table or sets
-     * a new one
-     *
-     * @deprecated 3.4.0 Use setEntityClass()/getEntityClass() instead.
-     * @param string|null $name The name of the class to use
-     * @throws \Cake\ORM\Exception\MissingEntityException when the entity class cannot be found
-     * @return string
-     */
-    public function entityClass($name = null)
-    {
-        if ($name !== null) {
-            $this->setEntityClass($name);
-        }
-
-        return $this->getEntityClass();
     }
 
     /**
@@ -816,14 +764,44 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Behaviors are generally loaded during Table::initialize().
      *
      * @param string $name The name of the behavior. Can be a short class reference.
-     * @param array $options The options for the behavior to use.
+     * @param array<string, mixed> $options The options for the behavior to use.
      * @return $this
      * @throws \RuntimeException If a behavior is being reloaded.
      * @see \Cake\ORM\Behavior
      */
-    public function addBehavior($name, array $options = [])
+    public function addBehavior(string $name, array $options = [])
     {
         $this->_behaviors->load($name, $options);
+
+        return $this;
+    }
+
+    /**
+     * Adds an array of behaviors to the table's behavior collection.
+     *
+     * Example:
+     *
+     * ```
+     * $this->addBehaviors([
+     *      'Timestamp',
+     *      'Tree' => ['level' => 'level'],
+     * ]);
+     * ```
+     *
+     * @param array $behaviors All the behaviors to load.
+     * @return $this
+     * @throws \RuntimeException If a behavior is being reloaded.
+     */
+    public function addBehaviors(array $behaviors)
+    {
+        foreach ($behaviors as $name => $options) {
+            if (is_int($name)) {
+                $name = $options;
+                $options = [];
+            }
+
+            $this->addBehavior($name, $options);
+        }
 
         return $this;
     }
@@ -843,7 +821,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @return $this
      * @see \Cake\ORM\Behavior
      */
-    public function removeBehavior($name)
+    public function removeBehavior(string $name)
     {
         $this->_behaviors->unload($name);
 
@@ -855,39 +833,133 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @return \Cake\ORM\BehaviorRegistry The BehaviorRegistry instance.
      */
-    public function behaviors()
+    public function behaviors(): BehaviorRegistry
     {
         return $this->_behaviors;
+    }
+
+    /**
+     * Get a behavior from the registry.
+     *
+     * @param string $name The behavior alias to get from the registry.
+     * @return \Cake\ORM\Behavior
+     * @template TName of string
+     * @phpstan-param TName $name The behavior alias to get from the registry.
+     * @phpstan-return (TName is key-of<TBehaviors> ? TBehaviors[TName] : \Cake\ORM\Behavior)
+     * @throws \InvalidArgumentException If the behavior does not exist.
+     */
+    public function getBehavior(string $name): Behavior
+    {
+        if (!$this->_behaviors->has($name)) {
+            throw new InvalidArgumentException(sprintf(
+                'The `%s` behavior is not defined on `%s`.',
+                $name,
+                static::class,
+            ));
+        }
+
+        /** @var \Cake\ORM\Behavior */
+        return $this->_behaviors->get($name);
     }
 
     /**
      * Check if a behavior with the given alias has been loaded.
      *
      * @param string $name The behavior alias to check.
-     * @return bool Whether or not the behavior exists.
+     * @return bool Whether the behavior exists.
      */
-    public function hasBehavior($name)
+    public function hasBehavior(string $name): bool
     {
         return $this->_behaviors->has($name);
     }
 
     /**
-     * Returns an association object configured for the specified alias if any
+     * Returns an association object configured for the specified alias.
      *
-     * @param string $name the alias used for the association.
+     * The name argument also supports dot syntax to access deeper associations.
+     *
+     * ```
+     * $users = $this->getAssociation('Articles.Comments.Users');
+     * ```
+     *
+     * Note that this method requires the association to be present or otherwise
+     * throws an exception.
+     * If you are not sure, use hasAssociation() before calling this method.
+     *
+     * @param string $name The alias used for the association.
+     * @return \Cake\ORM\Association The association.
+     * @throws \InvalidArgumentException
+     */
+    public function getAssociation(string $name): Association
+    {
+        $association = $this->findAssociation($name);
+        if (!$association) {
+            $associations = $this->associations()->keys();
+
+            $message = "The `{$name}` association is not defined on `{$this->getAlias()}`.";
+            if ($associations) {
+                $message .= "\nValid associations are: " . implode(', ', $associations);
+            }
+            throw new InvalidArgumentException($message);
+        }
+
+        return $association;
+    }
+
+    /**
+     * Checks whether a specific association exists on this Table instance.
+     *
+     * The name argument also supports dot syntax to access deeper associations.
+     *
+     * ```
+     * $hasUsers = $this->hasAssociation('Articles.Comments.Users');
+     * ```
+     *
+     * @param string $name The alias used for the association.
+     * @return bool
+     */
+    public function hasAssociation(string $name): bool
+    {
+        return $this->findAssociation($name) !== null;
+    }
+
+    /**
+     * Returns an association object configured for the specified alias if any.
+     *
+     * The name argument also supports dot syntax to access deeper associations.
+     *
+     * ```
+     * $users = $this->getAssociation('Articles.Comments.Users');
+     * ```
+     *
+     * @param string $name The alias used for the association.
      * @return \Cake\ORM\Association|null Either the association or null.
      */
-    public function association($name)
+    protected function findAssociation(string $name): ?Association
     {
-        return $this->_associations->get($name);
+        if (!str_contains($name, '.')) {
+            return $this->_associations->get($name);
+        }
+
+        $result = null;
+        [$name, $next] = array_pad(explode('.', $name, 2), 2, null);
+        if ($name !== null) {
+            $result = $this->_associations->get($name);
+        }
+
+        if ($result !== null && $next !== null) {
+            return $result->getTarget()->getAssociation($next);
+        }
+
+        return $result;
     }
 
     /**
      * Get the associations collection for this table.
      *
-     * @return \Cake\ORM\AssociationCollection|\Cake\ORM\Association[] The collection of association objects.
+     * @return \Cake\ORM\AssociationCollection The collection of association objects.
      */
-    public function associations()
+    public function associations(): AssociationCollection
     {
         return $this->_associations;
     }
@@ -912,7 +984,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * are the aliases, and the values are association config data. If numeric
      * keys are used the values will be treated as association aliases.
      *
-     * @param array $params Set of associations to bind (indexed by association type)
+     * @param array<string, array<string|array>> $params Set of associations to bind (indexed by association type)
      * @return $this
      * @see \Cake\ORM\Table::belongsTo()
      * @see \Cake\ORM\Table::hasOne()
@@ -923,7 +995,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     {
         foreach ($params as $assocType => $tables) {
             foreach ($tables as $associated => $options) {
-                if (is_numeric($associated)) {
+                if (is_int($associated)) {
                     $associated = $options;
                     $options = [];
                 }
@@ -961,15 +1033,15 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param string $associated the alias for the target table. This is used to
      * uniquely identify the association
-     * @param array $options list of options to configure the association definition
-     * @return \Cake\ORM\Association\BelongsTo
+     * @param array<string, mixed> $options list of options to configure the association definition
+     * @return \Cake\ORM\Association\BelongsTo<\Cake\ORM\Table>
      */
-    public function belongsTo($associated, array $options = [])
+    public function belongsTo(string $associated, array $options = []): BelongsTo
     {
         $options += ['sourceTable' => $this];
-        $association = new BelongsTo($associated, $options);
 
-        return $this->_associations->add($association->getName(), $association);
+        /** @var \Cake\ORM\Association\BelongsTo<\Cake\ORM\Table> */
+        return $this->_associations->load(BelongsTo::class, $associated, $options);
     }
 
     /**
@@ -1005,15 +1077,15 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param string $associated the alias for the target table. This is used to
      * uniquely identify the association
-     * @param array $options list of options to configure the association definition
-     * @return \Cake\ORM\Association\HasOne
+     * @param array<string, mixed> $options list of options to configure the association definition
+     * @return \Cake\ORM\Association\HasOne<\Cake\ORM\Table>
      */
-    public function hasOne($associated, array $options = [])
+    public function hasOne(string $associated, array $options = []): HasOne
     {
         $options += ['sourceTable' => $this];
-        $association = new HasOne($associated, $options);
 
-        return $this->_associations->add($association->getName(), $association);
+        /** @var \Cake\ORM\Association\HasOne<\Cake\ORM\Table> */
+        return $this->_associations->load(HasOne::class, $associated, $options);
     }
 
     /**
@@ -1055,15 +1127,15 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param string $associated the alias for the target table. This is used to
      * uniquely identify the association
-     * @param array $options list of options to configure the association definition
-     * @return \Cake\ORM\Association\HasMany
+     * @param array<string, mixed> $options list of options to configure the association definition
+     * @return \Cake\ORM\Association\HasMany<\Cake\ORM\Table>
      */
-    public function hasMany($associated, array $options = [])
+    public function hasMany(string $associated, array $options = []): HasMany
     {
         $options += ['sourceTable' => $this];
-        $association = new HasMany($associated, $options);
 
-        return $this->_associations->add($association->getName(), $association);
+        /** @var \Cake\ORM\Association\HasMany<\Cake\ORM\Table> */
+        return $this->_associations->load(HasMany::class, $associated, $options);
     }
 
     /**
@@ -1107,26 +1179,28 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param string $associated the alias for the target table. This is used to
      * uniquely identify the association
-     * @param array $options list of options to configure the association definition
-     * @return \Cake\ORM\Association\BelongsToMany
+     * @param array<string, mixed> $options list of options to configure the association definition
+     * @return \Cake\ORM\Association\BelongsToMany<\Cake\ORM\Table>
      */
-    public function belongsToMany($associated, array $options = [])
+    public function belongsToMany(string $associated, array $options = []): BelongsToMany
     {
         $options += ['sourceTable' => $this];
-        $association = new BelongsToMany($associated, $options);
 
-        return $this->_associations->add($association->getName(), $association);
+        /** @var \Cake\ORM\Association\BelongsToMany<\Cake\ORM\Table> */
+        return $this->_associations->load(BelongsToMany::class, $associated, $options);
     }
 
     /**
-     * {@inheritDoc}
+     * Creates a new Query for this repository and applies some defaults based on the
+     * type of search that was selected.
      *
      * ### Model.beforeFind event
      *
      * Each find() will trigger a `Model.beforeFind` event for all attached
      * listeners. Any listener can set a valid result set using $query
      *
-     * By default, `$options` will recognize the following keys:
+     * By default, following special named arguments are recognized which are
+     * used as select query options:
      *
      * - fields
      * - conditions
@@ -1141,14 +1215,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * ### Usage
      *
-     * Using the options array:
-     *
      * ```
-     * $query = $articles->find('all', [
-     *   'conditions' => ['published' => 1],
-     *   'limit' => 10,
-     *   'contain' => ['Users', 'Comments']
-     * ]);
+     * $query = $articles->find('all',
+     *   conditions: ['published' => 1],
+     *   limit: 10,
+     *   contain: ['Users', 'Comments']
+     * );
      * ```
      *
      * Using the builder interface:
@@ -1163,35 +1235,58 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * ### Calling finders
      *
      * The find() method is the entry point for custom finder methods.
-     * You can invoke a finder by specifying the type:
+     * You can invoke a finder by specifying the type.
+     *
+     * This will invoke the `findPublished` method:
      *
      * ```
      * $query = $articles->find('published');
      * ```
      *
-     * Would invoke the `findPublished` method.
+     * ## Typed finder arguments
      *
-     * @return \Cake\ORM\Query The query builder
+     * Finders must have a `SelectQuery` instance as their 1st argument and any
+     * additional parameters as needed.
+     *
+     * Here, the finder "findByCategory" has an integer `$category` parameter:
+     *
+     * ```
+     * function findByCategory(SelectQuery $query, int $category): SelectQuery
+     * {
+     *     return $query;
+     * }
+     * ```
+     *
+     * This finder can be called as:
+     *
+     * ```
+     * $query = $articles->find('byCategory', $category);
+     * ```
+     *
+     * or using named arguments as:
+     * ```
+     * $query = $articles->find(type: 'byCategory', category: $category);
+     * ```
+     *
+     * @param string $type the type of query to perform
+     * @param mixed ...$args Arguments that match up to finder-specific parameters
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> The query builder
      */
-    public function find($type = 'all', $options = [])
+    public function find(string $type = 'all', mixed ...$args): SelectQuery
     {
-        $query = $this->query();
-        $query->select();
-
-        return $this->callFinder($type, $query, $options);
+        return $this->callFinder($type, $this->selectQuery(), ...$args);
     }
 
     /**
      * Returns the query as passed.
      *
-     * By default findAll() applies no conditions, you
-     * can override this method in subclasses to modify how `find('all')` works.
+     * By default findAll() applies no query clauses, you can override this
+     * method in subclasses to modify how `find('all')` works.
      *
-     * @param \Cake\ORM\Query $query The query to find with
-     * @param array $options The options to use for the find
-     * @return \Cake\ORM\Query The query builder
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query The query to find with
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> The query builder
      */
-    public function findAll(Query $query, array $options)
+    public function findAll(SelectQuery $query): SelectQuery
     {
         return $query;
     }
@@ -1202,7 +1297,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * When calling this finder, the fields passed are used to determine what should
      * be used as the array key, value and optionally what to group the results by.
-     * By default the primary key for the model is used for the key, and the display
+     * By default, the primary key for the model is used for the key, and the display
      * field as value.
      *
      * The results of this finder will be in the following form:
@@ -1215,24 +1310,35 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * ]
      * ```
      *
-     * You can specify which property will be used as the key and which as value
-     * by using the `$options` array, when not specified, it will use the results
-     * of calling `primaryKey` and `displayField` respectively in this table:
+     * You can specify which property will be used as the key and which as value,
+     * when not specified, it will use the results of calling `primaryKey` and
+     * `displayField` respectively in this table:
      *
      * ```
-     * $table->find('list', [
-     *  'keyField' => 'name',
-     *  'valueField' => 'age'
-     * ]);
+     * $table->find('list', keyField: 'name', valueField: 'age');
+     * ```
+     *
+     * The `valueField` can also be an array, in which case you can also specify
+     * the `valueSeparator` option to control how the values will be concatenated:
+     *
+     * ```
+     * $table->find('list',  valueField: ['first_name', 'last_name'], valueSeparator: ' | ');
+     * ```
+     *
+     * The results of this finder will be in the following form:
+     *
+     * ```
+     * [
+     *  1 => 'John | Doe',
+     *  2 => 'Steve | Smith'
+     * ]
      * ```
      *
      * Results can be put together in bigger groups when they share a property, you
      * can customize the property to use for grouping by setting `groupField`:
      *
      * ```
-     * $table->find('list', [
-     *  'groupField' => 'category_id',
-     * ]);
+     * $table->find('list', groupField: 'category_id');
      * ```
      *
      * When using a `groupField` results will be returned in this format:
@@ -1249,33 +1355,29 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * ]
      * ```
      *
-     * @param \Cake\ORM\Query $query The query to find with
-     * @param array $options The options for the find
-     * @return \Cake\ORM\Query The query builder
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query The query to find with
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> The query builder
      */
-    public function findList(Query $query, array $options)
-    {
-        $options += [
-            'keyField' => $this->getPrimaryKey(),
-            'valueField' => $this->getDisplayField(),
-            'groupField' => null
-        ];
+    public function findList(
+        SelectQuery $query,
+        Closure|array|string|null $keyField = null,
+        Closure|array|string|null $valueField = null,
+        Closure|array|string|null $groupField = null,
+        string $valueSeparator = ' ',
+    ): SelectQuery {
+        $keyField ??= $this->getPrimaryKey();
+        $valueField ??= $this->getDisplayField();
 
-        if (isset($options['idField'])) {
-            $options['keyField'] = $options['idField'];
-            unset($options['idField']);
-            trigger_error('Option "idField" is deprecated, use "keyField" instead.', E_USER_DEPRECATED);
-        }
-
-        if (!$query->clause('select') &&
-            !is_object($options['keyField']) &&
-            !is_object($options['valueField']) &&
-            !is_object($options['groupField'])
+        if (
+            !$query->clause('select') &&
+            !$keyField instanceof Closure &&
+            !$valueField instanceof Closure &&
+            !$groupField instanceof Closure
         ) {
             $fields = array_merge(
-                (array)$options['keyField'],
-                (array)$options['valueField'],
-                (array)$options['groupField']
+                (array)$keyField,
+                (array)$valueField,
+                (array)$groupField,
             );
             $columns = $this->getSchema()->columns();
             if (count($fields) === count(array_intersect($fields, $columns))) {
@@ -1284,18 +1386,15 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         }
 
         $options = $this->_setFieldMatchers(
-            $options,
-            ['keyField', 'valueField', 'groupField']
+            compact('keyField', 'valueField', 'groupField', 'valueSeparator'),
+            ['keyField', 'valueField', 'groupField'],
         );
 
-        return $query->formatResults(function ($results) use ($options) {
-            /* @var \Cake\Collection\CollectionInterface $results */
-            return $results->combine(
-                $options['keyField'],
-                $options['valueField'],
-                $options['groupField']
-            );
-        });
+        return $query->formatResults(fn(CollectionInterface $results) => $results->combine(
+            $options['keyField'],
+            $options['valueField'],
+            $options['groupField'],
+        ));
     }
 
     /**
@@ -1307,41 +1406,34 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * You can customize what fields are used for nesting results, by default the
      * primary key and the `parent_id` fields are used. If you wish to change
-     * these defaults you need to provide the keys `keyField`, `parentField` or `nestingKey` in
-     * `$options`:
+     * these defaults you need to provide the `keyField`, `parentField` or `nestingKey`
+     * arguments:
      *
      * ```
-     * $table->find('threaded', [
-     *  'keyField' => 'id',
-     *  'parentField' => 'ancestor_id'
-     *  'nestingKey' => 'children'
-     * ]);
+     * $table->find('threaded', keyField: 'id', parentField: 'ancestor_id', nestingKey: 'children');
      * ```
      *
-     * @param \Cake\ORM\Query $query The query to find with
-     * @param array $options The options to find with
-     * @return \Cake\ORM\Query The query builder
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query The query to find with
+     * @param \Closure|array|string|null $keyField The path to the key field.
+     * @param \Closure|array|string $parentField The path to the parent field.
+     * @param string $nestingKey The key to nest children under.
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> The query builder
      */
-    public function findThreaded(Query $query, array $options)
-    {
-        $options += [
-            'keyField' => $this->getPrimaryKey(),
-            'parentField' => 'parent_id',
-            'nestingKey' => 'children'
-        ];
+    public function findThreaded(
+        SelectQuery $query,
+        Closure|array|string|null $keyField = null,
+        Closure|array|string $parentField = 'parent_id',
+        string $nestingKey = 'children',
+    ): SelectQuery {
+        $keyField ??= $this->getPrimaryKey();
 
-        if (isset($options['idField'])) {
-            $options['keyField'] = $options['idField'];
-            unset($options['idField']);
-            trigger_error('Option "idField" is deprecated, use "keyField" instead.', E_USER_DEPRECATED);
-        }
+        $options = $this->_setFieldMatchers(compact('keyField', 'parentField'), ['keyField', 'parentField']);
 
-        $options = $this->_setFieldMatchers($options, ['keyField', 'parentField']);
-
-        return $query->formatResults(function ($results) use ($options) {
-            /* @var \Cake\Collection\CollectionInterface $results */
-            return $results->nest($options['keyField'], $options['parentField'], $options['nestingKey']);
-        });
+        return $query->formatResults(fn(CollectionInterface $results) => $results->nest(
+            $options['keyField'],
+            $options['parentField'],
+            $nestingKey,
+        ));
     }
 
     /**
@@ -1352,12 +1444,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * This is an auxiliary function used for result formatters that can accept
      * composite keys when comparing values.
      *
-     * @param array $options the original options passed to a finder
-     * @param array $keys the keys to check in $options to build matchers from
+     * @param array<string, mixed> $options the original options passed to a finder
+     * @param array<string> $keys the keys to check in $options to build matchers from
      * the associated value
-     * @return array
+     * @return array<string, mixed>
      */
-    protected function _setFieldMatchers($options, $keys)
+    protected function _setFieldMatchers(array $options, array $keys): array
     {
         foreach ($keys as $field) {
             if (!is_array($options[$field])) {
@@ -1370,13 +1462,14 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             }
 
             $fields = $options[$field];
-            $options[$field] = function ($row) use ($fields) {
+            $glue = in_array($field, ['keyField', 'parentField'], true) ? ';' : $options['valueSeparator'];
+            $options[$field] = function ($row) use ($fields, $glue): string {
                 $matches = [];
                 foreach ($fields as $field) {
                     $matches[] = $row[$field];
                 }
 
-                return implode(';', $matches);
+                return implode($glue, $matches);
             };
         }
 
@@ -1391,20 +1484,45 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Get an article and some relationships:
      *
      * ```
-     * $article = $articles->get(1, ['contain' => ['Users', 'Comments']]);
+     * $article = $articles->get(1, contain: ['Users', 'Comments']);
      * ```
      *
+     * @param mixed $primaryKey primary key value to find
+     * @param array|string $finder The finder to use. Passing an options array is deprecated.
+     * @param \Psr\SimpleCache\CacheInterface|string|null $cache The cache config to use.
+     *   Defaults to `null`, i.e. no caching.
+     * @param \Closure|string|null $cacheKey The cache key to use. If not provided
+     *   one will be autogenerated if `$cache` is not null.
+     * @param mixed ...$args Arguments that query options or finder specific parameters.
+     * @return \Cake\Datasource\EntityInterface
+     * @throws \Cake\Datasource\Exception\RecordNotFoundException if the record with such id
+     * could not be found
      * @throws \Cake\Datasource\Exception\InvalidPrimaryKeyException When $primaryKey has an
      *      incorrect number of elements.
+     * @see \Cake\Datasource\RepositoryInterface::find()
      */
-    public function get($primaryKey, $options = [])
-    {
+    public function get(
+        mixed $primaryKey,
+        array|string $finder = 'all',
+        CacheInterface|string|null $cache = null,
+        Closure|string|null $cacheKey = null,
+        mixed ...$args,
+    ): EntityInterface {
+        if ($primaryKey === null) {
+            throw new InvalidPrimaryKeyException(sprintf(
+                'Record not found in table `%s` with primary key `[NULL]`.',
+                $this->getTable(),
+            ));
+        }
+
         $key = (array)$this->getPrimaryKey();
         $alias = $this->getAlias();
         foreach ($key as $index => $keyname) {
             $key[$index] = $alias . '.' . $keyname;
         }
-        $primaryKey = (array)$primaryKey;
+        if (!is_array($primaryKey)) {
+            $primaryKey = [$primaryKey];
+        }
         if (count($key) !== count($primaryKey)) {
             $primaryKey = $primaryKey ?: [null];
             $primaryKey = array_map(function ($key) {
@@ -1412,30 +1530,43 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             }, $primaryKey);
 
             throw new InvalidPrimaryKeyException(sprintf(
-                'Record not found in table "%s" with primary key [%s]',
+                'Record not found in table `%s` with primary key `[%s]`.',
                 $this->getTable(),
-                implode($primaryKey, ', ')
+                implode(', ', $primaryKey),
             ));
         }
         $conditions = array_combine($key, $primaryKey);
 
-        $cacheConfig = isset($options['cache']) ? $options['cache'] : false;
-        $cacheKey = isset($options['key']) ? $options['key'] : false;
-        $finder = isset($options['finder']) ? $options['finder'] : 'all';
-        unset($options['key'], $options['cache'], $options['finder']);
+        if (is_array($finder)) {
+            deprecationWarning(
+                '5.0.0',
+                'Calling Table::get() with options array is deprecated.'
+                    . ' Use named arguments instead.',
+            );
 
-        $query = $this->find($finder, $options)->where($conditions);
+            $args += $finder;
+            $finder = $args['finder'] ?? 'all';
+            if (isset($args['cache'])) {
+                $cache = $args['cache'];
+            }
+            if (isset($args['key'])) {
+                $cacheKey = $args['key'];
+            }
+            unset($args['key'], $args['cache'], $args['finder']);
+        }
 
-        if ($cacheConfig) {
+        $query = $this->find($finder, ...$args)->where($conditions);
+
+        if ($cache) {
             if (!$cacheKey) {
                 $cacheKey = sprintf(
-                    'get:%s.%s%s',
+                    'get-%s-%s-%s',
                     $this->getConnection()->configName(),
                     $this->getTable(),
-                    json_encode($primaryKey)
+                    json_encode($primaryKey, JSON_THROW_ON_ERROR),
                 );
             }
-            $query->cache($cacheKey, $cacheConfig);
+            $query->cache($cacheKey, $cache);
         }
 
         return $query->firstOrFail();
@@ -1448,12 +1579,10 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param bool $atomic Whether to execute the worker inside a database transaction.
      * @return mixed
      */
-    protected function _executeTransaction(callable $worker, $atomic = true)
+    protected function _executeTransaction(callable $worker, bool $atomic = true): mixed
     {
         if ($atomic) {
-            return $this->getConnection()->transactional(function () use ($worker) {
-                return $worker();
-            });
+            return $this->getConnection()->transactional($worker(...));
         }
 
         return $worker();
@@ -1466,9 +1595,9 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param bool $primary True if a primary was used.
      * @return bool Returns true if a transaction was committed.
      */
-    protected function _transactionCommitted($atomic, $primary)
+    protected function _transactionCommitted(bool $atomic, bool $primary): bool
     {
-        return !$this->getConnection()->inTransaction() && ($atomic || (!$atomic && $primary));
+        return !$this->getConnection()->inTransaction() && ($atomic || $primary);
     }
 
     /**
@@ -1484,7 +1613,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * entity will be saved and returned.
      *
      * If your find conditions require custom order, associations or conditions, then the $search
-     * parameter can be a callable that takes the Query as the argument, or a \Cake\ORM\Query object passed
+     * parameter can be a callable that takes the Query as the argument, or a \Cake\ORM\Query\SelectQuery object passed
      * as the $search parameter. Allowing you to customize the find results.
      *
      * ### Options
@@ -1495,130 +1624,229 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *   transaction (default: true)
      * - defaults: Whether to use the search criteria as default values for the new entity (default: true)
      *
-     * @param array|\Cake\ORM\Query $search The criteria to find existing
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>|callable|array $search The criteria to find existing
      *   records by. Note that when you pass a query object you'll have to use
      *   the 2nd arg of the method to modify the entity data before saving.
-     * @param callable|null $callback A callback that will be invoked for newly
-     *   created entities. This callback will be called *before* the entity
+     * @param callable|array|null $callback An array of data key/value pairs or a callback that will
+     *   be invoked for newly created entities. This callback will be called *before* the entity
      *   is persisted.
-     * @param array $options The options to use when saving.
+     * @param array<string, mixed> $options The options to use when saving.
      * @return \Cake\Datasource\EntityInterface An entity.
+     * @throws \Cake\ORM\Exception\PersistenceFailedException When the entity couldn't be saved
      */
-    public function findOrCreate($search, callable $callback = null, $options = [])
-    {
-        $options += [
+    public function findOrCreate(
+        SelectQuery|callable|array $search,
+        callable|array|null $callback = null,
+        array $options = [],
+    ): EntityInterface {
+        $options = new ArrayObject($options + [
             'atomic' => true,
-            'defaults' => true
-        ];
+            'defaults' => true,
+        ]);
 
-        return $this->_executeTransaction(function () use ($search, $callback, $options) {
-            return $this->_processFindOrCreate($search, $callback, $options);
-        }, $options['atomic']);
+        $entity = $this->_executeTransaction(
+            fn() => $this->_processFindOrCreate($search, $callback, $options->getArrayCopy()),
+            $options['atomic'],
+        );
+
+        if ($entity && $this->_transactionCommitted($options['atomic'], true)) {
+            $this->dispatchEvent('Model.afterSaveCommit', compact('entity', 'options'));
+        }
+
+        return $entity;
     }
 
     /**
      * Performs the actual find and/or create of an entity based on the passed options.
      *
-     * @param array|callable $search The criteria to find an existing record by, or a callable tha will
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>|callable|array $search The criteria to find an existing record by, or a callable that will
      *   customize the find query.
-     * @param callable|null $callback A callback that will be invoked for newly
+     * @param callable|array|null $callback Data or a callback that will be invoked for newly
      *   created entities. This callback will be called *before* the entity
      *   is persisted.
-     * @param array $options The options to use when saving.
-     * @return \Cake\Datasource\EntityInterface An entity.
+     * @param array<string, mixed> $options The options to use when saving.
+     * @return \Cake\Datasource\EntityInterface|array An entity.
+     * @throws \Cake\ORM\Exception\PersistenceFailedException When the entity couldn't be saved
+     * @throws \InvalidArgumentException
      */
-    protected function _processFindOrCreate($search, callable $callback = null, $options = [])
+    protected function _processFindOrCreate(
+        SelectQuery|callable|array $search,
+        callable|array|null $callback = null,
+        array $options = [],
+    ): EntityInterface|array {
+        $query = $this->_getFindOrCreateQuery($search);
+
+        $row = $query->first();
+        if ($row !== null) {
+            return $row;
+        }
+
+        $data = $search;
+        if (is_array($callback) && !is_callable($callback)) {
+            $data = $callback + $search;
+            $callback = null;
+        }
+
+        $entity = $this->newEmptyEntity();
+        if ($options['defaults'] && is_array($data)) {
+            $accessibleFields = array_combine(array_keys($data), array_fill(0, count($data), true));
+            $entity = $this->patchEntity($entity, $data, ['accessibleFields' => $accessibleFields]);
+        }
+        if ($callback !== null) {
+            /** @var \Cake\Datasource\EntityInterface $entity */
+            $entity = $callback($entity) ?: $entity;
+        }
+        unset($options['defaults']);
+
+        $result = $this->save($entity, $options);
+
+        if ($result === false) {
+            throw new PersistenceFailedException($entity, ['findOrCreate']);
+        }
+
+        return $entity;
+    }
+
+    /**
+     * Gets the query object for findOrCreate().
+     *
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>|callable|array $search The criteria to find existing records by.
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
+     */
+    protected function _getFindOrCreateQuery(SelectQuery|callable|array $search): SelectQuery
     {
         if (is_callable($search)) {
             $query = $this->find();
             $search($query);
         } elseif (is_array($search)) {
             $query = $this->find()->where($search);
-        } elseif ($search instanceof Query) {
-            $query = $search;
         } else {
-            throw new InvalidArgumentException('Search criteria must be an array, callable or Query');
+            $query = $search;
         }
-        $row = $query->first();
-        if ($row !== null) {
-            return $row;
-        }
-        $entity = $this->newEntity();
-        if ($options['defaults'] && is_array($search)) {
-            $entity->set($search, ['guard' => false]);
-        }
-        if ($callback !== null) {
-            $entity = $callback($entity) ?: $entity;
-        }
-        unset($options['defaults']);
 
-        return $this->save($entity, $options) ?: $entity;
+        return $query;
     }
 
     /**
-     * Gets the query object for findOrCreate().
+     * Creates a new SelectQuery instance for a table.
      *
-     * @param array|\Cake\ORM\Query|string $search The criteria to find existing records by.
-     * @return \Cake\ORM\Query
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    protected function _getFindOrCreateQuery($search)
+    public function query(): SelectQuery
     {
-        if ($search instanceof Query) {
-            return $search;
-        }
-
-        return $this->find()->where($search);
+        return $this->selectQuery();
     }
 
     /**
-     * {@inheritDoc}
+     * Creates a new select query
+     *
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    public function query()
+    public function selectQuery(): SelectQuery
     {
-        return new Query($this->getConnection(), $this);
+        return $this->queryFactory->select($this);
     }
 
     /**
-     * {@inheritDoc}
+     * Creates a new insert query
+     *
+     * @return \Cake\ORM\Query\InsertQuery
      */
-    public function updateAll($fields, $conditions)
+    public function insertQuery(): InsertQuery
     {
-        $query = $this->query();
-        $query->update()
+        return $this->queryFactory->insert($this);
+    }
+
+    /**
+     * Creates a new update query
+     *
+     * @return \Cake\ORM\Query\UpdateQuery
+     */
+    public function updateQuery(): UpdateQuery
+    {
+        return $this->queryFactory->update($this);
+    }
+
+    /**
+     * Creates a new delete query
+     *
+     * @return \Cake\ORM\Query\DeleteQuery
+     */
+    public function deleteQuery(): DeleteQuery
+    {
+        return $this->queryFactory->delete($this);
+    }
+
+    /**
+     * Creates a new Query instance with field auto aliasing disabled.
+     *
+     * This is useful for subqueries.
+     *
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
+     */
+    public function subquery(): SelectQuery
+    {
+        return $this->queryFactory->select($this)->disableAutoAliasing();
+    }
+
+    /**
+     * Update all matching records.
+     *
+     * Sets the $fields to the provided values based on $conditions.
+     * This method will *not* trigger beforeSave/afterSave events. If you need those
+     * first load a collection of records and update them.
+     *
+     * @param \Cake\Database\Expression\QueryExpression|\Closure|array|string $fields A hash of field => new value.
+     * @param \Cake\Database\Expression\QueryExpression|\Closure|array|string|null $conditions Conditions to be used, accepts anything Query::where()
+     * @return int Count Returns the affected rows.
+     */
+    public function updateAll(
+        QueryExpression|Closure|array|string $fields,
+        QueryExpression|Closure|array|string|null $conditions,
+    ): int {
+        $statement = $this->updateQuery()
             ->set($fields)
-            ->where($conditions);
-        $statement = $query->execute();
-        $statement->closeCursor();
+            ->where($conditions)
+            ->execute();
 
         return $statement->rowCount();
     }
 
     /**
-     * {@inheritDoc}
+     * Deletes all records matching the provided conditions.
+     *
+     * This method will *not* trigger beforeDelete/afterDelete events. If you
+     * need those first load a collection of records and delete them.
+     *
+     * This method will *not* execute on associations' `cascade` attribute. You should
+     * use database foreign keys + ON CASCADE rules if you need cascading deletes combined
+     * with this method.
+     *
+     * @param \Cake\Database\Expression\QueryExpression|\Closure|array|string|null $conditions Conditions to be used, accepts anything Query::where()
+     * can take.
+     * @return int Returns the number of affected rows.
      */
-    public function deleteAll($conditions)
+    public function deleteAll(QueryExpression|Closure|array|string|null $conditions): int
     {
-        $query = $this->query()
-            ->delete()
-            ->where($conditions);
-        $statement = $query->execute();
-        $statement->closeCursor();
+        $statement = $this->deleteQuery()
+            ->where($conditions)
+            ->execute();
 
         return $statement->rowCount();
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function exists($conditions)
+    public function exists(QueryExpression|Closure|array|string|null $conditions): bool
     {
         return (bool)count(
             $this->find('all')
             ->select(['existing' => 1])
             ->where($conditions)
             ->limit(1)
-            ->enableHydration(false)
-            ->toArray()
+            ->disableHydration()
+            ->toArray(),
         );
     }
 
@@ -1631,7 +1859,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * - atomic: Whether to execute the save and callbacks inside a database
      *   transaction (default: true)
-     * - checkRules: Whether or not to check the rules on entity before saving, if the checking
+     * - checkRules: Whether to check the rules on entity before saving, if the checking
      *   fails, it will abort the save operation. (default:true)
      * - associated: If `true` it will save 1st level associated entities as they are found
      *   in the passed `$entity` whenever the property defined for the association
@@ -1639,7 +1867,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *   to be saved. It is possible to provide different options for saving on associated
      *   table objects using this key by making the custom options the array value.
      *   If `false` no associated records will be saved. (default: `true`)
-     * - checkExisting: Whether or not to check if the entity already exists, assuming that the
+     * - checkExisting: Whether to check if the entity already exists, assuming that the
      *   entity is marked as not new, and the primary key has been set.
      *
      * ### Events
@@ -1668,7 +1896,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *   listeners will receive the entity and the options array as arguments. The type
      *   of operation performed (insert or update) can be determined by checking the
      *   entity's method `isNew`, true meaning an insert and false an update.
-     * - Model.afterSaveCommit: Will be triggered after the transaction is commited
+     * - Model.afterSaveCommit: Will be triggered after the transaction is committed
      *   for atomic save, listeners will receive the entity and the options array
      *   as arguments.
      *
@@ -1686,7 +1914,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * ```
      * // Only save the comments association
-     * $articles->save($entity, ['associated' => ['Comments']);
+     * $articles->save($entity, ['associated' => ['Comments']]);
      *
      * // Save the company, the employees and related addresses for each of them.
      * // For employees do not check the entity rules
@@ -1703,24 +1931,28 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * $articles->save($entity, ['associated' => false]);
      * ```
      *
-     * @throws \Cake\ORM\Exception\RolledbackTransactionException If the transaction
-     *   is aborted in the afterSave event.
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param TEntity $entity the entity to be saved
+     * @param array<string, mixed> $options The options to use when saving.
+     * @return TEntity|false Returns the entity on success. Returns false when the entity has errors,
+     *   validation fails, rules checking fails, or the save operation fails. If the entity is not new
+     *   and has no dirty fields, the entity is returned without performing any database operation.
+     * @throws \Cake\ORM\Exception\RolledbackTransactionException If the transaction is aborted in the afterSave event.
      */
-    public function save(EntityInterface $entity, $options = [])
-    {
-        if ($options instanceof SaveOptionsBuilder) {
-            $options = $options->toArray();
-        }
-
+    public function save(
+        EntityInterface $entity,
+        array $options = [],
+    ): EntityInterface|false {
         $options = new ArrayObject($options + [
             'atomic' => true,
             'associated' => true,
             'checkRules' => true,
             'checkExisting' => true,
-            '_primary' => true
+            '_primary' => true,
+            '_cleanOnSuccess' => true,
         ]);
 
-        if ($entity->getErrors()) {
+        if ($entity->hasErrors((bool)$options['associated'])) {
             return false;
         }
 
@@ -1728,17 +1960,20 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             return $entity;
         }
 
-        $success = $this->_executeTransaction(function () use ($entity, $options) {
-            return $this->_processSave($entity, $options);
-        }, $options['atomic']);
+        $success = $this->_executeTransaction(
+            fn() => $this->_processSave($entity, $options),
+            $options['atomic'],
+        );
 
         if ($success) {
             if ($this->_transactionCommitted($options['atomic'], $options['_primary'])) {
                 $this->dispatchEvent('Model.afterSaveCommit', compact('entity', 'options'));
             }
             if ($options['atomic'] || $options['_primary']) {
-                $entity->clean();
-                $entity->isNew(false);
+                if ($options['_cleanOnSuccess']) {
+                    $entity->clean();
+                    $entity->setNew(false);
+                }
                 $entity->setSource($this->getRegistryAlias());
             }
         }
@@ -1750,13 +1985,14 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Try to save an entity or throw a PersistenceFailedException if the application rules checks failed,
      * the entity contains errors or the save was aborted by a callback.
      *
-     * @param \Cake\Datasource\EntityInterface $entity the entity to be saved
-     * @param array|\ArrayAccess $options The options to use when saving.
-     * @return \Cake\Datasource\EntityInterface
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param TEntity $entity the entity to be saved
+     * @param array<string, mixed> $options The options to use when saving.
+     * @return TEntity
      * @throws \Cake\ORM\Exception\PersistenceFailedException When the entity couldn't be saved
      * @see \Cake\ORM\Table::save()
      */
-    public function saveOrFail(EntityInterface $entity, $options = [])
+    public function saveOrFail(EntityInterface $entity, array $options = []): EntityInterface
     {
         $saved = $this->save($entity, $options);
         if ($saved === false) {
@@ -1770,13 +2006,13 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Performs the actual saving of an entity based on the passed options.
      *
      * @param \Cake\Datasource\EntityInterface $entity the entity to be saved
-     * @param \ArrayObject $options the options to use for the save operation
-     * @return \Cake\Datasource\EntityInterface|bool
-     * @throws \RuntimeException When an entity is missing some of the primary keys.
+     * @param \ArrayObject<string, mixed> $options the options to use for the save operation
+     * @return \Cake\Datasource\EntityInterface|false
+     * @throws \Cake\Database\Exception\DatabaseException When an entity is missing some of the primary keys.
      * @throws \Cake\ORM\Exception\RolledbackTransactionException If the transaction
      *   is aborted in the afterSave event.
      */
-    protected function _processSave($entity, $options)
+    protected function _processSave(EntityInterface $entity, ArrayObject $options): EntityInterface|false
     {
         $primaryColumns = (array)$this->getPrimaryKey();
 
@@ -1784,9 +2020,9 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             $alias = $this->getAlias();
             $conditions = [];
             foreach ($entity->extract($primaryColumns) as $k => $v) {
-                $conditions["$alias.$k"] = $v;
+                $conditions["{$alias}.{$k}"] = $v;
             }
-            $entity->isNew(!$this->exists($conditions));
+            $entity->setNew(!$this->exists($conditions));
         }
 
         $mode = $entity->isNew() ? RulesChecker::CREATE : RulesChecker::UPDATE;
@@ -1798,14 +2034,30 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         $event = $this->dispatchEvent('Model.beforeSave', compact('entity', 'options'));
 
         if ($event->isStopped()) {
-            return $event->getResult();
+            $result = $event->getResult();
+            if ($result === null) {
+                return false;
+            }
+
+            if ($result !== false) {
+                assert(
+                    $result instanceof EntityInterface,
+                    sprintf(
+                        'The result for the `Model.beforeSave` event must be `false` or `EntityInterface` instance.'
+                        . ' Got `%s` instead.',
+                        get_debug_type($result),
+                    ),
+                );
+            }
+
+            return $result;
         }
 
         $saved = $this->_associations->saveParents(
             $this,
             $entity,
             $options['associated'],
-            ['_primary' => false] + $options->getArrayCopy()
+            ['_primary' => false] + $options->getArrayCopy(),
         );
 
         if (!$saved && $options['atomic']) {
@@ -1826,8 +2078,8 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         }
 
         if (!$success && $isNew) {
-            $entity->unsetProperty($this->getPrimaryKey());
-            $entity->isNew(true);
+            $entity->unset($this->getPrimaryKey());
+            $entity->setNew(true);
         }
 
         return $success ? $entity : false;
@@ -1838,18 +2090,18 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * once the entity for this table has been saved successfully.
      *
      * @param \Cake\Datasource\EntityInterface $entity the entity to be saved
-     * @param \ArrayObject $options the options to use for the save operation
+     * @param \ArrayObject<string, mixed> $options the options to use for the save operation
      * @return bool True on success
      * @throws \Cake\ORM\Exception\RolledbackTransactionException If the transaction
      *   is aborted in the afterSave event.
      */
-    protected function _onSaveSuccess($entity, $options)
+    protected function _onSaveSuccess(EntityInterface $entity, ArrayObject $options): bool
     {
         $success = $this->_associations->saveChildren(
             $this,
             $entity,
             $options['associated'],
-            ['_primary' => false] + $options->getArrayCopy()
+            ['_primary' => false] + $options->getArrayCopy(),
         );
 
         if (!$success && $options['atomic']) {
@@ -1859,12 +2111,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         $this->dispatchEvent('Model.afterSave', compact('entity', 'options'));
 
         if ($options['atomic'] && !$this->getConnection()->inTransaction()) {
-            throw new RolledbackTransactionException(['table' => get_class($this)]);
+            throw new RolledbackTransactionException(['table' => static::class]);
         }
 
         if (!$options['atomic'] && !$options['_primary']) {
             $entity->clean();
-            $entity->isNew(false);
+            $entity->setNew(false);
             $entity->setSource($this->getRegistryAlias());
         }
 
@@ -1876,19 +2128,19 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param \Cake\Datasource\EntityInterface $entity the subject entity from were $data was extracted
      * @param array $data The actual data that needs to be saved
-     * @return \Cake\Datasource\EntityInterface|bool
-     * @throws \RuntimeException if not all the primary keys where supplied or could
+     * @return \Cake\Datasource\EntityInterface|false
+     * @throws \Cake\Database\Exception\DatabaseException if not all the primary keys where supplied or could
      * be generated when the table has composite primary keys. Or when the table has no primary key.
      */
-    protected function _insert($entity, $data)
+    protected function _insert(EntityInterface $entity, array $data): EntityInterface|false
     {
         $primary = (array)$this->getPrimaryKey();
-        if (empty($primary)) {
+        if (!$primary) {
             $msg = sprintf(
-                'Cannot insert row in "%s" table, it has no primary key.',
-                $this->getTable()
+                'Cannot insert row in `%s` table, it has no primary key.',
+                $this->getTable(),
             );
-            throw new RuntimeException($msg);
+            throw new DatabaseException($msg);
         }
         $keys = array_fill(0, count($primary), null);
         $id = (array)$this->_newId($primary) + $keys;
@@ -1897,7 +2149,9 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         $primary = array_combine($primary, $id);
         $primary = array_intersect_key($data, $primary) + $primary;
 
-        $filteredKeys = array_filter($primary, 'strlen');
+        $filteredKeys = array_filter($primary, function ($v) {
+            return $v !== null;
+        });
         $data += $filteredKeys;
 
         if (count($primary) > 1) {
@@ -1908,37 +2162,44 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
                     $msg .= sprintf(
                         'Got (%s), expecting (%s)',
                         implode(', ', $filteredKeys + $entity->extract(array_keys($primary))),
-                        implode(', ', array_keys($primary))
+                        implode(', ', array_keys($primary)),
                     );
-                    throw new RuntimeException($msg);
+                    throw new DatabaseException($msg);
                 }
             }
         }
 
-        $success = false;
-        if (empty($data)) {
-            return $success;
+        if (!$data) {
+            return false;
         }
 
-        $statement = $this->query()->insert(array_keys($data))
+        $statement = $this->insertQuery()->insert(array_keys($data))
             ->values($data)
             ->execute();
 
+        $success = false;
         if ($statement->rowCount() !== 0) {
             $success = $entity;
-            $entity->set($filteredKeys, ['guard' => false]);
+
+            // @phpstan-ignore function.alreadyNarrowedType (patch method available on EntityInterface)
+            if (method_exists($entity, 'patch')) {
+                $entity = $entity->patch($filteredKeys, ['guard' => false]);
+            } else {
+                $entity->set($filteredKeys, ['guard' => false]);
+            }
+
             $schema = $this->getSchema();
-            $driver = $this->getConnection()->getDriver();
+            $driver = $this->getConnection()->getWriteDriver();
             foreach ($primary as $key => $v) {
                 if (!isset($data[$key])) {
                     $id = $statement->lastInsertId($this->getTable(), $key);
                     $type = $schema->getColumnType($key);
-                    $entity->set($key, Type::build($type)->toPHP($id, $driver));
+                    assert($type !== null);
+                    $entity->set($key, TypeFactory::build($type)->toPHP($id, $driver));
                     break;
                 }
             }
         }
-        $statement->closeCursor();
 
         return $success;
     }
@@ -1953,16 +2214,17 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Note: The ORM will not generate primary key values for composite primary keys.
      * You can overwrite _newId() in your table class.
      *
-     * @param array $primary The primary key columns to get a new ID for.
-     * @return null|string|array Either null or the primary key value or a list of primary key values.
+     * @param array<string> $primary The primary key columns to get a new ID for.
+     * @return string|null The primary key value when a single primary key is available, or null.
      */
-    protected function _newId($primary)
+    protected function _newId(array $primary): ?string
     {
-        if (!$primary || count((array)$primary) > 1) {
+        if (!$primary || count($primary) > 1) {
             return null;
         }
         $typeName = $this->getSchema()->getColumnType($primary[0]);
-        $type = Type::build($typeName);
+        assert($typeName !== null);
+        $type = TypeFactory::build($typeName);
 
         return $type->newId();
     }
@@ -1972,38 +2234,38 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param \Cake\Datasource\EntityInterface $entity the subject entity from were $data was extracted
      * @param array $data The actual data that needs to be saved
-     * @return \Cake\Datasource\EntityInterface|bool
+     * @return \Cake\Datasource\EntityInterface|false
      * @throws \InvalidArgumentException When primary key data is missing.
      */
-    protected function _update($entity, $data)
+    protected function _update(EntityInterface $entity, array $data): EntityInterface|false
     {
         $primaryColumns = (array)$this->getPrimaryKey();
         $primaryKey = $entity->extract($primaryColumns);
 
         $data = array_diff_key($data, $primaryKey);
-        if (empty($data)) {
+        if (!$data) {
             return $entity;
+        }
+
+        if ($primaryColumns === []) {
+            $entityClass = $entity::class;
+            $table = $this->getTable();
+            $message = "Cannot update `{$entityClass}`. The `{$table}` has no primary key.";
+            throw new InvalidArgumentException($message);
         }
 
         if (!$entity->has($primaryColumns)) {
             $message = 'All primary key value(s) are needed for updating, ';
-            $message .= get_class($entity) . ' is missing ' . implode(', ', $primaryColumns);
+            $message .= $entity::class . ' is missing ' . implode(', ', $primaryColumns);
             throw new InvalidArgumentException($message);
         }
 
-        $query = $this->query();
-        $statement = $query->update()
+        $statement = $this->updateQuery()
             ->set($data)
             ->where($primaryKey)
             ->execute();
 
-        $success = false;
-        if ($statement->errorCode() === '00000') {
-            $success = $entity;
-        }
-        $statement->closeCursor();
-
-        return $success;
+        return $statement->errorCode() === '00000' ? $entity : false;
     }
 
     /**
@@ -2013,34 +2275,127 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * any one of the records fails to save due to failed validation or database
      * error.
      *
-     * @param array|\Cake\ORM\ResultSet $entities Entities to save.
-     * @param array|\ArrayAccess $options Options used when calling Table::save() for each entity.
-     * @return bool|array|\Cake\ORM\ResultSet False on failure, entities list on success.
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities Entities to save.
+     * @param array<string, mixed> $options Options used when calling Table::save() for each entity.
+     * @return iterable<TEntity>|false False on failure, entities list on success.
+     * @throws \Exception
      */
-    public function saveMany($entities, $options = [])
-    {
-        $isNew = [];
+    public function saveMany(
+        iterable $entities,
+        array $options = [],
+    ): iterable|false {
+        try {
+            return $this->_saveMany($entities, $options);
+        } catch (PersistenceFailedException) {
+            return false;
+        }
+    }
 
-        $return = $this->getConnection()->transactional(
-            function () use ($entities, $options, &$isNew) {
-                foreach ($entities as $key => $entity) {
-                    $isNew[$key] = $entity->isNew();
-                    if ($this->save($entity, $options) === false) {
-                        return false;
+    /**
+     * Persists multiple entities of a table.
+     *
+     * The records will be saved in a transaction which will be rolled back if
+     * any one of the records fails to save due to failed validation or database
+     * error.
+     *
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities Entities to save.
+     * @param array<string, mixed> $options Options used when calling Table::save() for each entity.
+     * @return iterable<TEntity> Entities list.
+     * @throws \Exception
+     * @throws \Cake\ORM\Exception\PersistenceFailedException If an entity couldn't be saved.
+     */
+    public function saveManyOrFail(iterable $entities, array $options = []): iterable
+    {
+        return $this->_saveMany($entities, $options);
+    }
+
+    /**
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities Entities to save.
+     * @param array<string, mixed> $options Options used when calling Table::save() for each entity.
+     * @throws \Cake\ORM\Exception\PersistenceFailedException If an entity couldn't be saved.
+     * @throws \Exception If an entity couldn't be saved.
+     * @return iterable<TEntity> Entities list.
+     */
+    protected function _saveMany(
+        iterable $entities,
+        array $options = [],
+    ): iterable {
+        $options = new ArrayObject(
+            $options + [
+                'atomic' => true,
+                'checkRules' => true,
+                '_primary' => true,
+            ],
+        );
+        $options['_cleanOnSuccess'] = false;
+
+        /** @var array<bool> $isNew */
+        $isNew = [];
+        $cleanupOnFailure = function ($entities) use (&$isNew): void {
+            /** @var iterable<\Cake\Datasource\EntityInterface> $entities */
+            foreach ($entities as $key => $entity) {
+                if (isset($isNew[$key]) && $isNew[$key]) {
+                    $entity->unset($this->getPrimaryKey());
+                    $entity->setNew(true);
+                }
+            }
+        };
+
+        /** @var \Cake\Datasource\EntityInterface|null $failed */
+        $failed = null;
+        try {
+            $this->getConnection()
+                ->transactional(function () use ($entities, $options, &$isNew, &$failed) {
+                    // Cache array cast since options are the same for each entity
+                    $options = (array)$options;
+                    foreach ($entities as $key => $entity) {
+                        $isNew[$key] = $entity->isNew();
+                        if ($this->save($entity, $options) === false) {
+                            $failed = $entity;
+
+                            return false;
+                        }
+                    }
+                });
+        } catch (Exception $e) {
+            $cleanupOnFailure($entities);
+
+            throw $e;
+        }
+
+        if ($failed !== null) {
+            $cleanupOnFailure($entities);
+
+            throw new PersistenceFailedException($failed, ['saveMany']);
+        }
+
+        $cleanupOnSuccess = function (EntityInterface $entity) use (&$cleanupOnSuccess): void {
+            $entity->clean();
+            $entity->setNew(false);
+
+            foreach (array_keys($entity->toArray()) as $field) {
+                $value = $entity->get($field);
+
+                if ($value instanceof EntityInterface) {
+                    $cleanupOnSuccess($value);
+                } elseif (is_array($value) && current($value) instanceof EntityInterface) {
+                    foreach ($value as $associated) {
+                        $cleanupOnSuccess($associated);
                     }
                 }
             }
-        );
+        };
 
-        if ($return === false) {
-            foreach ($entities as $key => $entity) {
-                if (isset($isNew[$key]) && $isNew[$key]) {
-                    $entity->unsetProperty($this->getPrimaryKey());
-                    $entity->isNew(true);
+        if ($this->_transactionCommitted($options['atomic'], $options['_primary'])) {
+            foreach ($entities as $entity) {
+                $this->dispatchEvent('Model.afterSaveCommit', compact('entity', 'options'));
+                if ($options['atomic'] || $options['_primary']) {
+                    $cleanupOnSuccess($entity);
                 }
             }
-
-            return false;
         }
 
         return $entities;
@@ -2072,8 +2427,11 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * for the duration of the callbacks, this allows listeners to modify
      * the options used in the delete operation.
      *
+     * @param \Cake\Datasource\EntityInterface $entity The entity to remove.
+     * @param array<string, mixed> $options The options for the delete.
+     * @return bool success
      */
-    public function delete(EntityInterface $entity, $options = [])
+    public function delete(EntityInterface $entity, array $options = []): bool
     {
         $options = new ArrayObject($options + [
             'atomic' => true,
@@ -2081,14 +2439,15 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             '_primary' => true,
         ]);
 
-        $success = $this->_executeTransaction(function () use ($entity, $options) {
-            return $this->_processDelete($entity, $options);
-        }, $options['atomic']);
+        $success = $this->_executeTransaction(
+            fn() => $this->_processDelete($entity, $options),
+            $options['atomic'],
+        );
 
         if ($success && $this->_transactionCommitted($options['atomic'], $options['_primary'])) {
             $this->dispatchEvent('Model.afterDeleteCommit', [
                 'entity' => $entity,
-                'options' => $options
+                'options' => $options,
             ]);
         }
 
@@ -2096,23 +2455,108 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
     }
 
     /**
+     * Deletes multiple entities of a table.
+     *
+     * The records will be deleted in a transaction which will be rolled back if
+     * any one of the records fails to delete due to failed validation or database
+     * error.
+     *
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities Entities to delete.
+     * @param array<string, mixed> $options Options used when calling Table::save() for each entity.
+     * @return iterable<TEntity>|false Entities list
+     *   on success, false on failure.
+     * @see \Cake\ORM\Table::delete() for options and events related to this method.
+     */
+    public function deleteMany(iterable $entities, array $options = []): iterable|false
+    {
+        $failed = $this->_deleteMany($entities, $options);
+
+        if ($failed !== null) {
+            return false;
+        }
+
+        return $entities;
+    }
+
+    /**
+     * Deletes multiple entities of a table.
+     *
+     * The records will be deleted in a transaction which will be rolled back if
+     * any one of the records fails to delete due to failed validation or database
+     * error.
+     *
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities Entities to delete.
+     * @param array<string, mixed> $options Options used when calling Table::save() for each entity.
+     * @return iterable<TEntity> Entities list.
+     * @throws \Cake\ORM\Exception\PersistenceFailedException
+     * @see \Cake\ORM\Table::delete() for options and events related to this method.
+     */
+    public function deleteManyOrFail(iterable $entities, array $options = []): iterable
+    {
+        $failed = $this->_deleteMany($entities, $options);
+
+        if ($failed !== null) {
+            throw new PersistenceFailedException($failed, ['deleteMany']);
+        }
+
+        return $entities;
+    }
+
+    /**
+     * @param iterable<\Cake\Datasource\EntityInterface> $entities Entities to delete.
+     * @param array<string, mixed> $options Options used.
+     * @return \Cake\Datasource\EntityInterface|null
+     */
+    protected function _deleteMany(iterable $entities, array $options = []): ?EntityInterface
+    {
+        $options = new ArrayObject($options + [
+                'atomic' => true,
+                'checkRules' => true,
+                '_primary' => true,
+            ]);
+
+        $failed = $this->_executeTransaction(function () use ($entities, $options) {
+            foreach ($entities as $entity) {
+                if (!$this->_processDelete($entity, $options)) {
+                    return $entity;
+                }
+            }
+
+            return null;
+        }, $options['atomic']);
+
+        if ($failed === null && $this->_transactionCommitted($options['atomic'], $options['_primary'])) {
+            foreach ($entities as $entity) {
+                $this->dispatchEvent('Model.afterDeleteCommit', [
+                    'entity' => $entity,
+                    'options' => $options,
+                ]);
+            }
+        }
+
+        return $failed;
+    }
+
+    /**
      * Try to delete an entity or throw a PersistenceFailedException if the entity is new,
      * has no primary key value, application rules checks failed or the delete was aborted by a callback.
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to remove.
-     * @param array|\ArrayAccess $options The options for the delete.
-     * @return bool success
+     * @param array<string, mixed> $options The options for the delete.
+     * @return true
      * @throws \Cake\ORM\Exception\PersistenceFailedException
      * @see \Cake\ORM\Table::delete()
      */
-    public function deleteOrFail(EntityInterface $entity, $options = [])
+    public function deleteOrFail(EntityInterface $entity, array $options = []): bool
     {
         $deleted = $this->delete($entity, $options);
         if ($deleted === false) {
             throw new PersistenceFailedException($entity, ['delete']);
         }
 
-        return $deleted;
+        return true;
     }
 
     /**
@@ -2122,12 +2566,12 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * dependent associations, and clear out join tables for BelongsToMany associations.
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to delete.
-     * @param \ArrayObject $options The options for the delete.
+     * @param \ArrayObject<string, mixed> $options The options for the delete.
      * @throws \InvalidArgumentException if there are no primary key values of the
      * passed entity
      * @return bool success
      */
-    protected function _processDelete($entity, $options)
+    protected function _processDelete(EntityInterface $entity, ArrayObject $options): bool
     {
         if ($entity->isNew()) {
             return false;
@@ -2145,93 +2589,195 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
 
         $event = $this->dispatchEvent('Model.beforeDelete', [
             'entity' => $entity,
-            'options' => $options
+            'options' => $options,
         ]);
 
         if ($event->isStopped()) {
-            return $event->getResult();
+            return (bool)$event->getResult();
         }
 
-        $this->_associations->cascadeDelete(
+        $success = $this->_associations->cascadeDelete(
             $entity,
-            ['_primary' => false] + $options->getArrayCopy()
+            ['_primary' => false] + $options->getArrayCopy(),
         );
-
-        $query = $this->query();
-        $conditions = (array)$entity->extract($primaryKey);
-        $statement = $query->delete()
-            ->where($conditions)
-            ->execute();
-
-        $success = $statement->rowCount() > 0;
         if (!$success) {
             return $success;
         }
 
+        $statement = $this->deleteQuery()
+            ->where($entity->extract($primaryKey))
+            ->execute();
+
+        if ($statement->rowCount() < 1) {
+            return false;
+        }
+
         $this->dispatchEvent('Model.afterDelete', [
             'entity' => $entity,
-            'options' => $options
+            'options' => $options,
         ]);
 
-        return $success;
+        return true;
     }
 
     /**
      * Returns true if the finder exists for the table
      *
      * @param string $type name of finder to check
-     *
      * @return bool
      */
-    public function hasFinder($type)
+    public function hasFinder(string $type): bool
     {
         $finder = 'find' . $type;
 
-        return method_exists($this, $finder) || ($this->_behaviors && $this->_behaviors->hasFinder($type));
+        return method_exists($this, $finder) || $this->_behaviors->hasFinder($type);
     }
 
     /**
-     * Calls a finder method directly and applies it to the passed query,
-     * if no query is passed a new one will be created and returned
+     * Calls a finder method and applies it to the passed query.
      *
-     * @param string $type name of the finder to be called
-     * @param \Cake\ORM\Query $query The query object to apply the finder options to
-     * @param array $options List of options to pass to the finder
-     * @return \Cake\ORM\Query
+     * @internal
+     * @template TSubject of \Cake\Datasource\EntityInterface|array
+     * @param string $type Name of the finder to be called.
+     * @param \Cake\ORM\Query\SelectQuery<TSubject> $query The query object to apply the finder options to.
+     * @param mixed ...$args Arguments that match up to finder-specific parameters
+     * @return \Cake\ORM\Query\SelectQuery<TSubject>
      * @throws \BadMethodCallException
+     * @uses findAll()
+     * @uses findList()
+     * @uses findThreaded()
      */
-    public function callFinder($type, Query $query, array $options = [])
+    public function callFinder(string $type, SelectQuery $query, mixed ...$args): SelectQuery
     {
-        $query->applyOptions($options);
-        $options = $query->getOptions();
         $finder = 'find' . $type;
         if (method_exists($this, $finder)) {
-            return $this->{$finder}($query, $options);
+            return $this->invokeFinder($this->{$finder}(...), $query, $args);
         }
 
-        if ($this->_behaviors && $this->_behaviors->hasFinder($type)) {
-            return $this->_behaviors->callFinder($type, [$query, $options]);
+        if ($this->_behaviors->hasFinder($type)) {
+            return $this->_behaviors->callFinder($type, $query, ...$args);
         }
 
-        throw new BadMethodCallException(
-            sprintf('Unknown finder method "%s"', $type)
-        );
+        throw new BadMethodCallException(sprintf(
+            'Unknown finder method `%s` on `%s`.',
+            $type,
+            static::class,
+        ));
     }
 
     /**
-     * Provides the dynamic findBy and findByAll methods.
+     * @internal
+     * @template TSubject of \Cake\Datasource\EntityInterface|array
+     * @param \Closure $callable Callable.
+     * @param \Cake\ORM\Query\SelectQuery<TSubject> $query The query object.
+     * @param array $args Arguments for the callable.
+     * @return \Cake\ORM\Query\SelectQuery<TSubject>
+     */
+    public function invokeFinder(Closure $callable, SelectQuery $query, array $args): SelectQuery
+    {
+        $reflected = new ReflectionFunction($callable);
+        $params = $reflected->getParameters();
+        $secondParam = $params[1] ?? null;
+
+        $secondParamType = $secondParam?->getType();
+        $secondParamTypeName = $secondParamType instanceof ReflectionNamedType ? $secondParamType->getName() : null;
+
+        $secondParamIsOptions = (
+            count($params) === 2 &&
+            $secondParam?->name === 'options' &&
+            !$secondParam->isVariadic() &&
+            ($secondParamType === null || $secondParamTypeName === 'array')
+        );
+
+        if (($args === [] || isset($args[0])) && $secondParamIsOptions) {
+            // Backwards compatibility of 4.x style finders
+            // with signature `findFoo(SelectQuery $query, array $options)`
+            // called as `find('foo')` or `find('foo', [..])`
+            if (isset($args[0])) {
+                deprecationWarning(
+                    '5.0.0',
+                    'Calling finders with options arrays is deprecated.'
+                    . ' Update your finder methods to used named arguments instead.',
+                );
+                $args = $args[0];
+            }
+            $query->applyOptions($args);
+
+            return $callable($query, $query->getOptions());
+        }
+
+        // Backwards compatibility for 4.x style finders with signatures like
+        // `findFoo(SelectQuery $query, array $options)` called as
+        // `find('foo', key: $value)`.
+        if (!isset($args[0]) && $secondParamIsOptions) {
+            $query->applyOptions($args);
+
+            return $callable($query, $query->getOptions());
+        }
+
+        // Backwards compatibility for core finders like `findList()` called in 4.x
+        // style with an array `find('list', ['valueField' => 'foo'])` instead of
+        // `find('list', valueField: 'foo')`
+        if (isset($args[0]) && is_array($args[0]) && $secondParamTypeName !== 'array') {
+            deprecationWarning(
+                '5.0.0',
+                "Calling `{$reflected->getName()}` finder with options array is deprecated."
+                 . ' Use named arguments instead.',
+            );
+
+            $args = $args[0];
+        }
+
+        if ($args) {
+            $unNamedArgs = [];
+            $namedArgs = [];
+            foreach ($args as $key => $value) {
+                if (is_int($key)) {
+                    $unNamedArgs[$key] = $value;
+                } else {
+                    $namedArgs[$key] = $value;
+                }
+            }
+
+            $query->applyOptions($namedArgs);
+            // Fetch custom args without the query options.
+            $args = $unNamedArgs + array_intersect_key($args, $query->getOptions());
+
+            unset($params[0]);
+            $lastParam = end($params);
+            reset($params);
+
+            if ($lastParam === false || !$lastParam->isVariadic()) {
+                $paramNames = [];
+                foreach ($params as $param) {
+                    $paramNames[] = $param->getName();
+                }
+
+                foreach ($args as $key => $value) {
+                    if (is_string($key) && !in_array($key, $paramNames, true)) {
+                        unset($args[$key]);
+                    }
+                }
+            }
+        }
+
+        return $callable($query, ...$args);
+    }
+
+    /**
+     * Provides the dynamic findBy and findAllBy methods.
      *
      * @param string $method The method name that was fired.
      * @param array $args List of arguments passed to the function.
-     * @return mixed
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      * @throws \BadMethodCallException when there are missing arguments, or when
      *  and & or are combined.
      */
-    protected function _dynamicFinder($method, $args)
+    protected function _dynamicFinder(string $method, array $args): SelectQuery
     {
         $method = Inflector::underscore($method);
         preg_match('/^find_([\w]+)_by_/', $method, $matches);
-        if (empty($matches)) {
+        if (!$matches) {
             // find_by_ is 8 characters.
             $fields = substr($method, 8);
             $findType = 'all';
@@ -2239,16 +2785,16 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             $fields = substr($method, strlen($matches[0]));
             $findType = Inflector::variable($matches[1]);
         }
-        $hasOr = strpos($fields, '_or_');
-        $hasAnd = strpos($fields, '_and_');
+        $hasOr = str_contains($fields, '_or_');
+        $hasAnd = str_contains($fields, '_and_');
 
-        $makeConditions = function ($fields, $args) {
+        $makeConditions = function ($fields, $args): array {
             $conditions = [];
             if (count($args) < count($fields)) {
                 throw new BadMethodCallException(sprintf(
                     'Not enough arguments for magic finder. Got %s required %s',
                     count($args),
-                    count($fields)
+                    count($fields),
                 ));
             }
             foreach ($fields as $field) {
@@ -2258,28 +2804,25 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
             return $conditions;
         };
 
-        if ($hasOr !== false && $hasAnd !== false) {
+        if ($hasOr && $hasAnd) {
             throw new BadMethodCallException(
-                'Cannot mix "and" & "or" in a magic finder. Use find() instead.'
+                'Cannot mix "and" & "or" in a magic finder. Use find() instead.',
             );
         }
 
-        $conditions = [];
         if ($hasOr === false && $hasAnd === false) {
             $conditions = $makeConditions([$fields], $args);
-        } elseif ($hasOr !== false) {
+        } elseif ($hasOr) {
             $fields = explode('_or_', $fields);
             $conditions = [
-            'OR' => $makeConditions($fields, $args)
+                'OR' => $makeConditions($fields, $args),
             ];
-        } elseif ($hasAnd !== false) {
+        } else {
             $fields = explode('_and_', $fields);
             $conditions = $makeConditions($fields, $args);
         }
 
-        return $this->find($findType, [
-            'conditions' => $conditions,
-        ]);
+        return $this->find($findType, conditions: $conditions);
     }
 
     /**
@@ -2293,9 +2836,9 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @return mixed
      * @throws \BadMethodCallException
      */
-    public function __call($method, $args)
+    public function __call(string $method, array $args): mixed
     {
-        if ($this->_behaviors && $this->_behaviors->hasMethod($method)) {
+        if ($this->_behaviors->hasMethod($method)) {
             return $this->_behaviors->call($method, $args);
         }
         if (preg_match('/^find(?:\w+)?By/', $method) > 0) {
@@ -2303,7 +2846,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
         }
 
         throw new BadMethodCallException(
-            sprintf('Unknown method "%s"', $method)
+            sprintf('Unknown method `%s` called on `%s`', $method, static::class),
         );
     }
 
@@ -2313,16 +2856,18 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * @param string $property the association name
      * @return \Cake\ORM\Association
-     * @throws \RuntimeException if no association with such name exists
+     * @throws \Cake\Database\Exception\DatabaseException if no association with such name exists
      */
-    public function __get($property)
+    public function __get(string $property): Association
     {
         $association = $this->_associations->get($property);
         if (!$association) {
-            throw new RuntimeException(sprintf(
-                'Table "%s" is not associated with "%s"',
-                get_class($this),
-                $property
+            throw new DatabaseException(sprintf(
+                'Undefined property `%s`. ' .
+                'You have not defined the `%s` association on `%s`.',
+                $property,
+                $property,
+                static::class,
             ));
         }
 
@@ -2336,7 +2881,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param string $property the association name
      * @return bool
      */
-    public function __isset($property)
+    public function __isset(string $property): bool
     {
         return $this->_associations->has($property);
     }
@@ -2345,14 +2890,26 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * Get the object used to marshal/convert array data into objects.
      *
      * Override this method if you want a table object to use custom
-     * marshalling logic.
+     * marshaling logic.
      *
      * @return \Cake\ORM\Marshaller
      * @see \Cake\ORM\Marshaller
      */
-    public function marshaller()
+    public function marshaller(): Marshaller
     {
         return new Marshaller($this);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @return \Cake\Datasource\EntityInterface
+     */
+    public function newEmptyEntity(): EntityInterface
+    {
+        $class = $this->getEntityClass();
+
+        return new $class([], ['source' => $this->getRegistryAlias()]);
     }
 
     /**
@@ -2370,17 +2927,17 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * ```
      *
      * You can limit fields that will be present in the constructed entity by
-     * passing the `fieldList` option, which is also accepted for associations:
+     * passing the `fields` option, which is also accepted for associations:
      *
      * ```
      * $article = $this->Articles->newEntity($this->request->getData(), [
-     *  'fieldList' => ['title', 'body', 'tags', 'comments'],
-     *  'associated' => ['Tags', 'Comments.Users' => ['fieldList' => 'username']]
+     *  'fields' => ['title', 'body', 'tags', 'comments'],
+     *  'associated' => ['Tags', 'Comments.Users' => ['fields' => 'username']]
      * ]
      * );
      * ```
      *
-     * The `fieldList` option lets remove or restrict input data from ending up in
+     * The `fields` option lets remove or restrict input data from ending up in
      * the entity. If you'd like to relax the entity's default accessible fields,
      * you can use the `accessibleFields` option:
      *
@@ -2408,20 +2965,17 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * You can use the `Model.beforeMarshal` event to modify request data
      * before it is converted into entities.
+     *
+     * @param array $data The data to build an entity with.
+     * @param array<string, mixed> $options A list of options for the object hydration.
+     * @return \Cake\Datasource\EntityInterface
+     * @see \Cake\ORM\Marshaller::one()
      */
-    public function newEntity($data = null, array $options = [])
+    public function newEntity(array $data, array $options = []): EntityInterface
     {
-        if ($data === null) {
-            $class = $this->getEntityClass();
+        $options['associated'] ??= $this->_associations->keys();
 
-            return new $class([], ['source' => $this->getRegistryAlias()]);
-        }
-        if (!isset($options['associated'])) {
-            $options['associated'] = $this->_associations->keys();
-        }
-        $marshaller = $this->marshaller();
-
-        return $marshaller->one($data, $options);
+        return $this->marshaller()->one($data, $options);
     }
 
     /**
@@ -2439,27 +2993,28 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * ```
      *
      * You can limit fields that will be present in the constructed entities by
-     * passing the `fieldList` option, which is also accepted for associations:
+     * passing the `fields` option, which is also accepted for associations:
      *
      * ```
      * $articles = $this->Articles->newEntities($this->request->getData(), [
-     *  'fieldList' => ['title', 'body', 'tags', 'comments'],
-     *  'associated' => ['Tags', 'Comments.Users' => ['fieldList' => 'username']]
+     *  'fields' => ['title', 'body', 'tags', 'comments'],
+     *  'associated' => ['Tags', 'Comments.Users' => ['fields' => 'username']]
      *  ]
      * );
      * ```
      *
      * You can use the `Model.beforeMarshal` event to modify request data
      * before it is converted into entities.
+     *
+     * @param array $data The data to build an entity with.
+     * @param array<string, mixed> $options A list of options for the objects hydration.
+     * @return array<\Cake\Datasource\EntityInterface> An array of hydrated records.
      */
-    public function newEntities(array $data, array $options = [])
+    public function newEntities(array $data, array $options = []): array
     {
-        if (!isset($options['associated'])) {
-            $options['associated'] = $this->_associations->keys();
-        }
-        $marshaller = $this->marshaller();
+        $options['associated'] ??= $this->_associations->keys();
 
-        return $marshaller->many($data, $options);
+        return $this->marshaller()->many($data, $options);
     }
 
     /**
@@ -2470,14 +3025,22 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * the data merged, but those that cannot, will be discarded.
      *
      * You can limit fields that will be present in the merged entity by
-     * passing the `fieldList` option, which is also accepted for associations:
+     * passing the `fields` option, which is also accepted for associations:
      *
      * ```
      * $article = $this->Articles->patchEntity($article, $this->request->getData(), [
-     *  'fieldList' => ['title', 'body', 'tags', 'comments'],
-     *  'associated' => ['Tags', 'Comments.Users' => ['fieldList' => 'username']]
+     *  'fields' => ['title', 'body', 'tags', 'comments'],
+     *  'associated' => ['Tags', 'Comments.Users' => ['fields' => 'username']]
      *  ]
      * );
+     * ```
+     *
+     * ```
+     * $article = $this->Articles->patchEntity($article, $this->request->getData(), [
+     *   'associated' => [
+     *     'Tags' => ['accessibleFields' => ['*' => true]]
+     *   ]
+     * ]);
      * ```
      *
      * By default, the data is validated before being passed to the entity. In
@@ -2497,15 +3060,20 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * presently has an identical value, the setter will not be called, and the
      * property will not be marked as dirty. This is an optimization to prevent unnecessary field
      * updates when persisting entities.
+     *
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param TEntity $entity the entity that will get the
+     * data merged in
+     * @param array $data key value list of fields to be merged into the entity
+     * @param array<string, mixed> $options A list of options for the object hydration.
+     * @return TEntity
+     * @see \Cake\ORM\Marshaller::merge()
      */
-    public function patchEntity(EntityInterface $entity, array $data, array $options = [])
+    public function patchEntity(EntityInterface $entity, array $data, array $options = []): EntityInterface
     {
-        if (!isset($options['associated'])) {
-            $options['associated'] = $this->_associations->keys();
-        }
-        $marshaller = $this->marshaller();
+        $options['associated'] ??= $this->_associations->keys();
 
-        return $marshaller->merge($entity, $data, $options);
+        return $this->marshaller()->merge($entity, $data, $options);
     }
 
     /**
@@ -2513,34 +3081,38 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * Those entries in `$entities` that cannot be matched to any record in
      * `$data` will be discarded. Records in `$data` that could not be matched will
-     * be marshalled as a new entity.
+     * be marshaled as a new entity.
      *
      * When merging HasMany or BelongsToMany associations, all the entities in the
      * `$data` array will appear, those that can be matched by primary key will get
      * the data merged, but those that cannot, will be discarded.
      *
      * You can limit fields that will be present in the merged entities by
-     * passing the `fieldList` option, which is also accepted for associations:
+     * passing the `fields` option, which is also accepted for associations:
      *
      * ```
      * $articles = $this->Articles->patchEntities($articles, $this->request->getData(), [
-     *  'fieldList' => ['title', 'body', 'tags', 'comments'],
-     *  'associated' => ['Tags', 'Comments.Users' => ['fieldList' => 'username']]
+     *  'fields' => ['title', 'body', 'tags', 'comments'],
+     *  'associated' => ['Tags', 'Comments.Users' => ['fields' => 'username']]
      *  ]
      * );
      * ```
      *
      * You can use the `Model.beforeMarshal` event to modify request data
      * before it is converted into entities.
+     *
+     * @template TEntity of \Cake\Datasource\EntityInterface
+     * @param iterable<TEntity> $entities the entities that will get the
+     * data merged in
+     * @param array $data list of arrays to be merged into the entities
+     * @param array<string, mixed> $options A list of options for the objects hydration.
+     * @return array<TEntity>
      */
-    public function patchEntities($entities, array $data, array $options = [])
+    public function patchEntities(iterable $entities, array $data, array $options = []): array
     {
-        if (!isset($options['associated'])) {
-            $options['associated'] = $this->_associations->keys();
-        }
-        $marshaller = $this->marshaller();
+        $options['associated'] ??= $this->_associations->keys();
 
-        return $marshaller->mergeMany($entities, $data, $options);
+        return $this->marshaller()->mergeMany($entities, $data, $options);
     }
 
     /**
@@ -2572,27 +3144,27 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * the data to be validated.
      *
      * @param mixed $value The value of column to be checked for uniqueness.
-     * @param array $options The options array, optionally containing the 'scope' key.
+     * @param array<string, mixed> $options The options array, optionally containing the 'scope' key.
      *   May also be the validation context, if there are no options.
      * @param array|null $context Either the validation context or null.
      * @return bool True if the value is unique, or false if a non-scalar, non-unique value was given.
      */
-    public function validateUnique($value, array $options, array $context = null)
+    public function validateUnique(mixed $value, array $options = [], ?array $context = null): bool
     {
         if ($context === null) {
             $context = $options;
         }
-        $entity = new Entity(
+        $entity = new ($this->getEntityClass())(
             $context['data'],
             [
                 'useSetters' => false,
                 'markNew' => $context['newRecord'],
-                'source' => $this->getRegistryAlias()
-            ]
+                'source' => $this->getRegistryAlias(),
+            ],
         );
         $fields = array_merge(
             [$context['field']],
-            isset($options['scope']) ? (array)$options['scope'] : []
+            isset($options['scope']) ? (array)$options['scope'] : [],
         );
         $values = $entity->extract($fields);
         foreach ($values as $field) {
@@ -2600,7 +3172,8 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
                 return false;
             }
         }
-        $rule = new IsUnique($fields, $options);
+        $class = static::IS_UNIQUE_CLASS;
+        $rule = new $class($fields, $options);
 
         return $rule($entity, ['repository' => $this]);
     }
@@ -2617,6 +3190,7 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * The conventional method map is:
      *
      * - Model.beforeMarshal => beforeMarshal
+     * - Model.afterMarshal => afterMarshal
      * - Model.buildValidator => buildValidator
      * - Model.beforeFind => beforeFind
      * - Model.beforeSave => beforeSave
@@ -2628,12 +3202,13 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * - Model.beforeRules => beforeRules
      * - Model.afterRules => afterRules
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function implementedEvents()
+    public function implementedEvents(): array
     {
         $eventMap = [
             'Model.beforeMarshal' => 'beforeMarshal',
+            'Model.afterMarshal' => 'afterMarshal',
             'Model.buildValidator' => 'buildValidator',
             'Model.beforeFind' => 'beforeFind',
             'Model.beforeSave' => 'beforeSave',
@@ -2663,20 +3238,9 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         return $rules;
-    }
-
-    /**
-     * Gets a SaveOptionsBuilder instance.
-     *
-     * @param array $options Options to parse by the builder.
-     * @return \Cake\ORM\SaveOptionsBuilder
-     */
-    public function getSaveOptionsBuilder(array $options = [])
-    {
-        return new SaveOptionsBuilder($this, $options);
     }
 
     /**
@@ -2704,45 +3268,45 @@ class Table implements RepositoryInterface, EventListenerInterface, EventDispatc
      *
      * The properties for the associations to be loaded will be overwritten on each entity.
      *
-     * @param \Cake\Datasource\EntityInterface|array $entities a single entity or list of entities
+     * @param \Cake\Datasource\EntityInterface|array<\Cake\Datasource\EntityInterface> $entities a single entity or list of entities
      * @param array $contain A `contain()` compatible array.
      * @see \Cake\ORM\Query::contain()
-     * @return \Cake\Datasource\EntityInterface|array
+     * @return \Cake\Datasource\EntityInterface|array<\Cake\Datasource\EntityInterface>
      */
-    public function loadInto($entities, array $contain)
+    public function loadInto(EntityInterface|array $entities, array $contain): EntityInterface|array
     {
-        return (new LazyEagerLoader)->loadInto($entities, $contain, $this);
+        return (new LazyEagerLoader())->loadInto($entities, $contain, $this);
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    protected function validationMethodExists($method)
+    protected function validationMethodExists(string $name): bool
     {
-        return method_exists($this, $method) || $this->behaviors()->hasMethod($method);
+        return method_exists($this, $name) || $this->behaviors()->hasMethod($name);
     }
 
     /**
      * Returns an array that can be used to describe the internal state of this
      * object.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function __debugInfo()
+    public function __debugInfo(): array
     {
         $conn = $this->getConnection();
-        $associations = $this->_associations;
-        $behaviors = $this->_behaviors;
 
         return [
             'registryAlias' => $this->getRegistryAlias(),
             'table' => $this->getTable(),
             'alias' => $this->getAlias(),
             'entityClass' => $this->getEntityClass(),
-            'associations' => $associations ? $associations->keys() : false,
-            'behaviors' => $behaviors ? $behaviors->loaded() : false,
+            /** @phpstan-ignore isset.initializedProperty */
+            'associations' => isset($this->_associations) ? $this->_associations->keys() : [],
+            /** @phpstan-ignore isset.initializedProperty */
+            'behaviors' => isset($this->_behaviors) ? $this->_behaviors->loaded() : [],
             'defaultConnection' => static::defaultConnectionName(),
-            'connectionName' => $conn ? $conn->configName() : null
+            'connectionName' => $conn->configName(),
         ];
     }
 }

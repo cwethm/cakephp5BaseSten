@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,7 +17,8 @@
 namespace Cake\Console;
 
 use Cake\Console\Exception\ConsoleException;
-use SimpleXmlElement;
+use Cake\Core\Exception\CakeException;
+use SimpleXMLElement;
 
 /**
  * An object to represent a single argument used in the command line.
@@ -25,46 +28,70 @@ use SimpleXmlElement;
  */
 class ConsoleInputArgument
 {
-
     /**
      * Name of the argument.
      *
      * @var string
      */
-    protected $_name;
+    protected string $_name;
 
     /**
      * Help string
      *
      * @var string
      */
-    protected $_help;
+    protected string $_help;
 
     /**
      * Is this option required?
      *
      * @var bool
      */
-    protected $_required;
+    protected bool $_required;
 
     /**
      * An array of valid choices for this argument.
      *
-     * @var array
+     * @var array<string>
      */
-    protected $_choices;
+    protected array $_choices;
+
+    /**
+     * Default value for this argument.
+     *
+     * @var string|null
+     */
+    protected ?string $_default = null;
+
+    /**
+     * The multiple separator.
+     *
+     * @var string|null
+     */
+    protected ?string $_separator = null;
 
     /**
      * Make a new Input Argument
      *
-     * @param string|array $name The long name of the option, or an array with all the properties.
+     * @param array<string, mixed>|string $name The long name of the option, or an array with all the properties.
      * @param string $help The help text for this option
      * @param bool $required Whether this argument is required. Missing required args will trigger exceptions
-     * @param array $choices Valid choices for this option.
+     * @param array<string> $choices Valid choices for this option.
+     * @param string|null $default The default value for this argument.
      */
-    public function __construct($name, $help = '', $required = false, $choices = [])
-    {
-        if (is_array($name) && isset($name['name'])) {
+    public function __construct(
+        array|string $name,
+        string $help = '',
+        bool $required = false,
+        array $choices = [],
+        ?string $default = null,
+        ?string $separator = null,
+    ) {
+        if (is_array($name)) {
+            if (!isset($name['name'])) {
+                throw new CakeException('You must provide a `name` for the argument.');
+            }
+
             foreach ($name as $key => $value) {
                 $this->{'_' . $key} = $value;
             }
@@ -73,6 +100,17 @@ class ConsoleInputArgument
             $this->_help = $help;
             $this->_required = $required;
             $this->_choices = $choices;
+            $this->_default = $default;
+            $this->_separator = $separator;
+        }
+
+        if ($this->_separator !== null && str_contains($this->_separator, ' ')) {
+            throw new ConsoleException(
+                sprintf(
+                    'The argument separator must not contain spaces for `%s`.',
+                    $this->_name,
+                ),
+            );
         }
     }
 
@@ -81,7 +119,7 @@ class ConsoleInputArgument
      *
      * @return string Value of this->_name.
      */
-    public function name()
+    public function name(): string
     {
         return $this->_name;
     }
@@ -92,9 +130,10 @@ class ConsoleInputArgument
      * @param \Cake\Console\ConsoleInputArgument $argument ConsoleInputArgument to compare to.
      * @return bool
      */
-    public function isEqualTo(ConsoleInputArgument $argument)
+    public function isEqualTo(ConsoleInputArgument $argument): bool
     {
-        return $this->usage() === $argument->usage();
+        return $this->name() === $argument->name() &&
+            $this->usage() === $argument->usage();
     }
 
     /**
@@ -103,7 +142,7 @@ class ConsoleInputArgument
      * @param int $width The width to make the name of the option.
      * @return string
      */
-    public function help($width = 0)
+    public function help(int $width = 0): string
     {
         $name = $this->_name;
         if (strlen($name) < $width) {
@@ -116,6 +155,12 @@ class ConsoleInputArgument
         if ($this->_choices) {
             $optional .= sprintf(' <comment>(choices: %s)</comment>', implode('|', $this->_choices));
         }
+        if ($this->_default !== null) {
+            $optional .= sprintf(' <comment>default: "%s"</comment>', $this->_default);
+        }
+        if ($this->_separator) {
+            $optional .= sprintf(' <comment>(separator: "%s")</comment>', $this->_separator);
+        }
 
         return sprintf('%s%s%s', $name, $this->_help, $optional);
     }
@@ -125,7 +170,7 @@ class ConsoleInputArgument
      *
      * @return string
      */
-    public function usage()
+    public function usage(): string
     {
         $name = $this->_name;
         if ($this->_choices) {
@@ -133,10 +178,20 @@ class ConsoleInputArgument
         }
         $name = '<' . $name . '>';
         if (!$this->isRequired()) {
-            $name = '[' . $name . ']';
+            return '[' . $name . ']';
         }
 
         return $name;
+    }
+
+    /**
+     * Get the default value for this argument
+     *
+     * @return string|null
+     */
+    public function defaultValue(): ?string
+    {
+        return $this->_default;
     }
 
     /**
@@ -144,31 +199,48 @@ class ConsoleInputArgument
      *
      * @return bool
      */
-    public function isRequired()
+    public function isRequired(): bool
     {
-        return (bool)$this->_required;
+        return $this->_required;
+    }
+
+    /**
+     * Get the value of the separator.
+     *
+     * @return string|null Value of this->_separator.
+     */
+    public function separator(): ?string
+    {
+        return $this->_separator;
     }
 
     /**
      * Check that $value is a valid choice for this argument.
      *
      * @param string $value The choice to validate.
-     * @return bool
+     * @return true
      * @throws \Cake\Console\Exception\ConsoleException
      */
-    public function validChoice($value)
+    public function validChoice(string $value): bool
     {
-        if (empty($this->_choices)) {
+        if ($this->_choices === []) {
             return true;
         }
-        if (!in_array($value, $this->_choices)) {
+        if ($value && $this->_separator) {
+            $values = explode($this->_separator, $value);
+        } else {
+            $values = [$value];
+        }
+
+        $unwanted = array_filter($values, fn(string $value) => !in_array($value, $this->_choices, true));
+        if ($unwanted) {
             throw new ConsoleException(
                 sprintf(
-                    '"%s" is not a valid value for %s. Please use one of "%s"',
+                    '`%s` is not a valid value for `%s`. Please use one of `%s`',
                     $value,
                     $this->_name,
-                    implode(', ', $this->_choices)
-                )
+                    implode('|', $this->_choices),
+                ),
             );
         }
 
@@ -178,18 +250,25 @@ class ConsoleInputArgument
     /**
      * Append this arguments XML representation to the passed in SimpleXml object.
      *
-     * @param \SimpleXmlElement $parent The parent element.
-     * @return \SimpleXmlElement The parent with this argument appended.
+     * @param \SimpleXMLElement $parent The parent element.
+     * @return \SimpleXMLElement The parent with this argument appended.
      */
-    public function xml(SimpleXmlElement $parent)
+    public function xml(SimpleXMLElement $parent): SimpleXMLElement
     {
         $option = $parent->addChild('argument');
+        assert($option !== null);
         $option->addAttribute('name', $this->_name);
         $option->addAttribute('help', $this->_help);
-        $option->addAttribute('required', (int)$this->isRequired());
+        $option->addAttribute('required', (string)(int)$this->isRequired());
+        if ($this->separator() !== null) {
+            $option->addAttribute('separator', $this->separator());
+        }
         $choices = $option->addChild('choices');
         foreach ($this->_choices as $valid) {
             $choices->addChild('choice', $valid);
+        }
+        if ($this->_default !== null) {
+            $option->addAttribute('default', $this->_default);
         }
 
         return $parent;

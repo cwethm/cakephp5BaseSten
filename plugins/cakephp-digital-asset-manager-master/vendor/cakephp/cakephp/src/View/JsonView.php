@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,6 +17,7 @@
 namespace Cake\View;
 
 use Cake\Core\Configure;
+use function Cake\Core\h;
 
 /**
  * A view class that is used for JSON responses.
@@ -25,7 +28,7 @@ use Cake\Core\Configure;
  *
  * ```
  * $this->set(['posts' => $posts]);
- * $this->set('_serialize', true);
+ * $this->viewBuilder()->setOption('serialize', true);
  * ```
  *
  * When the view is rendered, the `$posts` view variable will be serialized
@@ -36,84 +39,91 @@ use Cake\Core\Configure;
  *
  * ```
  * $this->set(compact('posts', 'users', 'stuff'));
- * $this->set('_serialize', true);
+ * $this->viewBuilder()->setOption('serialize', true);
  * ```
  *
  * The above would generate a JSON object that looks like:
  *
  * `{"posts": [...], "users": [...]}`
  *
- * You can also set `'_serialize'` to a string or array to serialize only the
+ * You can also set `'serialize'` to a string or array to serialize only the
  * specified view variables.
  *
- * If you don't use the `_serialize`, you will need a view template. You can use
- * extended views to provide layout-like functionality.
+ * If you don't set the `serialize` option, you will need a view template.
+ * You can use extended views to provide layout-like functionality.
  *
- * You can also enable JSONP support by setting parameter `_jsonp` to true or a
+ * You can also enable JSONP support by setting `jsonp` option to true or a
  * string to specify custom query string parameter name which will contain the
  * callback function name.
  */
 class JsonView extends SerializedView
 {
-
     /**
-     * JSON layouts are located in the json sub directory of `Layouts/`
+     * JSON layouts are located in the JSON subdirectory of `Layouts/`
      *
      * @var string
      */
-    public $layoutPath = 'json';
+    protected string $layoutPath = 'json';
 
     /**
-     * JSON views are located in the 'json' sub directory for controllers' views.
+     * JSON views are located in the 'json' subdirectory for controllers' views.
      *
      * @var string
      */
-    public $subDir = 'json';
+    protected string $subDir = 'json';
 
     /**
-     * Response type.
+     * Default config options.
      *
-     * @var string
-     */
-    protected $_responseType = 'json';
-
-    /**
-     * List of special view vars.
+     * Use ViewBuilder::setOption()/setOptions() in your controller to set these options.
      *
-     * @var array
-     */
-    protected $_specialVars = ['_serialize', '_jsonOptions', '_jsonp'];
-
-    /**
-     * Render a JSON view.
-     *
-     * ### Special parameters
-     * `_serialize` To convert a set of view variables into a JSON response.
+     * - `serialize`: Option to convert a set of view variables into a serialized response.
      *   Its value can be a string for single variable name or array for multiple
-     *   names. If true all view variables will be serialized. It unset normal
-     *   view template will be rendered.
-     * `_jsonp` Enables JSONP support and wraps response in callback function
-     *   provided in query string.
+     *   names. If true all view variables will be serialized. If null or false
+     *   normal view template will be rendered.
+     * - `jsonOptions`: Options for json_encode(). For e.g. `JSON_HEX_TAG | JSON_HEX_APOS`.
+     * - `jsonp`: Enables JSONP support and wraps response in callback function provided in query string.
      *   - Setting it to true enables the default query string parameter "callback".
      *   - Setting it to a string value, uses the provided query string parameter
      *     for finding the JSONP callback name.
      *
-     * @param string|null $view The view being rendered.
-     * @param string|null $layout The layout being rendered.
-     * @return string|null The rendered view.
+     * @var array<string, mixed>
      */
-    public function render($view = null, $layout = null)
-    {
-        $return = parent::render($view, $layout);
+    protected array $_defaultConfig = [
+        'serialize' => null,
+        'jsonOptions' => null,
+        'jsonp' => null,
+    ];
 
-        if (!empty($this->viewVars['_jsonp'])) {
-            $jsonpParam = $this->viewVars['_jsonp'];
-            if ($this->viewVars['_jsonp'] === true) {
-                $jsonpParam = 'callback';
+    /**
+     * Mime-type this view class renders as.
+     *
+     * @return string The JSON content type.
+     */
+    public static function contentType(): string
+    {
+        return 'application/json';
+    }
+
+    /**
+     * Render a JSON view.
+     *
+     * @param string|null $template The template being rendered.
+     * @param string|false|null $layout The layout being rendered.
+     * @return string The rendered view.
+     */
+    public function render(?string $template = null, string|false|null $layout = null): string
+    {
+        $return = parent::render($template, $layout);
+
+        $jsonp = $this->getConfig('jsonp');
+        if ($jsonp) {
+            if ($jsonp === true) {
+                $jsonp = 'callback';
             }
-            if ($this->request->getQuery($jsonpParam)) {
-                $return = sprintf('%s(%s)', h($this->request->getQuery($jsonpParam)), $return);
-                $this->response->type('js');
+            if ($this->request->getQuery($jsonp)) {
+                $return = sprintf('%s(%s)', h($this->request->getQuery($jsonp)), $return);
+                $this->response = $this->response->withType('js');
             }
         }
 
@@ -121,60 +131,34 @@ class JsonView extends SerializedView
     }
 
     /**
-     * Serialize view vars
-     *
-     * ### Special parameters
-     * `_jsonOptions` You can set custom options for json_encode() this way,
-     *   e.g. `JSON_HEX_TAG | JSON_HEX_APOS`.
-     *
-     * @param array|string|bool $serialize The name(s) of the view variable(s)
-     *   that need(s) to be serialized. If true all available view variables.
-     * @return string|false The serialized data, or boolean false if not serializable.
+     * @inheritDoc
      */
-    protected function _serialize($serialize)
+    protected function _serialize(array|string $serialize): string
     {
         $data = $this->_dataToSerialize($serialize);
 
-        $jsonOptions = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT |
-            JSON_PARTIAL_OUTPUT_ON_ERROR;
-
-        if (isset($this->viewVars['_jsonOptions'])) {
-            if ($this->viewVars['_jsonOptions'] === false) {
-                $jsonOptions = 0;
-            } else {
-                $jsonOptions = $this->viewVars['_jsonOptions'];
-            }
+        $jsonOptions = $this->getConfig('jsonOptions')
+            ?? JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_PARTIAL_OUTPUT_ON_ERROR;
+        if ($jsonOptions === false) {
+            $jsonOptions = 0;
         }
+        $jsonOptions |= JSON_THROW_ON_ERROR;
 
         if (Configure::read('debug')) {
             $jsonOptions |= JSON_PRETTY_PRINT;
         }
 
-        return json_encode($data, $jsonOptions);
+        return (string)json_encode($data, $jsonOptions);
     }
 
     /**
      * Returns data to be serialized.
      *
-     * @param array|string|bool $serialize The name(s) of the view variable(s) that
-     *   need(s) to be serialized. If true all available view variables will be used.
+     * @param array|string $serialize The name(s) of the view variable(s) that need(s) to be serialized.
      * @return mixed The data to serialize.
      */
-    protected function _dataToSerialize($serialize = true)
+    protected function _dataToSerialize(array|string $serialize): mixed
     {
-        if ($serialize === true) {
-            $data = array_diff_key(
-                $this->viewVars,
-                array_flip($this->_specialVars)
-            );
-
-            if (empty($data)) {
-                return null;
-            }
-
-            return $data;
-        }
-
         if (is_array($serialize)) {
             $data = [];
             foreach ($serialize as $alias => $key) {
@@ -186,9 +170,9 @@ class JsonView extends SerializedView
                 }
             }
 
-            return !empty($data) ? $data : null;
+            return $data ?: null;
         }
 
-        return isset($this->viewVars[$serialize]) ? $this->viewVars[$serialize] : null;
+        return $this->viewVars[$serialize] ?? null;
     }
 }

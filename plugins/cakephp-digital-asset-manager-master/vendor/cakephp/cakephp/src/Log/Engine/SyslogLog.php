@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) :  Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,16 +16,18 @@
  */
 namespace Cake\Log\Engine;
 
+use Cake\Log\Formatter\DefaultFormatter;
+use Stringable;
+
 /**
  * Syslog stream for Logging. Writes logs to the system logger
  */
 class SyslogLog extends BaseLog
 {
-
     /**
      * Default config for this class
      *
-     * By default messages are formatted as:
+     * By default, messages are formatted as:
      * level: message
      *
      * To override the log format (e.g. to add your own info) define the format key when configuring
@@ -38,31 +42,33 @@ class SyslogLog extends BaseLog
      * ### Example:
      *
      * ```
-     *  Log::config('error', ]
+     *  Log::config('error', [
      *      'engine' => 'Syslog',
      *      'levels' => ['emergency', 'alert', 'critical', 'error'],
-     *      'format' => "%s: My-App - %s",
-     *      'prefix' => 'Web Server 01'
+     *      'prefix' => 'Web Server 01',
      *  ]);
      * ```
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
+    protected array $_defaultConfig = [
         'levels' => [],
         'scopes' => [],
-        'format' => '%s: %s',
         'flag' => LOG_ODELAY,
         'prefix' => '',
-        'facility' => LOG_USER
+        'facility' => LOG_USER,
+        'formatter' => [
+            'className' => DefaultFormatter::class,
+            'includeDate' => false,
+        ],
     ];
 
     /**
      * Used to map the string names back to their LOG_* constants
      *
-     * @var int[]
+     * @var array<int>
      */
-    protected $_levelMap = [
+    protected array $_levelMap = [
         'emergency' => LOG_EMERG,
         'alert' => LOG_ALERT,
         'critical' => LOG_CRIT,
@@ -70,7 +76,7 @@ class SyslogLog extends BaseLog
         'warning' => LOG_WARNING,
         'notice' => LOG_NOTICE,
         'info' => LOG_INFO,
-        'debug' => LOG_DEBUG
+        'debug' => LOG_DEBUG,
     ];
 
     /**
@@ -78,7 +84,7 @@ class SyslogLog extends BaseLog
      *
      * @var bool
      */
-    protected $_open = false;
+    protected bool $_open = false;
 
     /**
      * Writes a message to syslog
@@ -86,12 +92,14 @@ class SyslogLog extends BaseLog
      * Map the $level back to a LOG_ constant value, split multi-line messages into multiple
      * log messages, pass all messages through the format defined in the configuration
      *
-     * @param string $level The severity level of log you are making.
-     * @param string $message The message you want to log.
+     * @param mixed $level The severity level of log you are making.
+     * @param \Stringable|string $message The message you want to log.
      * @param array $context Additional information about the logged message
-     * @return bool success of write.
+     * @return void
+     * @see \Cake\Log\Log::$_levels
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ParameterTypeHint.MissingNativeTypeHint
      */
-    public function log($level, $message, array $context = [])
+    public function log($level, Stringable|string $message, array $context = []): void
     {
         if (!$this->_open) {
             $config = $this->_config;
@@ -104,13 +112,10 @@ class SyslogLog extends BaseLog
             $priority = $this->_levelMap[$level];
         }
 
-        $messages = explode("\n", $this->_format($message, $context));
-        foreach ($messages as $message) {
-            $message = sprintf($this->_config['format'], $level, $message);
-            $this->_write($priority, $message);
+        $lines = explode("\n", $this->interpolate($message, $context));
+        foreach ($lines as $line) {
+            $this->_write($priority, $this->formatter->format($level, $line, $context));
         }
-
-        return true;
     }
 
     /**
@@ -122,20 +127,20 @@ class SyslogLog extends BaseLog
      * @param int $facility the stream or facility to log to
      * @return void
      */
-    protected function _open($ident, $options, $facility)
+    protected function _open(string $ident, int $options, int $facility): void
     {
         openlog($ident, $options, $facility);
     }
 
     /**
      * Extracts the call to syslog() in order to run unit tests on it. This function
-     * will perform the actual write in the system logger
+     * will perform the actual write operation in the system logger
      *
      * @param int $priority Message priority.
      * @param string $message Message to log.
      * @return bool
      */
-    protected function _write($priority, $message)
+    protected function _write(int $priority, string $message): bool
     {
         return syslog($priority, $message);
     }

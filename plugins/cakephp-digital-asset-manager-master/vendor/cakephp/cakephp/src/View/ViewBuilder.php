@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,12 +17,16 @@
 namespace Cake\View;
 
 use Cake\Core\App;
-use Cake\Event\EventManager;
+use Cake\Event\EventManagerInterface;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\View\Exception\MissingViewException;
+use Closure;
+use Exception;
+use InvalidArgumentException;
 use JsonSerializable;
-use Serializable;
+use PDO;
+use function Cake\Core\pluginSplit;
 
 /**
  * Provides an API for iteratively building a view up.
@@ -28,98 +34,191 @@ use Serializable;
  * Once you have configured the view and established all the context
  * you can create a view instance with `build()`.
  */
-class ViewBuilder implements JsonSerializable, Serializable
+class ViewBuilder implements JsonSerializable
 {
+    /**
+     * Deep merge strategy - recursively merges nested arrays (default for BC).
+     *
+     * @var string
+     */
+    public const MERGE_DEEP = 'deep';
+
+    /**
+     * Shallow merge strategy - simple array merge, replaces array values.
+     *
+     * @var string
+     */
+    public const MERGE_SHALLOW = 'shallow';
 
     /**
      * The subdirectory to the template.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_templatePath;
+    protected ?string $_templatePath = null;
 
     /**
      * The template file to render.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_template;
+    protected ?string $_template = null;
 
     /**
      * The plugin name to use.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_plugin;
+    protected ?string $_plugin = null;
 
     /**
      * The theme name to use.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_theme;
+    protected ?string $_theme = null;
 
     /**
      * The layout name to render.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_layout;
+    protected ?string $_layout = null;
 
     /**
-     * Whether or not autoLayout should be enabled.
+     * Whether autoLayout should be enabled.
      *
      * @var bool
      */
-    protected $_autoLayout;
+    protected bool $_autoLayout = true;
 
     /**
      * The layout path to build the view with.
      *
-     * @var string
+     * @var string|null
      */
-    protected $_layoutPath;
+    protected ?string $_layoutPath = null;
 
     /**
      * The view variables to use
      *
-     * @var string
+     * @var string|null
      */
-    protected $_name;
+    protected ?string $_name = null;
 
     /**
      * The view class name to use.
      * Can either use plugin notation, a short name
      * or a fully namespaced classname.
      *
-     * @var string
+     * @var string|null
+     * @phpstan-var class-string<\Cake\View\View>|string|null
      */
-    protected $_className;
+    protected ?string $_className = null;
 
     /**
      * Additional options used when constructing the view.
      *
-     * This options array lets you provide custom constructor
+     * These options array lets you provide custom constructor
      * arguments to application/plugin view classes.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_options = [];
+    protected array $_options = [];
+
+    /**
+     * The merge strategy for config options.
+     * Can be MERGE_DEEP (recursive merge, default for BC) or MERGE_SHALLOW (simple merge).
+     *
+     * @var self::MERGE_DEEP|self::MERGE_SHALLOW
+     */
+    protected string $_configMergeStrategy = self::MERGE_DEEP;
 
     /**
      * The helpers to use
      *
      * @var array
      */
-    protected $_helpers = [];
+    protected array $_helpers = [];
+
+    /**
+     * View vars
+     *
+     * @var array<string, mixed>
+     */
+    protected array $_vars = [];
+
+    /**
+     * Saves a variable for use inside a template.
+     *
+     * @param string $name A string or an array of data.
+     * @param mixed $value Value.
+     * @return $this
+     */
+    public function setVar(string $name, mixed $value = null)
+    {
+        $this->_vars[$name] = $value;
+
+        return $this;
+    }
+
+    /**
+     * Saves view vars for use inside templates.
+     *
+     * @param array<string, mixed> $data Array of data.
+     * @param bool $merge Whether to merge with existing vars, default true.
+     * @return $this
+     */
+    public function setVars(array $data, bool $merge = true)
+    {
+        if ($merge) {
+            $this->_vars = $data + $this->_vars;
+        } else {
+            $this->_vars = $data;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Check if view var is set.
+     *
+     * @param string $name Var name
+     * @return bool
+     */
+    public function hasVar(string $name): bool
+    {
+        return array_key_exists($name, $this->_vars);
+    }
+
+    /**
+     * Get view var
+     *
+     * @param string $name Var name
+     * @return mixed The var value or null if unset.
+     */
+    public function getVar(string $name): mixed
+    {
+        return $this->_vars[$name] ?? null;
+    }
+
+    /**
+     * Get all view vars.
+     *
+     * @return array<string, mixed>
+     */
+    public function getVars(): array
+    {
+        return $this->_vars;
+    }
 
     /**
      * Sets path for template files.
      *
-     * @param string $path Path for view files.
+     * @param string|null $path Path for view files.
      * @return $this
      */
-    public function setTemplatePath($path)
+    public function setTemplatePath(?string $path)
     {
         $this->_templatePath = $path;
 
@@ -129,36 +228,20 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets path for template files.
      *
-     * @return string
+     * @return string|null
      */
-    public function getTemplatePath()
+    public function getTemplatePath(): ?string
     {
         return $this->_templatePath;
     }
 
     /**
-     * Get/set path for template files.
-     *
-     * @deprecated 3.4.0 Use setTemplatePath()/getTemplatePath() instead.
-     * @param string|null $path Path for view files. If null returns current path.
-     * @return string|$this
-     */
-    public function templatePath($path = null)
-    {
-        if ($path !== null) {
-            return $this->setTemplatePath($path);
-        }
-
-        return $this->getTemplatePath();
-    }
-
-    /**
      * Sets path for layout files.
      *
-     * @param string $path Path for layout files.
+     * @param string|null $path Path for layout files.
      * @return $this
      */
-    public function setLayoutPath($path)
+    public function setLayoutPath(?string $path)
     {
         $this->_layoutPath = $path;
 
@@ -168,27 +251,11 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets path for layout files.
      *
-     * @return string
+     * @return string|null
      */
-    public function getLayoutPath()
+    public function getLayoutPath(): ?string
     {
         return $this->_layoutPath;
-    }
-
-    /**
-     * Get/set path for layout files.
-     *
-     * @deprecated 3.4.0 Use setLayoutPath()/getLayoutPath() instead.
-     * @param string|null $path Path for layout files. If null returns current path.
-     * @return string|$this
-     */
-    public function layoutPath($path = null)
-    {
-        if ($path !== null) {
-            return $this->setLayoutPath($path);
-        }
-
-        return $this->getLayoutPath();
     }
 
     /**
@@ -199,9 +266,24 @@ class ViewBuilder implements JsonSerializable, Serializable
      * @param bool $enable Boolean to turn on/off.
      * @return $this
      */
-    public function enableAutoLayout($enable = true)
+    public function enableAutoLayout(bool $enable = true)
     {
-        $this->_autoLayout = (bool)$enable;
+        $this->_autoLayout = $enable;
+
+        return $this;
+    }
+
+    /**
+     * Turns off CakePHP's conventional mode of applying layout files.
+     *
+     * Setting to off means that layouts will not be automatically applied to
+     * rendered views.
+     *
+     * @return $this
+     */
+    public function disableAutoLayout()
+    {
+        $this->_autoLayout = false;
 
         return $this;
     }
@@ -212,39 +294,19 @@ class ViewBuilder implements JsonSerializable, Serializable
      *
      * @return bool
      */
-    public function isAutoLayoutEnabled()
+    public function isAutoLayoutEnabled(): bool
     {
         return $this->_autoLayout;
     }
 
     /**
-     * Turns on or off CakePHP's conventional mode of applying layout files.
-     * On by default. Setting to off means that layouts will not be
-     * automatically applied to rendered views.
-     *
-     * @deprecated 3.4.0 Use enableAutoLayout()/isAutoLayoutEnabled() instead.
-     * @param bool|null $enable Boolean to turn on/off. If null returns current value.
-     * @return bool|$this
-     */
-    public function autoLayout($enable = null)
-    {
-        if ($enable !== null) {
-            return $this->enableAutoLayout($enable);
-        }
-
-        return $this->isAutoLayoutEnabled();
-    }
-
-    /**
      * Sets the plugin name to use.
      *
-     * `False` to remove current plugin name is deprecated as of 3.4.0. Use directly `null` instead.
-     *
-     * @param string|null|false $name Plugin name.
-     *   Use null or false to remove the current plugin name.
+     * @param string|null $name Plugin name.
+     *   Use null to remove the current plugin name.
      * @return $this
      */
-    public function setPlugin($name)
+    public function setPlugin(?string $name)
     {
         $this->_plugin = $name;
 
@@ -254,43 +316,70 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets the plugin name to use.
      *
-     * @return string
+     * @return string|null
      */
-    public function getPlugin()
+    public function getPlugin(): ?string
     {
         return $this->_plugin;
     }
 
     /**
-     * The plugin name to use
+     * Adds a helper to use, overwriting any existing one with that name.
      *
-     * @deprecated 3.4.0 Use setPlugin()/getPlugin() instead.
-     * @param string|null|false $name Plugin name. If null returns current plugin.
-     *   Use false to remove the current plugin name.
-     * @return string|$this
+     * @param string $helper Helper to use.
+     * @param array<string, mixed> $options Options.
+     * @return $this
+     * @since 4.1.0
      */
-    public function plugin($name = null)
+    public function addHelper(string $helper, array $options = [])
     {
-        if ($name !== null) {
-            return $this->setPlugin($name);
+        [$plugin, $name] = pluginSplit($helper);
+        if ($plugin) {
+            $options['className'] = $helper;
         }
 
-        return $this->getPlugin();
+        $this->_helpers[$name] = $options;
+
+        return $this;
     }
 
     /**
-     * Sets the helpers to use.
+     * Adds helpers to use, overwriting any existing one with that name.
      *
      * @param array $helpers Helpers to use.
-     * @param bool $merge Whether or not to merge existing data with the new data.
+     * @return $this
+     * @since 4.3.0
+     */
+    public function addHelpers(array $helpers)
+    {
+        foreach ($helpers as $helper => $config) {
+            if (is_int($helper)) {
+                $helper = $config;
+                $config = [];
+            }
+            $this->addHelper($helper, $config);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Sets the helpers to use, resetting the helpers config.
+     *
+     * @param array $helpers Helpers to use.
      * @return $this
      */
-    public function setHelpers(array $helpers, $merge = true)
+    public function setHelpers(array $helpers)
     {
-        if ($merge) {
-            $helpers = array_merge($this->_helpers, $helpers);
+        $this->_helpers = [];
+
+        foreach ($helpers as $helper => $config) {
+            if (is_int($helper)) {
+                $helper = $config;
+                $config = [];
+            }
+            $this->addHelper($helper, $config);
         }
-        $this->_helpers = $helpers;
 
         return $this;
     }
@@ -300,38 +389,19 @@ class ViewBuilder implements JsonSerializable, Serializable
      *
      * @return array
      */
-    public function getHelpers()
+    public function getHelpers(): array
     {
         return $this->_helpers;
     }
 
     /**
-     * The helpers to use
-     *
-     * @deprecated 3.4.0 Use setHelpers()/getHelpers() instead.
-     * @param array|null $helpers Helpers to use.
-     * @param bool $merge Whether or not to merge existing data with the new data.
-     * @return array|$this
-     */
-    public function helpers(array $helpers = null, $merge = true)
-    {
-        if ($helpers !== null) {
-            return $this->setHelpers($helpers, $merge);
-        }
-
-        return $this->getHelpers();
-    }
-
-    /**
      * Sets the view theme to use.
      *
-     * `False` to remove current theme is deprecated as of 3.4.0. Use directly `null` instead.
-     *
-     * @param string|null|false $theme Theme name.
-     *   Use null or false to remove the current theme.
+     * @param string|null $theme Theme name.
+     *   Use null to remove the current theme.
      * @return $this
      */
-    public function setTheme($theme)
+    public function setTheme(?string $theme)
     {
         $this->_theme = $theme;
 
@@ -341,38 +411,21 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets the view theme to use.
      *
-     * @return string
+     * @return string|null
      */
-    public function getTheme()
+    public function getTheme(): ?string
     {
         return $this->_theme;
     }
 
     /**
-     * The view theme to use.
-     *
-     * @deprecated 3.4.0 Use setTheme()/getTheme() instead.
-     * @param string|null|false $theme Theme name. If null returns current theme.
-     *   Use false to remove the current theme.
-     * @return string|$this
-     */
-    public function theme($theme = null)
-    {
-        if ($theme !== null) {
-            return $this->setTheme($theme);
-        }
-
-        return $this->getTheme();
-    }
-
-    /**
      * Sets the name of the view file to render. The name specified is the
-     * filename in /src/Template/<SubFolder> without the .ctp extension.
+     * filename in `templates/<SubFolder>/` without the .php extension.
      *
-     * @param string $name View file name to set.
+     * @param string|null $name View file name to set, or null to remove the template name.
      * @return $this
      */
-    public function setTemplate($name)
+    public function setTemplate(?string $name)
     {
         $this->_template = $name;
 
@@ -381,41 +434,24 @@ class ViewBuilder implements JsonSerializable, Serializable
 
     /**
      * Gets the name of the view file to render. The name specified is the
-     * filename in /src/Template/<SubFolder> without the .ctp extension.
+     * filename in `templates/<SubFolder>/` without the .php extension.
      *
-     * @return string
+     * @return string|null
      */
-    public function getTemplate()
+    public function getTemplate(): ?string
     {
         return $this->_template;
     }
 
     /**
-     * Get/set the name of the view file to render. The name specified is the
-     * filename in /src/Template/<SubFolder> without the .ctp extension.
-     *
-     * @deprecated 3.4.0 Use setTemplate()/getTemplate()
-     * @param string|null $name View file name to set. If null returns current name.
-     * @return string|$this
-     */
-    public function template($name = null)
-    {
-        if ($name !== null) {
-            return $this->setTemplate($name);
-        }
-
-        return $this->getTemplate();
-    }
-
-    /**
      * Sets the name of the layout file to render the view inside of.
-     * The name specified is the filename of the layout in /src/Template/Layout
-     * without the .ctp extension.
+     * The name specified is the filename of the layout in `templates/layout/`
+     * without the .php extension.
      *
-     * @param string $name Layout file name to set.
+     * @param string|null $name Layout file name to set.
      * @return $this
      */
-    public function setLayout($name)
+    public function setLayout(?string $name)
     {
         $this->_layout = $name;
 
@@ -423,31 +459,38 @@ class ViewBuilder implements JsonSerializable, Serializable
     }
 
     /**
-     * Gets the name of the layout file to render the view inside of.
+     * Gets the name of the layout file to render the view inside.
      *
-     * @return string
+     * @return string|null
      */
-    public function getLayout()
+    public function getLayout(): ?string
     {
         return $this->_layout;
     }
 
     /**
-     * Get/set the name of the layout file to render the view inside of.
-     * The name specified is the filename of the layout in /src/Template/Layout
-     * without the .ctp extension.
+     * Get view option.
      *
-     * @deprecated 3.4.0 Use setLayout()/getLayout() instead.
-     * @param string|null $name Layout file name to set. If null returns current name.
-     * @return string|$this
+     * @param string $name The name of the option.
+     * @return mixed
      */
-    public function layout($name = null)
+    public function getOption(string $name): mixed
     {
-        if ($name !== null) {
-            return $this->setLayout($name);
-        }
+        return $this->_options[$name] ?? null;
+    }
 
-        return $this->getLayout();
+    /**
+     * Set view option.
+     *
+     * @param string $name The name of the option.
+     * @param mixed $value Value to set.
+     * @return $this
+     */
+    public function setOption(string $name, mixed $value)
+    {
+        $this->_options[$name] = $value;
+
+        return $this;
     }
 
     /**
@@ -455,14 +498,14 @@ class ViewBuilder implements JsonSerializable, Serializable
      *
      * This lets you provide custom constructor arguments to application/plugin view classes.
      *
-     * @param array $options An array of options.
-     * @param bool $merge Whether or not to merge existing data with the new data.
+     * @param array<string, mixed> $options An array of options.
+     * @param bool $merge Whether to merge existing data with the new data.
      * @return $this
      */
-    public function setOptions(array $options, $merge = true)
+    public function setOptions(array $options, bool $merge = true)
     {
         if ($merge) {
-            $options = array_merge($this->_options, $options);
+            $options += $this->_options;
         }
         $this->_options = $options;
 
@@ -472,39 +515,54 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets additional options for the view.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function getOptions()
+    public function getOptions(): array
     {
         return $this->_options;
     }
 
     /**
-     * Set additional options for the view.
+     * Set the config merge strategy for view options.
      *
-     * This lets you provide custom constructor arguments to application/plugin view classes.
+     * Can be:
+     *  - 'deep': Recursive merge (default for BC, merges nested arrays)
+     *  - 'shallow': Simple array merge (replaces array values)
      *
-     * @deprecated 3.4.0 Use setOptions()/getOptions() instead.
-     * @param array|null $options Either an array of options or null to get current options.
-     * @param bool $merge Whether or not to merge existing data with the new data.
-     * @return array|$this
+     * This controls how options set via ViewBuilder are merged with
+     * the View class's default configuration.
+     *
+     * @param self::MERGE_DEEP|self::MERGE_SHALLOW $strategy The merge strategy.
+     * @return $this
      */
-    public function options(array $options = null, $merge = true)
+    public function setConfigMergeStrategy(string $strategy)
     {
-        if ($options !== null) {
-            return $this->setOptions($options, $merge);
+        if (!in_array($strategy, [self::MERGE_DEEP, self::MERGE_SHALLOW], true)) {
+            throw new InvalidArgumentException('Invalid merge strategy. Valid options are: `deep`, `shallow`.');
         }
 
-        return $this->getOptions();
+        $this->_configMergeStrategy = $strategy;
+
+        return $this;
+    }
+
+    /**
+     * Get the config merge strategy.
+     *
+     * @return self::MERGE_DEEP|self::MERGE_SHALLOW
+     */
+    public function getConfigMergeStrategy(): string
+    {
+        return $this->_configMergeStrategy;
     }
 
     /**
      * Sets the view name.
      *
-     * @param string $name The name of the view.
+     * @param string|null $name The name of the view, or null to remove the current name.
      * @return $this
      */
-    public function setName($name)
+    public function setName(?string $name)
     {
         $this->_name = $name;
 
@@ -514,39 +572,24 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets the view name.
      *
-     * @return string
+     * @return string|null
      */
-    public function getName()
+    public function getName(): ?string
     {
         return $this->_name;
-    }
-
-    /**
-     * Get/set the view name
-     *
-     * @deprecated 3.4.0 Use setName()/getName() instead.
-     * @param string|null $name The name of the view
-     * @return string|$this
-     */
-    public function name($name = null)
-    {
-        if ($name !== null) {
-            return $this->setName($name);
-        }
-
-        return $this->getName();
     }
 
     /**
      * Sets the view classname.
      *
      * Accepts either a short name (Ajax) a plugin name (MyPlugin.Ajax)
-     * or a fully namespaced name (App\View\AppView).
+     * or a fully namespaced name (App\View\AppView) or null to use the
+     * View class provided by CakePHP.
      *
-     * @param string $name The class name for the view.
+     * @param string|null $name The class name for the view.
      * @return $this
      */
-    public function setClassName($name)
+    public function setClassName(?string $name)
     {
         $this->_className = $name;
 
@@ -556,59 +599,37 @@ class ViewBuilder implements JsonSerializable, Serializable
     /**
      * Gets the view classname.
      *
-     * @return string
+     * @return string|null
      */
-    public function getClassName()
+    public function getClassName(): ?string
     {
         return $this->_className;
-    }
-
-    /**
-     * Get/set the view classname.
-     *
-     * Accepts either a short name (Ajax) a plugin name (MyPlugin.Ajax)
-     * or a fully namespaced name (App\View\AppView).
-     *
-     * @deprecated 3.4.0 Use setClassName()/getClassName() instead.
-     * @param string|null $name The class name for the view. Can
-     *   be a plugin.class name reference, a short alias, or a fully
-     *   namespaced name.
-     * @return string|$this
-     */
-    public function className($name = null)
-    {
-        if ($name !== null) {
-            return $this->setClassName($name);
-        }
-
-        return $this->getClassName();
     }
 
     /**
      * Using the data in the builder, create a view instance.
      *
      * If className() is null, App\View\AppView will be used.
-     * If that class does not exist, then Cake\View\View will be used.
+     * If that class does not exist, then {@link \Cake\View\View} will be used.
      *
-     * @param array $vars The view variables/context to use.
      * @param \Cake\Http\ServerRequest|null $request The request to use.
      * @param \Cake\Http\Response|null $response The response to use.
-     * @param \Cake\Event\EventManager|null $events The event manager to use.
+     * @param \Cake\Event\EventManagerInterface|null $events The event manager to use.
      * @return \Cake\View\View
      * @throws \Cake\View\Exception\MissingViewException
      */
-    public function build($vars = [], ServerRequest $request = null, Response $response = null, EventManager $events = null)
-    {
-        $className = $this->_className;
-        if ($className === null) {
-            $className = App::className('App', 'View', 'View') ?: 'Cake\View\View';
-        }
+    public function build(
+        ?ServerRequest $request = null,
+        ?Response $response = null,
+        ?EventManagerInterface $events = null,
+    ): View {
+        $className = $this->_className ?? App::className('App', 'View', 'View') ?? View::class;
         if ($className === 'View') {
             $className = App::className($className, 'View');
         } else {
             $className = App::className($className, 'View', 'View');
         }
-        if (!$className) {
+        if ($className === null) {
             throw new MissingViewException(['class' => $this->_className]);
         }
 
@@ -622,10 +643,12 @@ class ViewBuilder implements JsonSerializable, Serializable
             'autoLayout' => $this->_autoLayout,
             'layoutPath' => $this->_layoutPath,
             'helpers' => $this->_helpers,
-            'viewVars' => $vars,
+            'viewVars' => $this->_vars,
+            'configMergeStrategy' => $this->_configMergeStrategy,
         ];
         $data += $this->_options;
 
+        /** @var \Cake\View\View */
         return new $className($request, $response, $events, $data);
     }
 
@@ -633,13 +656,20 @@ class ViewBuilder implements JsonSerializable, Serializable
      * Serializes the view builder object to a value that can be natively
      * serialized and re-used to clone this builder instance.
      *
+     * There are  limitations for viewVars that are good to know:
+     *
+     * - ORM\Query executed and stored as result set
+     * - SimpleXMLElements stored as associative array
+     * - Exceptions stored as strings
+     * - Resources, \Closure and \PDO are not supported.
+     *
      * @return array Serializable array of configuration properties.
      */
-    public function jsonSerialize()
+    public function jsonSerialize(): array
     {
         $properties = [
             '_templatePath', '_template', '_plugin', '_theme', '_layout', '_autoLayout',
-            '_layoutPath', '_name', '_className', '_options', '_helpers'
+            '_layoutPath', '_name', '_className', '_options', '_helpers', '_vars', '_configMergeStrategy',
         ];
 
         $array = [];
@@ -648,18 +678,49 @@ class ViewBuilder implements JsonSerializable, Serializable
             $array[$property] = $this->{$property};
         }
 
-        return array_filter($array, function ($i) {
-            return !is_array($i) && strlen($i) || !empty($i);
+        /** @phpstan-ignore-next-line argument.type */
+        array_walk_recursive($array['_vars'], $this->_checkViewVars(...));
+
+        return array_filter($array, function (array|bool|string|null $i) {
+            return !is_array($i) && strlen((string)$i) || !empty($i);
         });
+    }
+
+    /**
+     * Iterates through hash to clean up and normalize.
+     *
+     * @param mixed $item Reference to the view var value.
+     * @param string $key View var key.
+     * @return void
+     * @throws \InvalidArgumentException
+     */
+    protected function _checkViewVars(mixed &$item, string $key): void
+    {
+        if ($item instanceof Exception) {
+            $item = (string)$item;
+        }
+
+        if (
+            is_resource($item) ||
+            $item instanceof Closure ||
+            $item instanceof PDO
+        ) {
+            throw new InvalidArgumentException(sprintf(
+                'Failed serializing the `%s` %s in the `%s` view var',
+                is_resource($item) ? get_resource_type($item) : $item::class,
+                is_resource($item) ? 'resource' : 'object',
+                $key,
+            ));
+        }
     }
 
     /**
      * Configures a view builder instance from serialized config.
      *
-     * @param array $config View builder configuration array.
-     * @return $this Configured view builder instance.
+     * @param array<string, mixed> $config View builder configuration array.
+     * @return $this
      */
-    public function createFromArray($config)
+    public function createFromArray(array $config)
     {
         foreach ($config as $property => $value) {
             $this->{$property} = $value;
@@ -669,25 +730,23 @@ class ViewBuilder implements JsonSerializable, Serializable
     }
 
     /**
-     * Serializes the view builder object.
+     * Magic method used for serializing the view builder object.
      *
-     * @return string
+     * @return array
      */
-    public function serialize()
+    public function __serialize(): array
     {
-        $array = $this->jsonSerialize();
-
-        return serialize($array);
+        return $this->jsonSerialize();
     }
 
     /**
-     * Unserializes the view builder object.
+     * Magic method used to rebuild the view builder object.
      *
-     * @param string $data Serialized string.
-     * @return $this Configured view builder instance.
+     * @param array<string, mixed> $data Data array.
+     * @return void
      */
-    public function unserialize($data)
+    public function __unserialize(array $data): void
     {
-        return $this->createFromArray(unserialize($data));
+        $this->createFromArray($data);
     }
 }

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,124 +16,76 @@
  */
 namespace Cake\I18n;
 
-use Aura\Intl\FormatterLocator;
-use Aura\Intl\PackageLocator;
 use Cake\Cache\Cache;
+use Cake\Cache\Exception\InvalidArgumentException;
+use Cake\I18n\Exception\I18nException;
 use Cake\I18n\Formatter\IcuFormatter;
 use Cake\I18n\Formatter\SprintfFormatter;
 use Locale;
+use function Cake\Core\deprecationWarning;
 
 /**
  * I18n handles translation of Text and time format strings.
  */
 class I18n
 {
-
     /**
      * Default locale
      *
      * @var string
      */
-    const DEFAULT_LOCALE = 'en_US';
+    public const DEFAULT_LOCALE = 'en_US';
 
     /**
      * The translators collection
      *
      * @var \Cake\I18n\TranslatorRegistry|null
      */
-    protected static $_collection;
+    protected static ?TranslatorRegistry $_collection = null;
 
     /**
      * The environment default locale
      *
-     * @var string
+     * @var string|null
      */
-    protected static $_defaultLocale;
+    protected static ?string $_defaultLocale = null;
 
     /**
      * Returns the translators collection instance. It can be used
-     * for getting specific translators based of their name and locale
+     * for getting specific translators based on their name and locale
      * or to configure some aspect of future translations that are not yet constructed.
      *
-     * @return \Cake\I18n\TranslatorRegistry The translators collection.
+     * @return \Cake\I18n\TranslatorRegistry The translator collection.
      */
-    public static function translators()
+    public static function translators(): TranslatorRegistry
     {
         if (static::$_collection !== null) {
             return static::$_collection;
         }
 
         static::$_collection = new TranslatorRegistry(
-            new PackageLocator,
+            new PackageLocator(),
             new FormatterLocator([
-                'sprintf' => function () {
-                    return new SprintfFormatter();
-                },
-                'default' => function () {
-                    return new IcuFormatter();
-                },
+                'default' => IcuFormatter::class,
+                'sprintf' => SprintfFormatter::class,
             ]),
-            new TranslatorFactory,
-            static::getLocale()
+            static::getLocale(),
         );
 
-        if (class_exists('Cake\Cache\Cache')) {
-            static::$_collection->setCacher(Cache::engine('_cake_core_'));
+        if (class_exists(Cache::class)) {
+            try {
+                $pool = Cache::pool('_cake_translations_');
+            } catch (InvalidArgumentException) {
+                $pool = Cache::pool('_cake_core_');
+                deprecationWarning(
+                    '5.1.0',
+                    'Cache config `_cake_core_` is deprecated. Use `_cake_translations_` instead',
+                );
+            }
+            static::$_collection->setCacher($pool);
         }
 
         return static::$_collection;
-    }
-
-    /**
-     * Returns an instance of a translator that was configured for the name and passed
-     * locale. If no locale is passed then it takes the value returned by the `getLocale()` method.
-     *
-     * This method can be used to configure future translators, this is achieved by passing a callable
-     * as the last argument of this function.
-     *
-     * ### Example:
-     *
-     * ```
-     *  I18n::setTranslator('default', function () {
-     *      $package = new \Aura\Intl\Package();
-     *      $package->setMessages([
-     *          'Cake' => 'Gâteau'
-     *      ]);
-     *      return $package;
-     *  }, 'fr_FR');
-     *
-     *  $translator = I18n::translator('default', 'fr_FR');
-     *  echo $translator->translate('Cake');
-     * ```
-     *
-     * You can also use the `Cake\I18n\MessagesFileLoader` class to load a specific
-     * file from a folder. For example for loading a `my_translations.po` file from
-     * the `src/Locale/custom` folder, you would do:
-     *
-     * ```
-     * I18n::translator(
-     *  'default',
-     *  'fr_FR',
-     *  new MessagesFileLoader('my_translations', 'custom', 'po');
-     * );
-     * ```
-     *
-     * @deprecated 3.5 Use getTranslator() and setTranslator()
-     * @param string $name The domain of the translation messages.
-     * @param string|null $locale The locale for the translator.
-     * @param callable|null $loader A callback function or callable class responsible for
-     * constructing a translations package instance.
-     * @return \Aura\Intl\TranslatorInterface|null The configured translator.
-     */
-    public static function translator($name = 'default', $locale = null, callable $loader = null)
-    {
-        if ($loader !== null) {
-            static::setTranslator($name, $loader, $locale);
-
-            return null;
-        }
-
-        return self::getTranslator($name, $locale);
     }
 
     /**
@@ -144,7 +98,7 @@ class I18n
      *
      * ```
      *  I18n::setTranslator('default', function () {
-     *      $package = new \Aura\Intl\Package();
+     *      $package = new \Cake\I18n\Package();
      *      $package->setMessages([
      *          'Cake' => 'Gâteau'
      *      ]);
@@ -157,7 +111,7 @@ class I18n
      *
      * You can also use the `Cake\I18n\MessagesFileLoader` class to load a specific
      * file from a folder. For example for loading a `my_translations.po` file from
-     * the `src/Locale/custom` folder, you would do:
+     * the `resources/locales/custom` folder, you would do:
      *
      * ```
      * I18n::setTranslator(
@@ -168,12 +122,12 @@ class I18n
      * ```
      *
      * @param string $name The domain of the translation messages.
-     * @param callable|null $loader A callback function or callable class responsible for
+     * @param callable $loader A callback function or callable class responsible for
      *   constructing a translations package instance.
      * @param string|null $locale The locale for the translator.
      * @return void
      */
-    public static function setTranslator($name, callable $loader, $locale = null)
+    public static function setTranslator(string $name, callable $loader, ?string $locale = null): void
     {
         $locale = $locale ?: static::getLocale();
 
@@ -190,20 +144,28 @@ class I18n
      *
      * @param string $name The domain of the translation messages.
      * @param string|null $locale The locale for the translator.
-     * @return \Aura\Intl\TranslatorInterface The configured translator.
+     * @return \Cake\I18n\Translator The configured translator.
+     * @throws \Cake\I18n\Exception\I18nException
      */
-    public static function getTranslator($name = 'default', $locale = null)
+    public static function getTranslator(string $name = 'default', ?string $locale = null): Translator
     {
         $translators = static::translators();
 
+        $currentLocale = null;
         if ($locale) {
             $currentLocale = $translators->getLocale();
             $translators->setLocale($locale);
         }
 
         $translator = $translators->get($name);
+        if ($translator === null) {
+            throw new I18nException(sprintf(
+                'Translator for domain `%s` could not be found.',
+                $name,
+            ));
+        }
 
-        if (isset($currentLocale)) {
+        if ($currentLocale !== null) {
             $translators->setLocale($currentLocale);
         }
 
@@ -218,18 +180,18 @@ class I18n
      *
      * Registering loaders is useful when you need to lazily use translations in multiple
      * different locales for the same domain, and don't want to use the built-in
-     * translation service based of `gettext` files.
+     * translation service based on `gettext` files.
      *
      * Loader objects will receive two arguments: The domain name that needs to be
      * built, and the locale that is requested. These objects can assemble the messages
-     * from any source, but must return an `Aura\Intl\Package` object.
+     * from any source, but must return an `Cake\I18n\Package` object.
      *
      * ### Example:
      *
      * ```
      *  use Cake\I18n\MessagesFileLoader;
      *  I18n::config('my_domain', function ($name, $locale) {
-     *      // Load src/Locale/$locale/filename.po
+     *      // Load resources/locales/$locale/filename.po
      *      $fileLoader = new MessagesFileLoader('filename', $locale, 'po');
      *      return $fileLoader();
      *  });
@@ -238,7 +200,7 @@ class I18n
      * You can also assemble the package object yourself:
      *
      * ```
-     *  use Aura\Intl\Package;
+     *  use Cake\I18n\Package;
      *  I18n::config('my_domain', function ($name, $locale) {
      *      $package = new Package('default');
      *      $messages = (...); // Fetch messages for locale from external service.
@@ -253,31 +215,9 @@ class I18n
      * instance to be used for assembling a new translator.
      * @return void
      */
-    public static function config($name, callable $loader)
+    public static function config(string $name, callable $loader): void
     {
         static::translators()->registerLoader($name, $loader);
-    }
-
-    /**
-     * Sets the default locale to use for future translator instances.
-     * This also affects the `intl.default_locale` PHP setting.
-     *
-     * When called with no arguments it will return the currently configure
-     * locale as stored in the `intl.default_locale` PHP setting.
-     *
-     * @deprecated 3.5 Use setLocale() and getLocale().
-     * @param string|null $locale The name of the locale to set as default.
-     * @return string|null The name of the default locale.
-     */
-    public static function locale($locale = null)
-    {
-        if (!empty($locale)) {
-            static::setLocale($locale);
-
-            return null;
-        }
-
-        return self::getLocale();
     }
 
     /**
@@ -287,7 +227,7 @@ class I18n
      * @param string $locale The name of the locale to set as default.
      * @return void
      */
-    public static function setLocale($locale)
+    public static function setLocale(string $locale): void
     {
         static::getDefaultLocale();
         Locale::setDefault($locale);
@@ -297,12 +237,12 @@ class I18n
     }
 
     /**
-     * Will return the currently configure locale as stored in the
+     * Will return the currently configured locale as stored in the
      * `intl.default_locale` PHP setting.
      *
      * @return string The name of the default locale.
      */
-    public static function getLocale()
+    public static function getLocale(): string
     {
         static::getDefaultLocale();
         $current = Locale::getDefault();
@@ -315,19 +255,6 @@ class I18n
     }
 
     /**
-     * This returns the default locale before any modifications, i.e.
-     * the value as stored in the `intl.default_locale` PHP setting before
-     * any manipulation by this class.
-     *
-     * @deprecated 3.5 Use getDefaultLocale()
-     * @return string
-     */
-    public static function defaultLocale()
-    {
-        return static::getDefaultLocale();
-    }
-
-    /**
      * Returns the default locale.
      *
      * This returns the default locale before any modifications, i.e.
@@ -336,30 +263,9 @@ class I18n
      *
      * @return string
      */
-    public static function getDefaultLocale()
+    public static function getDefaultLocale(): string
     {
-        if (static::$_defaultLocale === null) {
-            static::$_defaultLocale = Locale::getDefault() ?: static::DEFAULT_LOCALE;
-        }
-
-        return static::$_defaultLocale;
-    }
-
-    /**
-     * Sets the name of the default messages formatter to use for future
-     * translator instances.
-     *
-     * By default the `default` and `sprintf` formatters are available.
-     *
-     * If called with no arguments, it will return the currently configured value.
-     *
-     * @deprecated 3.5 Use getDefaultFormatter() and setDefaultFormatter().
-     * @param string|null $name The name of the formatter to use.
-     * @return string The name of the formatter.
-     */
-    public static function defaultFormatter($name = null)
-    {
-        return static::translators()->defaultFormatter($name);
+        return static::$_defaultLocale ??= Locale::getDefault() ?: static::DEFAULT_LOCALE;
     }
 
     /**
@@ -367,20 +273,20 @@ class I18n
      *
      * @return string The name of the formatter.
      */
-    public static function getDefaultFormatter()
+    public static function getDefaultFormatter(): string
     {
         return static::translators()->defaultFormatter();
     }
 
     /**
      * Sets the name of the default messages formatter to use for future
-     * translator instances. By default the `default` and `sprintf` formatters
+     * translator instances. By default, the `default` and `sprintf` formatters
      * are available.
      *
      * @param string $name The name of the formatter to use.
      * @return void
      */
-    public static function setDefaultFormatter($name)
+    public static function setDefaultFormatter(string $name): void
     {
         static::translators()->defaultFormatter($name);
     }
@@ -391,7 +297,7 @@ class I18n
      * @param bool $enable flag to enable or disable fallback
      * @return void
      */
-    public static function useFallback($enable = true)
+    public static function useFallback(bool $enable = true): void
     {
         static::translators()->useFallback($enable);
     }
@@ -402,7 +308,7 @@ class I18n
      *
      * @return void
      */
-    public static function clear()
+    public static function clear(): void
     {
         static::$_collection = null;
     }

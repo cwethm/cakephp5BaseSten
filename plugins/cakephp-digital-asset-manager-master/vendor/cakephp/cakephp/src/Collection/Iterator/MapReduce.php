@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -23,38 +25,38 @@ use Traversable;
  * like an iterator for the original passed data after each result has been
  * processed, thus offering a transparent wrapper for results coming from any
  * source.
+ *
+ * @template-implements \IteratorAggregate<mixed>
  */
 class MapReduce implements IteratorAggregate
 {
-
     /**
-     * Holds the shuffled results that were emitted from the map
-     * phase
+     * Holds the shuffled results emitted from the map phase
      *
      * @var array
      */
-    protected $_intermediate = [];
+    protected array $_intermediate = [];
 
     /**
      * Holds the results as emitted during the reduce phase
      *
      * @var array
      */
-    protected $_result = [];
+    protected array $_result = [];
 
     /**
      * Whether the Map-Reduce routine has been executed already on the data
      *
      * @var bool
      */
-    protected $_executed = false;
+    protected bool $_executed = false;
 
     /**
      * Holds the original data that needs to be processed
      *
-     * @var \Traversable|null
+     * @var iterable
      */
-    protected $_data;
+    protected iterable $_data;
 
     /**
      * A callable that will be executed for each record in the original data
@@ -67,7 +69,7 @@ class MapReduce implements IteratorAggregate
      * A callable that will be executed for each intermediate record emitted during
      * the Map phase
      *
-     * @var callable
+     * @var callable|null
      */
     protected $_reducer;
 
@@ -76,7 +78,7 @@ class MapReduce implements IteratorAggregate
      *
      * @var int
      */
-    protected $_counter = 0;
+    protected int $_counter = 0;
 
     /**
      * Constructor
@@ -104,7 +106,7 @@ class MapReduce implements IteratorAggregate
      *  ['odd' => [1, 3, 5], 'even' => [2, 4]]
      * ```
      *
-     * @param \Traversable $data the original data to be processed
+     * @param iterable $data The original data to be processed.
      * @param callable $mapper the mapper callback. This function will receive 3 arguments.
      * The first one is the current value, second the current results key and third is
      * this class instance so you can call the result emitters.
@@ -113,7 +115,7 @@ class MapReduce implements IteratorAggregate
      * of the bucket that was created during the mapping phase and third one is an
      * instance of this class.
      */
-    public function __construct(Traversable $data, callable $mapper, callable $reducer = null)
+    public function __construct(iterable $data, callable $mapper, ?callable $reducer = null)
     {
         $this->_data = $data;
         $this->_mapper = $mapper;
@@ -124,9 +126,9 @@ class MapReduce implements IteratorAggregate
      * Returns an iterator with the end result of running the Map and Reduce
      * phases on the original data
      *
-     * @return \ArrayIterator
+     * @return \Traversable
      */
-    public function getIterator()
+    public function getIterator(): Traversable
     {
         if (!$this->_executed) {
             $this->_execute();
@@ -136,16 +138,23 @@ class MapReduce implements IteratorAggregate
     }
 
     /**
-     * Appends a new record to the bucket labelled with $key, usually as a result
+     * Appends a new record to the bucket labeled with $key, usually as a result
      * of mapping a single record from the original data.
      *
      * @param mixed $val The record itself to store in the bucket
-     * @param string $bucket the name of the bucket where to put the record
+     * @param mixed $bucket the name of the bucket where to put the record
+     * @param mixed $key An optional key to assign to the value
      * @return void
      */
-    public function emitIntermediate($val, $bucket)
+    public function emitIntermediate(mixed $val, mixed $bucket, mixed $key = null): void
     {
-        $this->_intermediate[$bucket][] = $val;
+        if ($key === null) {
+            $this->_intermediate[$bucket ?? ''][] = $val;
+
+            return;
+        }
+
+        $this->_intermediate[$bucket][$key] = $val;
     }
 
     /**
@@ -153,39 +162,40 @@ class MapReduce implements IteratorAggregate
      * for this record.
      *
      * @param mixed $val The value to be appended to the final list of results
-     * @param string|null $key and optional key to assign to the value
+     * @param mixed $key An optional key to assign to the value
      * @return void
      */
-    public function emit($val, $key = null)
+    public function emit(mixed $val, mixed $key = null): void
     {
-        $this->_result[$key === null ? $this->_counter : $key] = $val;
+        $this->_result[$key ?? $this->_counter] = $val;
         $this->_counter++;
     }
 
     /**
-     * Runs the actual Map-Reduce algorithm. This is iterate the original data
-     * and call the mapper function for each , then for each intermediate
+     * Runs the actual Map-Reduce algorithm. This iterates the original data
+     * and calls the mapper function for each record, then for each intermediate
      * bucket created during the Map phase call the reduce function.
      *
      * @return void
      * @throws \LogicException if emitIntermediate was called but no reducer function
      * was provided
      */
-    protected function _execute()
+    protected function _execute(): void
     {
         $mapper = $this->_mapper;
         foreach ($this->_data as $key => $val) {
             $mapper($val, $key, $this);
         }
-        $this->_data = null;
 
-        if (!empty($this->_intermediate) && empty($this->_reducer)) {
+        if ($this->_intermediate && $this->_reducer === null) {
             throw new LogicException('No reducer function was provided');
         }
 
         $reducer = $this->_reducer;
-        foreach ($this->_intermediate as $key => $list) {
-            $reducer($list, $key, $this);
+        if ($reducer !== null) {
+            foreach ($this->_intermediate as $key => $list) {
+                $reducer($list, $key, $this);
+            }
         }
         $this->_intermediate = [];
         $this->_executed = true;

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,12 +16,27 @@
  */
 namespace Cake\Error;
 
+use Psr\Http\Message\ResponseInterface;
+
+/**
+ * Interface ExceptionRendererInterface
+ */
 interface ExceptionRendererInterface
 {
     /**
      * Renders the response for the exception.
      *
-     * @return \Cake\Http\Response The response to be sent.
+     * @return \Psr\Http\Message\ResponseInterface|string The response to be sent.
      */
-    public function render();
+    public function render(): ResponseInterface|string;
+
+    /**
+     * Write the output to the output stream.
+     *
+     * This method is only called when exceptions are handled by a global default exception handler.
+     *
+     * @param \Psr\Http\Message\ResponseInterface|string $output Response instance or string for output.
+     * @return void
+     */
+    public function write(ResponseInterface|string $output): void;
 }

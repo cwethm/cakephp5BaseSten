@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -17,15 +19,16 @@ namespace Cake\View\Helper;
 use Cake\View\Helper;
 use Cake\View\StringTemplateTrait;
 use LogicException;
+use function Cake\Core\deprecationWarning;
 
 /**
  * BreadcrumbsHelper to register and display a breadcrumb trail for your views
  *
  * @property \Cake\View\Helper\UrlHelper $Url
+ * @extends \Cake\View\Helper<\Cake\View\View>
  */
 class BreadcrumbsHelper extends Helper
 {
-
     use StringTemplateTrait;
 
     /**
@@ -33,20 +36,20 @@ class BreadcrumbsHelper extends Helper
      *
      * @var array
      */
-    public $helpers = ['Url'];
+    protected array $helpers = ['Url'];
 
     /**
      * Default config for the helper.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
+    protected array $_defaultConfig = [
         'templates' => [
             'wrapper' => '<ul{{attrs}}>{{content}}</ul>',
             'item' => '<li{{attrs}}><a href="{{url}}"{{innerAttrs}}>{{title}}</a></li>{{separator}}',
             'itemWithoutLink' => '<li{{attrs}}><span{{innerAttrs}}>{{title}}</span></li>{{separator}}',
-            'separator' => '<li{{attrs}}><span{{innerAttrs}}>{{separator}}</span></li>'
-        ]
+            'separator' => '<li{{attrs}}><span{{innerAttrs}}>{{separator}}</span></li>',
+        ],
     ];
 
     /**
@@ -54,34 +57,39 @@ class BreadcrumbsHelper extends Helper
      *
      * @var array
      */
-    protected $crumbs = [];
+    protected array $crumbs = [];
 
     /**
      * Add a crumb to the end of the trail.
      *
-     * @param string|array $title If provided as a string, it represents the title of the crumb.
+     * @param array|string $title If provided as a string, it represents the title of the crumb.
      * Alternatively, if you want to add multiple crumbs at once, you can provide an array, with each values being a
      * single crumb. Arrays are expected to be of this form:
+     *
      * - *title* The title of the crumb
      * - *link* The link of the crumb. If not provided, no link will be made
      * - *options* Options of the crumb. See description of params option of this method.
-     * @param string|array|null $url URL of the crumb. Either a string, an array of route params to pass to
+     *
+     * @param array|string|null $url URL of the crumb. Either a string, an array of route params to pass to
      * Url::build() or null / empty if the crumb does not have a link.
-     * @param array $options Array of options. These options will be used as attributes HTML attribute the crumb will
+     * @param array<string, mixed> $options Array of options. These options will be used as HTML attributes the crumb will
      * be rendered in (a <li> tag by default). It accepts two special keys:
+     *
      * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
-     * the link)
+     *   the link)
      * - *templateVars*: Specific template vars in case you override the templates provided.
      * @return $this
      */
-    public function add($title, $url = null, array $options = [])
+    public function add(array|string $title, array|string|null $url = null, array $options = [])
     {
         if (is_array($title)) {
-            foreach ($title as $crumb) {
-                $this->crumbs[] = $crumb + ['title' => '', 'url' => null, 'options' => []];
-            }
+            deprecationWarning(
+                '5.3.0',
+                'Passing an array as the first argument to BreadcrumbsHelper::add() is deprecated. ' .
+                'Use addMany() instead.',
+            );
 
-            return $this;
+            return $this->addMany($title, $options);
         }
 
         $this->crumbs[] = compact('title', 'url', 'options');
@@ -90,34 +98,60 @@ class BreadcrumbsHelper extends Helper
     }
 
     /**
-     * Prepend a crumb to the start of the queue.
+     * Add multiple crumbs to the end of the trail.
      *
-     * @param string $title If provided as a string, it represents the title of the crumb.
-     * Alternatively, if you want to add multiple crumbs at once, you can provide an array, with each values being a
-     * single crumb. Arrays are expected to be of this form:
-     * - *title* The title of the crumb
-     * - *link* The link of the crumb. If not provided, no link will be made
-     * - *options* Options of the crumb. See description of params option of this method.
-     * @param string|array|null $url URL of the crumb. Either a string, an array of route params to pass to
-     * Url::build() or null / empty if the crumb does not have a link.
-     * @param array $options Array of options. These options will be used as attributes HTML attribute the crumb will
-     * be rendered in (a <li> tag by default). It accepts two special keys:
+     * @param array<array{title?: string, url?: array|string|null, options?: array<string, mixed>}> $crumbs Array of crumbs to add.
+     * @param array<string, mixed> $options Shared options for all crumbs. These options will be used as defaults
+     * for each crumb, with individual crumb options taking precedence. These options will be used as attributes
+     * HTML attribute the crumb will be rendered in (a <li> tag by default). It accepts two special keys:
+     *
      * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
-     * the link)
+     *   the link)
      * - *templateVars*: Specific template vars in case you override the templates provided.
      * @return $this
      */
-    public function prepend($title, $url = null, array $options = [])
+    public function addMany(array $crumbs, array $options = [])
+    {
+        foreach ($crumbs as $crumb) {
+            $crumb += ['title' => '', 'url' => null, 'options' => []];
+            $crumb['options'] += $options;
+            $this->crumbs[] = $crumb;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Prepend a crumb to the start of the queue.
+     *
+     * @param array|string $title If provided as a string, it represents the title of the crumb.
+     * Alternatively, if you want to add multiple crumbs at once, you can provide an array, with each values being a
+     * single crumb. Arrays are expected to be of this form:
+     *
+     * - *title* The title of the crumb
+     * - *link* The link of the crumb. If not provided, no link will be made
+     * - *options* Options of the crumb. See description of params option of this method.
+     *
+     * @param array|string|null $url URL of the crumb. Either a string, an array of route params to pass to
+     * Url::build() or null / empty if the crumb does not have a link.
+     * @param array<string, mixed> $options Array of options. These options will be used as HTML attributes the crumb will
+     * be rendered in (a <li> tag by default). It accepts two special keys:
+     *
+     * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
+     *   the link)
+     * - *templateVars*: Specific template vars in case you override the templates provided.
+     * @return $this
+     */
+    public function prepend(array|string $title, array|string|null $url = null, array $options = [])
     {
         if (is_array($title)) {
-            $crumbs = [];
-            foreach ($title as $crumb) {
-                $crumbs[] = $crumb + ['title' => '', 'url' => null, 'options' => []];
-            }
+            deprecationWarning(
+                '5.3.0',
+                'Passing an array as the first argument to BreadcrumbsHelper::prepend() is deprecated. ' .
+                'Use prependMany() instead.',
+            );
 
-            array_splice($this->crumbs, 0, 0, $crumbs);
-
-            return $this;
+            return $this->prependMany($title, $options);
         }
 
         array_unshift($this->crumbs, compact('title', 'url', 'options'));
@@ -126,28 +160,58 @@ class BreadcrumbsHelper extends Helper
     }
 
     /**
+     * Prepend multiple crumbs to the start of the queue.
+     *
+     * @param array<array{title?: string, url?: array|string|null, options?: array<string, mixed>}> $crumbs Array of crumbs to prepend.
+     * @param array<string, mixed> $options Shared options for all crumbs. These options will be used as defaults
+     * for each crumb, with individual crumb options taking precedence. These options will be used as attributes
+     * HTML attribute the crumb will be rendered in (a <li> tag by default). It accepts two special keys:
+     *
+     * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
+     *   the link)
+     * - *templateVars*: Specific template vars in case you override the templates provided.
+     * @return $this
+     */
+    public function prependMany(array $crumbs, array $options = [])
+    {
+        $prepend = [];
+        foreach ($crumbs as $crumb) {
+            $crumb += ['title' => '', 'url' => null, 'options' => []];
+            $crumb['options'] += $options;
+            $prepend[] = $crumb;
+        }
+
+        array_splice($this->crumbs, 0, 0, $prepend);
+
+        return $this;
+    }
+
+    /**
      * Insert a crumb at a specific index.
      *
      * If the index already exists, the new crumb will be inserted,
-     * and the existing element will be shifted one index greater.
-     * If the index is out of bounds, it will throw an exception.
+     * before the existing element, shifting the existing element one index
+     * greater than before.
+     *
+     * If the index is out of bounds, an exception will be thrown.
      *
      * @param int $index The index to insert at.
      * @param string $title Title of the crumb.
-     * @param string|array|null $url URL of the crumb. Either a string, an array of route params to pass to
+     * @param array|string|null $url URL of the crumb. Either a string, an array of route params to pass to
      * Url::build() or null / empty if the crumb does not have a link.
-     * @param array $options Array of options. These options will be used as attributes HTML attribute the crumb will
+     * @param array<string, mixed> $options Array of options. These options will be used as HTML attributes the crumb will
      * be rendered in (a <li> tag by default). It accepts two special keys:
+     *
      * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
-     * the link)
+     *   the link)
      * - *templateVars*: Specific template vars in case you override the templates provided.
      * @return $this
-     * @throws LogicException In case the index is out of bound
+     * @throws \LogicException In case the index is out of bound
      */
-    public function insertAt($index, $title, $url = null, array $options = [])
+    public function insertAt(int $index, string $title, array|string|null $url = null, array $options = [])
     {
-        if (!isset($this->crumbs[$index])) {
-            throw new LogicException(sprintf("No crumb could be found at index '%s'", $index));
+        if (!isset($this->crumbs[$index]) && $index !== count($this->crumbs)) {
+            throw new LogicException(sprintf('No crumb could be found at index `%s`.', $index));
         }
 
         array_splice($this->crumbs, $index, 0, [compact('title', 'url', 'options')]);
@@ -163,22 +227,27 @@ class BreadcrumbsHelper extends Helper
      *
      * @param string $matchingTitle The title of the crumb you want to insert this one before.
      * @param string $title Title of the crumb.
-     * @param string|array|null $url URL of the crumb. Either a string, an array of route params to pass to
+     * @param array|string|null $url URL of the crumb. Either a string, an array of route params to pass to
      * Url::build() or null / empty if the crumb does not have a link.
-     * @param array $options Array of options. These options will be used as attributes HTML attribute the crumb will
+     * @param array<string, mixed> $options Array of options. These options will be used as HTML attributes the crumb will
      * be rendered in (a <li> tag by default). It accepts two special keys:
+     *
      * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
-     * the link)
+     *   the link)
      * - *templateVars*: Specific template vars in case you override the templates provided.
      * @return $this
-     * @throws LogicException In case the matching crumb can not be found
+     * @throws \LogicException In case the matching crumb can not be found
      */
-    public function insertBefore($matchingTitle, $title, $url = null, array $options = [])
-    {
+    public function insertBefore(
+        string $matchingTitle,
+        string $title,
+        array|string|null $url = null,
+        array $options = [],
+    ) {
         $key = $this->findCrumb($matchingTitle);
 
         if ($key === null) {
-            throw new LogicException(sprintf("No crumb matching '%s' could be found.", $matchingTitle));
+            throw new LogicException(sprintf('No crumb matching `%s` could be found.', $matchingTitle));
         }
 
         return $this->insertAt($key, $title, $url, $options);
@@ -192,22 +261,27 @@ class BreadcrumbsHelper extends Helper
      *
      * @param string $matchingTitle The title of the crumb you want to insert this one after.
      * @param string $title Title of the crumb.
-     * @param string|array|null $url URL of the crumb. Either a string, an array of route params to pass to
+     * @param array|string|null $url URL of the crumb. Either a string, an array of route params to pass to
      * Url::build() or null / empty if the crumb does not have a link.
-     * @param array $options Array of options. These options will be used as attributes HTML attribute the crumb will
+     * @param array<string, mixed> $options Array of options. These options will be used as HTML attributes the crumb will
      * be rendered in (a <li> tag by default). It accepts two special keys:
+     *
      * - *innerAttrs*: An array that allows you to define attributes for the inner element of the crumb (by default, to
-     * the link)
+     *   the link)
      * - *templateVars*: Specific template vars in case you override the templates provided.
      * @return $this
-     * @throws LogicException In case the matching crumb can not be found.
+     * @throws \LogicException In case the matching crumb can not be found.
      */
-    public function insertAfter($matchingTitle, $title, $url = null, array $options = [])
-    {
+    public function insertAfter(
+        string $matchingTitle,
+        string $title,
+        array|string|null $url = null,
+        array $options = [],
+    ) {
         $key = $this->findCrumb($matchingTitle);
 
         if ($key === null) {
-            throw new LogicException(sprintf("No crumb matching '%s' could be found.", $matchingTitle));
+            throw new LogicException(sprintf('No crumb matching `%s` could be found.', $matchingTitle));
         }
 
         return $this->insertAt($key + 1, $title, $url, $options);
@@ -218,7 +292,7 @@ class BreadcrumbsHelper extends Helper
      *
      * @return array
      */
-    public function getCrumbs()
+    public function getCrumbs(): array
     {
         return $this->crumbs;
     }
@@ -238,18 +312,20 @@ class BreadcrumbsHelper extends Helper
     /**
      * Renders the breadcrumbs trail.
      *
-     * @param array $attributes Array of attributes applied to the `wrapper` template. Accepts the `templateVars` key to
+     * @param array<string, mixed> $attributes Array of attributes applied to the `wrapper` template. Accepts the `templateVars` key to
      * allow the insertion of custom template variable in the template.
-     * @param array $separator Array of attributes for the `separator` template.
+     * @param array<string, mixed> $separator Array of attributes for the `separator` template.
      * Possible properties are :
+     *
      * - *separator* The string to be displayed as a separator
      * - *templateVars* Allows the insertion of custom template variable in the template
      * - *innerAttrs* To provide attributes in case your separator is divided in two elements.
+     *
      * All other properties will be converted as HTML attributes and will replace the *attrs* key in the template.
      * If you use the default for this option (empty), it will not render a separator.
      * @return string The breadcrumbs trail
      */
-    public function render(array $attributes = [], array $separator = [])
+    public function render(array $attributes = [], array $separator = []): string
     {
         if (!$this->crumbs) {
             return '';
@@ -267,7 +343,7 @@ class BreadcrumbsHelper extends Helper
 
             $separator['attrs'] = $templater->formatAttributes(
                 $separator,
-                ['innerAttrs', 'separator']
+                ['innerAttrs', 'separator'],
             );
 
             $separatorString = $this->formatTemplate('separator', $separator);
@@ -292,27 +368,25 @@ class BreadcrumbsHelper extends Helper
                 'title' => $title,
                 'url' => $url,
                 'separator' => '',
-                'templateVars' => isset($options['templateVars']) ? $options['templateVars'] : []
+                'templateVars' => $options['templateVars'] ?? [],
             ];
 
             if (!$url) {
                 $template = 'itemWithoutLink';
             }
 
-            if ($separatorString && $key !== ($crumbsCount - 1)) {
+            if ($separatorString && $key !== $crumbsCount - 1) {
                 $templateParams['separator'] = $separatorString;
             }
 
             $crumbTrail .= $this->formatTemplate($template, $templateParams);
         }
 
-        $crumbTrail = $this->formatTemplate('wrapper', [
+        return $this->formatTemplate('wrapper', [
             'content' => $crumbTrail,
             'attrs' => $templater->formatAttributes($attributes, ['templateVars']),
-            'templateVars' => isset($attributes['templateVars']) ? $attributes['templateVars'] : []
+            'templateVars' => $attributes['templateVars'] ?? [],
         ]);
-
-        return $crumbTrail;
     }
 
     /**
@@ -322,7 +396,7 @@ class BreadcrumbsHelper extends Helper
      * @param string $title Title to find.
      * @return int|null Index of the crumb found, or null if it can not be found.
      */
-    protected function findCrumb($title)
+    protected function findCrumb(string $title): ?int
     {
         foreach ($this->crumbs as $key => $crumb) {
             if ($crumb['title'] === $title) {

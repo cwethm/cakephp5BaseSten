@@ -1,74 +1,98 @@
 <?php
+declare(strict_types=1);
+
 /**
- * CakePHP(tm) : Rapid Development Framework (http://cakephp.org)
- * Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
+ * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
+ * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
  *
  * Licensed under The MIT License
  * For full copyright and license information, please see the LICENSE.txt
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright     Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
- * @link          http://cakephp.org CakePHP(tm) Project
+ * @copyright     Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
+ * @link          https://cakephp.org CakePHP(tm) Project
  * @since         3.5.0
- * @license       http://www.opensource.org/licenses/mit-license.php MIT License
+ * @license       https://www.opensource.org/licenses/mit-license.php MIT License
  */
 namespace Cake\Console;
 
-use Cake\Console\CommandCollection;
-use Cake\Console\CommandCollectionAwareInterface;
-use Cake\Console\ConsoleIo;
+use Cake\Command\VersionCommand;
+use Cake\Console\Command\HelpCommand;
+use Cake\Console\Exception\MissingOptionException;
 use Cake\Console\Exception\StopException;
-use Cake\Console\Shell;
 use Cake\Core\ConsoleApplicationInterface;
-use Cake\Event\EventManagerTrait;
-use Cake\Shell\HelpShell;
-use Cake\Shell\VersionShell;
+use Cake\Core\ContainerApplicationInterface;
+use Cake\Core\EventAwareApplicationInterface;
+use Cake\Core\PluginApplicationInterface;
+use Cake\Event\EventDispatcherInterface;
+use Cake\Event\EventDispatcherTrait;
+use Cake\Event\EventManager;
+use Cake\Event\EventManagerInterface;
+use Cake\Routing\Router;
+use Cake\Routing\RoutingApplicationInterface;
 use Cake\Utility\Inflector;
-use RuntimeException;
 
 /**
  * Run CLI commands for the provided application.
+ *
+ * @implements \Cake\Event\EventDispatcherInterface<\Cake\Core\ConsoleApplicationInterface>
  */
-class CommandRunner
+class CommandRunner implements EventDispatcherInterface
 {
-    use EventManagerTrait;
+    /**
+     * @use \Cake\Event\EventDispatcherTrait<\Cake\Core\ConsoleApplicationInterface>
+     */
+    use EventDispatcherTrait;
 
     /**
      * The application console commands are being run for.
      *
      * @var \Cake\Core\ConsoleApplicationInterface
      */
-    protected $app;
+    protected ConsoleApplicationInterface $app;
+
+    /**
+     * The application console commands are being run for.
+     *
+     * @var \Cake\Console\CommandFactoryInterface|null
+     */
+    protected ?CommandFactoryInterface $factory = null;
 
     /**
      * The root command name. Defaults to `cake`.
      *
      * @var string
      */
-    protected $root;
+    protected string $root;
 
     /**
      * Alias mappings.
      *
-     * @var array
+     * @var array<string, string>
      */
-    protected $aliases = [];
+    protected array $aliases = [
+        '--version' => 'version',
+        '--help' => 'help',
+        '-h' => 'help',
+        '-v' => 'help',
+        '--verbose' => 'help',
+    ];
 
     /**
      * Constructor
      *
      * @param \Cake\Core\ConsoleApplicationInterface $app The application to run CLI commands for.
      * @param string $root The root command name to be removed from argv.
+     * @param \Cake\Console\CommandFactoryInterface|null $factory Command factory instance.
      */
-    public function __construct(ConsoleApplicationInterface $app, $root = 'cake')
-    {
+    public function __construct(
+        ConsoleApplicationInterface $app,
+        string $root = 'cake',
+        ?CommandFactoryInterface $factory = null,
+    ) {
         $this->app = $app;
         $this->root = $root;
-        $this->aliases = [
-            '--version' => 'version',
-            '--help' => 'help',
-            '-h' => 'help',
-        ];
+        $this->factory = $factory;
     }
 
     /**
@@ -84,7 +108,7 @@ class CommandRunner
      * $runner->setAliases(['--version' => 'version']);
      * ```
      *
-     * @param array $aliases The map of aliases to replace.
+     * @param array<string, string> $aliases The map of aliases to replace.
      * @return $this
      */
     public function setAliases(array $aliases)
@@ -105,52 +129,122 @@ class CommandRunner
      * - Run the requested command.
      *
      * @param array $argv The arguments from the CLI environment.
-     * @param \Cake\Console\ConsoleIo $io The ConsoleIo instance. Used primarily for testing.
+     * @param \Cake\Console\ConsoleIo|null $io The ConsoleIo instance. Used primarily for testing.
      * @return int The exit code of the command.
-     * @throws \RuntimeException
      */
-    public function run(array $argv, ConsoleIo $io = null)
+    public function run(array $argv, ?ConsoleIo $io = null): int
     {
-        $this->app->bootstrap();
+        assert($argv !== [], 'Cannot run any commands. No arguments received.');
+
+        $this->bootstrap();
+
+        if ($this->app instanceof EventAwareApplicationInterface) {
+            $eventManager = $this->getEventManager();
+            $eventManager = $this->app->events($eventManager);
+            $eventManager = $this->app->pluginEvents($eventManager);
+            $this->setEventManager($eventManager);
+        }
 
         $commands = new CommandCollection([
-            'version' => VersionShell::class,
-            'help' => HelpShell::class,
+            'help' => HelpCommand::class,
         ]);
+        if (class_exists(VersionCommand::class)) {
+            $commands->add('version', VersionCommand::class);
+        }
         $commands = $this->app->console($commands);
-        if (!($commands instanceof CommandCollection)) {
-            $type = is_object($commands) ? get_class($commands) : gettype($commands);
-            throw new RuntimeException(
-                "The application's `console` method did not return a CommandCollection." .
-                " Got '{$type}' instead."
-            );
+
+        if ($this->app instanceof PluginApplicationInterface) {
+            $commands = $this->app->pluginConsole($commands);
         }
         $this->dispatchEvent('Console.buildCommands', ['commands' => $commands]);
+        $this->loadRoutes();
 
-        if (empty($argv)) {
-            throw new RuntimeException("Cannot run any commands. No arguments received.");
-        }
         // Remove the root executable segment
         array_shift($argv);
 
         $io = $io ?: new ConsoleIo();
-        $shell = $this->getShell($io, $commands, array_shift($argv));
+
+        /** @var array{string|null, array} $resolved */
+        $resolved = $this->longestCommandName($commands, $argv);
+        [$name, $argv] = $resolved;
+
+        // If -v/--verbose is used as command, preserve it as flag for help command
+        if ($name === '-v' || $name === '--verbose') {
+            $argv = array_merge([$name], $argv);
+            $name = 'help';
+        }
+
+        // Check if this is a command prefix (e.g., "cache" has subcommands like "cache clear")
+        // Show help for that prefix instead of running the base command
+        if ($name !== null && !$commands->has($name) && $this->hasCommandsWithPrefix($commands, $name)) {
+            $argv = array_merge([$name], $argv);
+            $name = 'help';
+        }
 
         try {
-            $shell->initialize();
-            $result = $shell->runCommand($argv, true);
-        } catch (StopException $e) {
-            return $e->getCode();
+            $name = $this->resolveName($commands, $io, $name);
+        } catch (MissingOptionException $e) {
+            $io->error($e->getFullMessage());
+
+            return CommandInterface::CODE_ERROR;
         }
 
-        if ($result === null || $result === true) {
-            return Shell::CODE_SUCCESS;
+        $command = $this->getCommand($io, $commands, $name);
+        $result = $this->runCommand($command, $argv, $io);
+
+        if ($result === null) {
+            return CommandInterface::CODE_SUCCESS;
         }
-        if (is_int($result)) {
+        if ($result >= 0 && $result <= 255) {
             return $result;
         }
 
-        return Shell::CODE_ERROR;
+        return CommandInterface::CODE_ERROR;
+    }
+
+    /**
+     * Application bootstrap wrapper.
+     *
+     * Calls the application's `bootstrap()` hook. After the application the
+     * plugins are bootstrapped.
+     *
+     * @return void
+     */
+    protected function bootstrap(): void
+    {
+        $this->app->bootstrap();
+        if ($this->app instanceof PluginApplicationInterface) {
+            $this->app->pluginBootstrap();
+        }
+    }
+
+    /**
+     * Get the application's event manager or the global one.
+     *
+     * @return \Cake\Event\EventManagerInterface
+     */
+    public function getEventManager(): EventManagerInterface
+    {
+        if ($this->app instanceof PluginApplicationInterface) {
+            return $this->app->getEventManager();
+        }
+
+        return EventManager::instance();
+    }
+
+    /**
+     * Get/set the application's event manager.
+     *
+     * @param \Cake\Event\EventManagerInterface $eventManager The event manager to set.
+     * @return $this
+     */
+    public function setEventManager(EventManagerInterface $eventManager)
+    {
+        if ($this->app instanceof EventDispatcherInterface) {
+            $this->app->setEventManager($eventManager);
+        }
+
+        return $this;
     }
 
     /**
@@ -159,31 +253,17 @@ class CommandRunner
      * @param \Cake\Console\ConsoleIo $io The IO wrapper for the created shell class.
      * @param \Cake\Console\CommandCollection $commands The command collection to find the shell in.
      * @param string $name The command name to find
-     * @return \Cake\Console\Shell
+     * @return \Cake\Console\CommandInterface
      */
-    protected function getShell(ConsoleIo $io, CommandCollection $commands, $name)
+    protected function getCommand(ConsoleIo $io, CommandCollection $commands, string $name): CommandInterface
     {
-        if (!$name) {
-            $io->err('<error>No command provided. Choose one of the available commands.</error>', 2);
-            $name = 'help';
-        }
-        if (isset($this->aliases[$name])) {
-            $name = $this->aliases[$name];
-        }
-        if (!$commands->has($name)) {
-            $name = Inflector::underscore($name);
-        }
-        if (!$commands->has($name)) {
-            throw new RuntimeException(
-                "Unknown command `{$this->root} {$name}`." .
-                " Run `{$this->root} --help` to get the list of valid commands."
-            );
-        }
         $instance = $commands->get($name);
         if (is_string($instance)) {
-            $instance = $this->createShell($instance, $io);
+            $instance = $this->createCommand($instance);
         }
-        $instance->setRootName($this->root);
+
+        $instance->setName("{$this->root} {$name}");
+
         if ($instance instanceof CommandCollectionAwareInterface) {
             $instance->setCommandCollection($commands);
         }
@@ -192,14 +272,150 @@ class CommandRunner
     }
 
     /**
-     * The wrapper for creating shell instances.
+     * Build the longest command name that exists in the collection
      *
-     * @param string $className Shell class name.
-     * @param \Cake\Console\ConsoleIo $io The IO wrapper for the created shell class.
-     * @return \Cake\Console\Shell
+     * Build the longest command name that matches a
+     * defined command. This will traverse a maximum of 3 tokens.
+     *
+     * @param \Cake\Console\CommandCollection $commands The command collection to check.
+     * @param array $argv The CLI arguments.
+     * @return array An array of the resolved name and modified argv.
      */
-    protected function createShell($className, ConsoleIo $io)
+    protected function longestCommandName(CommandCollection $commands, array $argv): array
     {
-        return new $className($io);
+        for ($i = 3; $i > 1; $i--) {
+            $parts = array_slice($argv, 0, $i);
+            $name = implode(' ', $parts);
+            if ($commands->has($name)) {
+                return [$name, array_slice($argv, $i)];
+            }
+
+            $firstChar = $name[0] ?? '';
+            if ($firstChar === strtoupper($firstChar) && str_contains($name, '.')) {
+                $underName = Inflector::underscore($name);
+                if ($commands->has($underName)) {
+                    return [$underName, array_slice($argv, $i)];
+                }
+            }
+        }
+        $name = array_shift($argv);
+
+        return [$name, $argv];
+    }
+
+    /**
+     * Resolve the command name into a name that exists in the collection.
+     *
+     * Apply backwards compatible inflections and aliases.
+     * Will step forward up to 3 tokens in $argv to generate
+     * a command name in the CommandCollection. More specific
+     * command names take precedence over less specific ones.
+     *
+     * @param \Cake\Console\CommandCollection $commands The command collection to check.
+     * @param \Cake\Console\ConsoleIo $io ConsoleIo object for errors.
+     * @param string|null $name The name from the CLI args.
+     * @return string The resolved name.
+     * @throws \Cake\Console\Exception\MissingOptionException
+     */
+    protected function resolveName(CommandCollection $commands, ConsoleIo $io, ?string $name): string
+    {
+        if (!$name) {
+            $io->error('No command provided. Choose one of the available commands.', 2);
+            $name = 'help';
+        }
+        $name = $this->aliases[$name] ?? $name;
+        if (!$commands->has($name)) {
+            $name = Inflector::underscore($name);
+        }
+        if (!$commands->has($name)) {
+            throw new MissingOptionException(
+                "Unknown command `{$this->root} {$name}`. " .
+                "Run `{$this->root} --help` to get the list of commands.",
+                $name,
+                $commands->keys(),
+            );
+        }
+
+        return $name;
+    }
+
+    /**
+     * Check if there are commands that start with the given prefix.
+     *
+     * @param \Cake\Console\CommandCollection $commands The command collection.
+     * @param string $prefix The prefix to check.
+     * @return bool True if commands with this prefix exist.
+     */
+    protected function hasCommandsWithPrefix(CommandCollection $commands, string $prefix): bool
+    {
+        foreach ($commands->keys() as $name) {
+            if (str_starts_with($name, $prefix . ' ')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Execute a Command class.
+     *
+     * @param \Cake\Console\CommandInterface $command The command to run.
+     * @param array $argv The CLI arguments to invoke.
+     * @param \Cake\Console\ConsoleIo $io The console io
+     * @return int|null Exit code
+     */
+    protected function runCommand(CommandInterface $command, array $argv, ConsoleIo $io): ?int
+    {
+        try {
+            if ($command instanceof EventDispatcherInterface) {
+                $command->setEventManager($this->getEventManager());
+            }
+
+            return $command->run($argv, $io);
+        } catch (StopException $e) {
+            return $e->getCode();
+        }
+    }
+
+    /**
+     * The wrapper for creating command instances.
+     *
+     * @param string $className Command class name.
+     * @return \Cake\Console\CommandInterface
+     */
+    protected function createCommand(string $className): CommandInterface
+    {
+        if (!$this->factory) {
+            $container = null;
+            if ($this->app instanceof ContainerApplicationInterface) {
+                $container = $this->app->getContainer();
+            }
+
+            $this->factory = new CommandFactory($container);
+            $container?->add(CommandFactoryInterface::class, $this->factory);
+        }
+
+        return $this->factory->create($className);
+    }
+
+    /**
+     * Ensure that the application's routes are loaded.
+     *
+     * Console commands and shells often need to generate URLs.
+     *
+     * @return void
+     */
+    protected function loadRoutes(): void
+    {
+        if (!($this->app instanceof RoutingApplicationInterface)) {
+            return;
+        }
+        $builder = Router::createRouteBuilder('/');
+
+        $this->app->routes($builder);
+        if ($this->app instanceof PluginApplicationInterface) {
+            $this->app->pluginRoutes($builder);
+        }
     }
 }

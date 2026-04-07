@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,11 +16,18 @@
  */
 namespace Cake\View\Helper;
 
+use Cake\Core\Exception\CakeException;
+use Cake\Datasource\Paging\PaginatedInterface;
+use Cake\Datasource\Paging\SortField;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
 use Cake\View\Helper;
+use Cake\View\StringTemplate;
 use Cake\View\StringTemplateTrait;
 use Cake\View\View;
+use InvalidArgumentException;
+use function Cake\Core\h;
+use function Cake\I18n\__;
 
 /**
  * Pagination Helper class for easy generation of pagination links.
@@ -29,11 +38,11 @@ use Cake\View\View;
  * @property \Cake\View\Helper\NumberHelper $Number
  * @property \Cake\View\Helper\HtmlHelper $Html
  * @property \Cake\View\Helper\FormHelper $Form
- * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html
+ * @link https://book.cakephp.org/5/en/views/helpers/paginator.html
+ * @extends \Cake\View\Helper<\Cake\View\View>
  */
 class PaginatorHelper extends Helper
 {
-
     use StringTemplateTrait;
 
     /**
@@ -41,7 +50,7 @@ class PaginatorHelper extends Helper
      *
      * @var array
      */
-    public $helpers = ['Url', 'Number', 'Html', 'Form'];
+    protected array $helpers = ['Url', 'Number', 'Html', 'Form'];
 
     /**
      * Default config for this class
@@ -51,23 +60,29 @@ class PaginatorHelper extends Helper
      * The values that may be specified are:
      *
      * - `url` Url of the action. See Router::url()
-     * - `url['sort']` the key that the recordset is sorted.
-     * - `url['direction']` Direction of the sorting (default: 'asc').
-     * - `url['page']` Page number to use in links.
-     * - `model` The name of the model.
+     * - `url['?']['sort']` the key that the recordset is sorted.
+     * - `url['?']['direction']` Direction of the sorting (default: 'asc').
+     * - `url['?']['page']` Page number to use in links.
      * - `escape` Defines if the title field for the link should be escaped (default: true).
+     * - `sortFormat` Format for sort URLs: 'separate' (default, ?sort=x&direction=y) or 'combined' (?sort=x-y).
+     * - `routePlaceholders` An array specifying which paging params should be
+     *   passed as route placeholders instead of query string parameters. The array
+     *   can have values `'sort'`, `'direction'`, `'page'`.
      *
      * Templates: the templates used by this class
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
-        'options' => [],
+    protected array $_defaultConfig = [
+        'params' => [],
+        'options' => [
+            'sortFormat' => 'separate',
+        ],
         'templates' => [
             'nextActive' => '<li class="next"><a rel="next" href="{{url}}">{{text}}</a></li>',
-            'nextDisabled' => '<li class="next disabled"><a href="" onclick="return false;">{{text}}</a></li>',
+            'nextDisabled' => '<li class="next disabled"><a>{{text}}</a></li>',
             'prevActive' => '<li class="prev"><a rel="prev" href="{{url}}">{{text}}</a></li>',
-            'prevDisabled' => '<li class="prev disabled"><a href="" onclick="return false;">{{text}}</a></li>',
+            'prevDisabled' => '<li class="prev disabled"><a>{{text}}</a></li>',
             'counterRange' => '{{start}} - {{end}} of {{count}}',
             'counterPages' => '{{page}} of {{pages}}',
             'first' => '<li class="first"><a href="{{url}}">{{text}}</a></li>',
@@ -80,179 +95,141 @@ class PaginatorHelper extends Helper
             'sortDesc' => '<a class="desc" href="{{url}}">{{text}}</a>',
             'sortAscLocked' => '<a class="asc locked" href="{{url}}">{{text}}</a>',
             'sortDescLocked' => '<a class="desc locked" href="{{url}}">{{text}}</a>',
-        ]
+        ],
     ];
 
     /**
-     * Default model of the paged sets
+     * Paginated results
      *
-     * @var string
+     * @var \Cake\Datasource\Paging\PaginatedInterface<array-key, mixed>|null
      */
-    protected $_defaultModel;
+    protected ?PaginatedInterface $paginated = null;
 
     /**
      * Constructor. Overridden to merge passed args with URL options.
      *
-     * @param \Cake\View\View $View The View this helper is being attached to.
-     * @param array $config Configuration settings for the helper.
+     * @param \Cake\View\View $view The View this helper is being attached to.
+     * @param array<string, mixed> $config Configuration settings for the helper.
      */
-    public function __construct(View $View, array $config = [])
+    public function __construct(View $view, array $config = [])
     {
-        parent::__construct($View, $config);
+        parent::__construct($view, $config);
 
-        $query = $this->request->getQueryParams();
+        $query = $this->_View->getRequest()->getQueryParams();
         unset($query['page'], $query['limit'], $query['sort'], $query['direction']);
         $this->setConfig(
             'options.url',
-            array_merge($this->request->getParam('pass'), ['?' => $query])
+            array_merge($this->_View->getRequest()->getParam('pass', []), ['?' => $query]),
         );
     }
 
     /**
-     * Gets the current paging parameters from the resultset for the given model
+     * Set paginated results.
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
-     * @return array The array of paging parameters for the paginated resultset.
+     * @param \Cake\Datasource\Paging\PaginatedInterface<array-key, mixed> $paginated Instance to use.
+     * @param array<string, mixed> $options Options array.
+     * @return void
      */
-    public function params($model = null)
+    public function setPaginated(PaginatedInterface $paginated, array $options = []): void
     {
-        if (empty($model)) {
-            $model = $this->defaultModel();
-        }
-        if (!$this->request->getParam('paging') || !$this->request->getParam('paging.' . $model)) {
-            return [];
+        $this->paginated = $paginated;
+        $this->options($options);
+    }
+
+    /**
+     * Get pagination instance.
+     *
+     * @return \Cake\Datasource\Paging\PaginatedInterface<array-key, mixed>
+     */
+    protected function paginated(): PaginatedInterface
+    {
+        if (!isset($this->paginated)) {
+            foreach ($this->_View->getVars() as $name) {
+                $value = $this->_View->get($name);
+                if ($value instanceof PaginatedInterface) {
+                    $this->paginated = $value;
+                }
+            }
         }
 
-        return $this->request->getParam('paging.' . $model);
+        if (!isset($this->paginated)) {
+            throw new CakeException('You must set a pagination instance using `setPaginated()` first');
+        }
+
+        return $this->paginated;
+    }
+
+    /**
+     * Gets the current paging parameters from the result set for the given model
+     *
+     * @return array The array of paging parameters for the paginated result set.
+     */
+    public function params(): array
+    {
+        return $this->getConfig('params') + $this->paginated()->pagingParams();
     }
 
     /**
      * Convenience access to any of the paginator params.
      *
      * @param string $key Key of the paginator params array to retrieve.
-     * @param string|null $model Optional model name. Uses the default if none is specified.
      * @return mixed Content of the requested param.
      */
-    public function param($key, $model = null)
+    public function param(string $key): mixed
     {
-        $params = $this->params($model);
-        if (!isset($params[$key])) {
-            return null;
-        }
-
-        return $params[$key];
+        return $this->params()[$key] ?? null;
     }
 
     /**
      * Sets default options for all pagination links
      *
-     * @param array $options Default options for pagination links.
+     * @param array<string, mixed> $options Default options for pagination links.
      *   See PaginatorHelper::$options for list of keys.
      * @return void
      */
-    public function options(array $options = [])
+    public function options(array $options = []): void
     {
         if (!empty($options['paging'])) {
-            if (!$this->request->getParam('paging')) {
-                $this->request->params['paging'] = [];
-            }
-            $this->request->params['paging'] = $options['paging'] + $this->request->getParam('paging');
+            $this->_config['params'] = $options['paging'];
             unset($options['paging']);
         }
-        $model = $this->defaultModel();
 
-        if (!empty($options[$model])) {
-            if (!$this->request->getParam('paging.' . $model)) {
-                $this->request->params['paging'][$model] = [];
-            }
-            $this->request->params['paging'][$model] = $options[$model] + $this->request->getParam('paging.' . $model);
-            unset($options[$model]);
-        }
         $this->_config['options'] = array_filter($options + $this->_config['options']);
         if (empty($this->_config['options']['url'])) {
             $this->_config['options']['url'] = [];
-        }
-        if (!empty($this->_config['options']['model'])) {
-            $this->defaultModel($this->_config['options']['model']);
         }
     }
 
     /**
      * Gets the current page of the recordset for the given model
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
      * @return int The current page number of the recordset.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#checking-the-pagination-state
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#checking-the-pagination-state
      */
-    public function current($model = null)
+    public function current(): int
     {
-        $params = $this->params($model);
-
-        if (isset($params['page'])) {
-            return $params['page'];
-        }
-
-        return 1;
+        return $this->paginated()->currentPage();
     }
 
     /**
      * Gets the total number of pages in the recordset for the given model.
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
-     * @return int The total pages for the recordset.
+     * @return int|null The total pages for the recordset.
      */
-    public function total($model = null)
+    public function total(): ?int
     {
-        $params = $this->params($model);
-
-        if (isset($params['pageCount'])) {
-            return $params['pageCount'];
-        }
-
-        return 0;
-    }
-
-    /**
-     * Gets the current key by which the recordset is sorted
-     *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
-     * @param array $options Options for pagination links. See #options for list of keys.
-     * @return string|null The name of the key by which the recordset is being sorted, or
-     *  null if the results are not currently sorted.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-sort-links
-     */
-    public function sortKey($model = null, array $options = [])
-    {
-        if (empty($options)) {
-            $options = $this->params($model);
-        }
-        if (!empty($options['sort'])) {
-            return $options['sort'];
-        }
-
-        return null;
+        return $this->paginated()->pageCount();
     }
 
     /**
      * Gets the current direction the recordset is sorted
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
-     * @param array $options Options for pagination links. See #options for list of keys.
      * @return string The direction by which the recordset is being sorted, or
      *  null if the results are not currently sorted.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-sort-links
      */
-    public function sortDir($model = null, array $options = [])
+    protected function sortDir(): string
     {
-        $dir = null;
-
-        if (empty($options)) {
-            $options = $this->params($model);
-        }
-
-        if (isset($options['direction'])) {
-            $dir = strtolower($options['direction']);
-        }
+        $dir = strtolower((string)$this->param('direction'));
 
         if ($dir === 'desc') {
             return 'desc';
@@ -264,13 +241,13 @@ class PaginatorHelper extends Helper
     /**
      * Generate an active/inactive link for next/prev methods.
      *
-     * @param string|bool $text The enabled text for the link.
-     * @param bool $enabled Whether or not the enabled/disabled version should be created.
-     * @param array $options An array of options from the calling method.
-     * @param array $templates An array of templates with the 'active' and 'disabled' keys.
+     * @param string|false $text The enabled text for the link.
+     * @param bool $enabled Whether the enabled/disabled version should be created.
+     * @param array<string, mixed> $options An array of options from the calling method.
+     * @param array<string, mixed> $templates An array of templates with the 'active' and 'disabled' keys.
      * @return string Generated HTML
      */
-    protected function _toggledLink($text, $enabled, $options, $templates)
+    protected function _toggledLink(string|false $text, bool $enabled, array $options, array $templates): string
     {
         $template = $templates['active'];
         if (!$enabled) {
@@ -284,7 +261,7 @@ class PaginatorHelper extends Helper
         $text = $options['escape'] ? h($text) : $text;
 
         $templater = $this->templater();
-        $newTemplates = !empty($options['templates']) ? $options['templates'] : false;
+        $newTemplates = $options['templates'] ?? false;
         if ($newTemplates) {
             $templater->push();
             $templateMethod = is_string($options['templates']) ? 'load' : 'add';
@@ -302,13 +279,11 @@ class PaginatorHelper extends Helper
 
             return $out;
         }
-        $paging = $this->params($options['model']);
 
-        $url = array_merge(
+        $url = $this->generateUrl(
+            ['page' => $this->paginated()->currentPage() + $options['step']],
             $options['url'],
-            ['page' => $paging['page'] + $options['step']]
         );
-        $url = $this->generateUrl($url, $options['model']);
 
         $out = $templater->format($template, [
             'url' => $url,
@@ -331,35 +306,32 @@ class PaginatorHelper extends Helper
      *   defaults to the same text at the active link. Setting to false will cause
      *   this method to return ''.
      * - `escape` Whether you want the contents html entity encoded, defaults to true
-     * - `model` The model to use, defaults to PaginatorHelper::defaultModel()
      * - `url` An array of additional URL options to use for link generation.
      * - `templates` An array of templates, or template file name containing the
      *   templates you'd like to use when generating the link for previous page.
      *   The helper's original templates will be restored once prev() is done.
      *
      * @param string $title Title for the link. Defaults to '<< Previous'.
-     * @param array $options Options for pagination link. See above for list of keys.
+     * @param array<string, mixed> $options Options for pagination link. See above for list of keys.
      * @return string A "previous" link or a disabled link.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-jump-links
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-jump-links
      */
-    public function prev($title = '<< Previous', array $options = [])
+    public function prev(string $title = '<< Previous', array $options = []): string
     {
         $defaults = [
             'url' => [],
-            'model' => $this->defaultModel(),
             'disabledTitle' => $title,
             'escape' => true,
         ];
         $options += $defaults;
         $options['step'] = -1;
 
-        $enabled = $this->hasPrev($options['model']);
         $templates = [
             'active' => 'prevActive',
-            'disabled' => 'prevDisabled'
+            'disabled' => 'prevDisabled',
         ];
 
-        return $this->_toggledLink($title, $enabled, $options, $templates);
+        return $this->_toggledLink($title, $this->hasPrev(), $options, $templates);
     }
 
     /**
@@ -371,35 +343,32 @@ class PaginatorHelper extends Helper
      *   defaults to the same text at the active link. Setting to false will cause
      *   this method to return ''.
      * - `escape` Whether you want the contents html entity encoded, defaults to true
-     * - `model` The model to use, defaults to PaginatorHelper::defaultModel()
      * - `url` An array of additional URL options to use for link generation.
      * - `templates` An array of templates, or template file name containing the
      *   templates you'd like to use when generating the link for next page.
      *   The helper's original templates will be restored once next() is done.
      *
      * @param string $title Title for the link. Defaults to 'Next >>'.
-     * @param array $options Options for pagination link. See above for list of keys.
+     * @param array<string, mixed> $options Options for pagination link. See above for list of keys.
      * @return string A "next" link or $disabledTitle text if the link is disabled.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-jump-links
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-jump-links
      */
-    public function next($title = 'Next >>', array $options = [])
+    public function next(string $title = 'Next >>', array $options = []): string
     {
         $defaults = [
             'url' => [],
-            'model' => $this->defaultModel(),
             'disabledTitle' => $title,
             'escape' => true,
         ];
         $options += $defaults;
         $options['step'] = 1;
 
-        $enabled = $this->hasNext($options['model']);
         $templates = [
             'active' => 'nextActive',
-            'disabled' => 'nextDisabled'
+            'disabled' => 'nextDisabled',
         ];
 
-        return $this->_toggledLink($title, $enabled, $options, $templates);
+        return $this->_toggledLink($title, $this->hasNext(), $options, $templates);
     }
 
     /**
@@ -409,60 +378,80 @@ class PaginatorHelper extends Helper
      * ### Options:
      *
      * - `escape` Whether you want the contents html entity encoded, defaults to true.
-     * - `model` The model to use, defaults to PaginatorHelper::defaultModel().
      * - `direction` The default direction to use when this link isn't active.
      * - `lock` Lock direction. Will only use the default direction then, defaults to false.
      *
      * @param string $key The name of the key that the recordset should be sorted.
-     * @param string|null $title Title for the link. If $title is null $key will be used
-     *   for the title and will be generated by inflection.
-     * @param array $options Options for sorting link. See above for list of keys.
-     * @return string A link sorting default by 'asc'. If the resultset is sorted 'asc' by the specified
+     * @param array<string, mixed>|string|null $title Title for the link. If $title is null $key will be used
+     *   for the title and will be generated by inflection. It can also be an array
+     *   with keys `asc` and `desc` for specifying separate titles based on the direction.
+     * @param array<string, mixed> $options Options for sorting link. See above for list of keys.
+     * @return string A link sorting default by 'asc'. If the result set is sorted 'asc' by the specified
      *  key the returned link will sort by 'desc'.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-sort-links
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-sort-links
      */
-    public function sort($key, $title = null, array $options = [])
+    public function sort(string $key, array|string|null $title = null, array $options = []): string
     {
-        $options += ['url' => [], 'model' => null, 'escape' => true];
+        $options += ['url' => [], 'escape' => true];
         $url = $options['url'];
         unset($options['url']);
 
-        if (empty($title)) {
+        if (!$title) {
             $title = $key;
 
-            if (strpos($title, '.') !== false) {
+            if (str_contains($title, '.')) {
                 $title = str_replace('.', ' ', $title);
             }
 
-            $title = __(Inflector::humanize(preg_replace('/_id$/', '', $title)));
+            $title = __(Inflector::humanize((string)preg_replace('/_id$/', '', $title)));
         }
+
+        if (!isset($options['direction']) || !isset($options['lock'])) {
+            $sortableFields = $this->param('sortableFields');
+            if ($sortableFields && isset($sortableFields[$key])) {
+                $fieldConfig = $sortableFields[$key];
+
+                // Handle array of SortField objects
+                if (is_array($fieldConfig) && isset($fieldConfig[0]) && $fieldConfig[0] instanceof SortField) {
+                    $sortField = $fieldConfig[0];
+
+                    if (!isset($options['direction'])) {
+                        // Get the default direction (asc if not set, or the locked direction)
+                        $options['direction'] = $sortField->getDirection(SortField::ASC, false);
+                    }
+                    if (!isset($options['lock'])) {
+                        $options['lock'] = $sortField->isLocked();
+                    }
+                }
+            }
+        }
+
         $defaultDir = isset($options['direction']) ? strtolower($options['direction']) : 'asc';
         unset($options['direction']);
 
-        $locked = isset($options['lock']) ? $options['lock'] : false;
+        $locked = $options['lock'] ?? false;
         unset($options['lock']);
 
-        $sortKey = $this->sortKey($options['model']);
-        $defaultModel = $this->defaultModel();
-        $model = $options['model'] ?: $defaultModel;
-        list($table, $field) = explode('.', $key . '.');
+        $sortKey = (string)$this->param('sort');
+        $alias = $this->param('alias');
+        [$table, $field] = explode('.', $key . '.');
         if (!$field) {
             $field = $table;
-            $table = $model;
+            $table = $alias;
         }
         $isSorted = (
             $sortKey === $table . '.' . $field ||
-            $sortKey === $model . '.' . $key ||
-            $table . '.' . $field === $model . '.' . $sortKey
+            $sortKey === $alias . '.' . $key ||
+            $table . '.' . $field === $alias . '.' . $sortKey
         );
 
         $template = 'sort';
         $dir = $defaultDir;
         if ($isSorted) {
             if ($locked) {
-                $template = $dir === 'asc' ? 'sortDescLocked' : 'sortAscLocked';
+                $template = $dir === 'asc' ? 'sortAscLocked' : 'sortDescLocked';
             } else {
-                $dir = $this->sortDir($options['model']) === 'asc' ? 'desc' : 'asc';
+                $dir = $this->sortDir() === 'asc' ? 'desc' : 'asc';
                 $template = $dir === 'asc' ? 'sortDesc' : 'sortAsc';
             }
         }
@@ -470,14 +459,16 @@ class PaginatorHelper extends Helper
             $title = $title[$dir];
         }
 
-        $url = array_merge(
-            ['sort' => $key, 'direction' => $dir],
-            $url,
-            ['order' => null]
-        );
+        $sortFormat = $this->getConfig('options.sortFormat', 'separate');
+        if ($sortFormat === 'combined') {
+            $paging = ['sort' => $key . '-' . $dir, 'direction' => null, 'page' => 1];
+        } else {
+            $paging = ['sort' => $key, 'direction' => $dir, 'page' => 1];
+        }
+
         $vars = [
             'text' => $options['escape'] ? h($title) : $title,
-            'url' => $this->generateUrl($url, $options['model']),
+            'url' => $this->generateUrl($paging, $url),
         ];
 
         return $this->templater()->format($template, $vars);
@@ -492,224 +483,201 @@ class PaginatorHelper extends Helper
      *    escaped afterwards before being displayed.
      * - `fullBase`: If true, the full base URL will be prepended to the result
      *
-     * @param array $options Pagination/URL options array
-     * @param string|null $model Which model to paginate on
-     * @param array|bool $urlOptions Array of options or bool `fullBase` for BC reasons.
-     * @return string By default, returns a full pagination URL string for use in non-standard contexts (i.e. JavaScript)
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#generating-pagination-urls
+     * @param array<string, mixed> $options Pagination options.
+     * @param array $url URL.
+     * @param array<string, mixed> $urlOptions Array of options
+     * @return string By default, returns a full pagination URL string for use
+     *   in non-standard contexts (i.e. JavaScript)
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#generating-pagination-urls
      */
-    public function generateUrl(array $options = [], $model = null, $urlOptions = false)
-    {
-        if (!is_array($urlOptions)) {
-            $urlOptions = ['fullBase' => $urlOptions];
-        }
+    public function generateUrl(
+        array $options = [],
+        array $url = [],
+        array $urlOptions = [],
+    ): string {
         $urlOptions += [
             'escape' => true,
-            'fullBase' => false
+            'fullBase' => false,
         ];
 
-        return $this->Url->build($this->generateUrlParams($options, $model), $urlOptions);
+        return $this->Url->build($this->generateUrlParams($options, $url), $urlOptions);
     }
 
     /**
      * Merges passed URL options with current pagination state to generate a pagination URL.
      *
-     * @param array $options Pagination/URL options array
-     * @param string|null $model Which model to paginate on
+     * @param array<string, mixed> $options Pagination/URL options array
+     * @param array $url URL.
      * @return array An array of URL parameters
      */
-    public function generateUrlParams(array $options = [], $model = null)
+    public function generateUrlParams(array $options = [], array $url = []): array
     {
-        $paging = $this->params($model);
-        $paging += ['page' => null, 'sort' => null, 'direction' => null, 'limit' => null];
+        $paging = $this->params();
+        $paging += ['currentPage' => null, 'sort' => null, 'direction' => null, 'limit' => null];
+        $paging['page'] = $paging['currentPage'];
+        unset($paging['currentPage']);
 
-        $url = [
-            'page' => $paging['page'],
-            'limit' => $paging['limit'],
-            'sort' => $paging['sort'],
-            'direction' => $paging['direction'],
-        ];
-
-        if (!empty($this->_config['options']['url'])) {
-            $key = implode('.', array_filter(['options.url', Hash::get($paging, 'scope', null)]));
-            $url = array_merge($url, Hash::get($this->_config, $key, []));
-        }
-
-        $url = array_filter($url, function ($value) {
-            return ($value || is_numeric($value));
-        });
-        $url = array_merge($url, $options);
-
-        if (!empty($url['page']) && $url['page'] == 1) {
-            $url['page'] = false;
-        }
-        if (isset($paging['sortDefault'], $paging['directionDefault'], $url['sort'], $url['direction']) &&
-            $url['sort'] === $paging['sortDefault'] &&
-            $url['direction'] === $paging['directionDefault']
+        if (
+            !empty($paging['sort'])
+            && !empty($options['sort'])
+            && !str_contains($options['sort'], '.')
         ) {
-            $url['sort'] = $url['direction'] = null;
+            $paging['sort'] = $this->_removeAlias($paging['sort']);
+        }
+        if (
+            !empty($paging['sortDefault'])
+            && !empty($options['sort'])
+            && !str_contains($options['sort'], '.')
+        ) {
+            $paging['sortDefault'] = $this->_removeAlias($paging['sortDefault'], $this->param('alias'));
         }
 
+        $options += array_intersect_key(
+            $paging,
+            ['page' => null, 'limit' => null, 'sort' => null, 'direction' => null],
+        );
+
+        if (!empty($options['page']) && $options['page'] === 1) {
+            $options['page'] = null;
+        }
+
+        if (
+            isset($paging['sortDefault'], $paging['directionDefault'], $options['sort'], $options['direction'])
+            && $options['sort'] === $paging['sortDefault']
+            && strtolower($options['direction']) === strtolower($paging['directionDefault'])
+        ) {
+            $options['sort'] = $options['direction'] = null;
+        }
+        $baseUrl = $this->_config['options']['url'] ?? [];
         if (!empty($paging['scope'])) {
             $scope = $paging['scope'];
-            $currentParams = $this->_config['options']['url'];
-            // Merge existing query parameters in the scope.
-            if (isset($currentParams['?'][$scope]) && is_array($currentParams['?'][$scope])) {
-                $url += $currentParams['?'][$scope];
-                unset($currentParams['?'][$scope]);
+            if (isset($baseUrl['?'][$scope]) && is_array($baseUrl['?'][$scope])) {
+                $options += $baseUrl['?'][$scope];
+                unset($baseUrl['?'][$scope]);
             }
-            $url = [$scope => $url] + $currentParams;
-            if (empty($url[$scope]['page'])) {
-                unset($url[$scope]['page']);
-            }
+            $options = [$scope => $options];
         }
+
+        if ($baseUrl) {
+            $url = Hash::merge($url, $baseUrl);
+        }
+
+        $url['?'] ??= [];
+
+        if (!empty($this->_config['options']['routePlaceholders'])) {
+            $placeholders = array_flip($this->_config['options']['routePlaceholders']);
+            $url += array_intersect_key($options, $placeholders);
+            $url['?'] += array_diff_key($options, $placeholders);
+        } else {
+            $url['?'] += $options;
+        }
+
+        $url['?'] = Hash::filter($url['?']);
 
         return $url;
     }
 
     /**
+     * Remove alias if needed.
+     *
+     * @param string $field Current field
+     * @return string Unaliased field if applicable
+     */
+    protected function _removeAlias(string $field, ?string $alias = null): string
+    {
+        $currentModel = $alias ?: $this->param('alias');
+
+        if (!str_contains($field, '.')) {
+            return $field;
+        }
+
+        [$alias, $currentField] = explode('.', $field);
+
+        if ($alias === $currentModel) {
+            return $currentField;
+        }
+
+        return $field;
+    }
+
+    /**
      * Returns true if the given result set is not at the first page
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
      * @return bool True if the result set is not at the first page.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#checking-the-pagination-state
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#checking-the-pagination-state
      */
-    public function hasPrev($model = null)
+    public function hasPrev(): bool
     {
-        return $this->_hasPage($model, 'prev');
+        return $this->paginated()->hasPrevPage();
     }
 
     /**
      * Returns true if the given result set is not at the last page
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
      * @return bool True if the result set is not at the last page.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#checking-the-pagination-state
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#checking-the-pagination-state
      */
-    public function hasNext($model = null)
+    public function hasNext(): bool
     {
-        return $this->_hasPage($model, 'next');
+        return $this->paginated()->hasNextPage();
     }
 
     /**
      * Returns true if the given result set has the page number given by $page
      *
-     * @param string|null $model Optional model name. Uses the default if none is specified.
      * @param int $page The page number - if not set defaults to 1.
      * @return bool True if the given result set has the specified page number.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#checking-the-pagination-state
+     * @throws \InvalidArgumentException
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#checking-the-pagination-state
      */
-    public function hasPage($model = null, $page = 1)
+    public function hasPage(int $page = 1): bool
     {
-        if (is_numeric($model)) {
-            $page = $model;
-            $model = null;
-        }
-        $paging = $this->params($model);
-        if ($paging === []) {
-            return false;
-        }
-
-        return $page <= $paging['pageCount'];
+        return $page <= $this->paginated()->pageCount();
     }
 
     /**
-     * Does $model have $page in its range?
-     *
-     * @param string $model Model name to get parameters for.
-     * @param int $page Page number you are checking.
-     * @return bool Whether model has $page
-     */
-    protected function _hasPage($model, $page)
-    {
-        $params = $this->params($model);
-
-        return !empty($params) && $params[$page . 'Page'];
-    }
-
-    /**
-     * Gets or sets the default model of the paged sets
-     *
-     * @param string|null $model Model name to set
-     * @return string|null Model name or null if the pagination isn't initialized.
-     */
-    public function defaultModel($model = null)
-    {
-        if ($model !== null) {
-            $this->_defaultModel = $model;
-        }
-        if ($this->_defaultModel) {
-            return $this->_defaultModel;
-        }
-        if (!$this->request->getParam('paging')) {
-            return null;
-        }
-        list($this->_defaultModel) = array_keys($this->request->getParam('paging'));
-
-        return $this->_defaultModel;
-    }
-
-    /**
-     * Returns a counter string for the paged result set
+     * Returns a counter string for the paged result set.
      *
      * ### Options
      *
-     * - `model` The model to use, defaults to PaginatorHelper::defaultModel();
-     * - `format` The format string you want to use, defaults to 'pages' Which generates output like '1 of 5'
-     *    set to 'range' to generate output like '1 - 3 of 13'. Can also be set to a custom string, containing
-     *    the following placeholders `{{page}}`, `{{pages}}`, `{{current}}`, `{{count}}`, `{{model}}`, `{{start}}`, `{{end}}` and any
-     *    custom content you would like.
-     *
-     * @param string|array $options Options for the counter string. See #options for list of keys.
-     *   If string it will be used as format.
+     * @param string $format The format string you want to use, defaults to 'pages' Which generates output like '1 of 5'
+     *   set to 'range' to generate output like '1 - 3 of 13'. Can also be set to a custom string, containing the
+     *   following placeholders `{{page}}`, `{{pages}}`, `{{current}}`, `{{count}}`, `{{model}}`, `{{start}}`, `{{end}}`
+     *   and any custom content you would like.
      * @return string Counter string.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-a-page-counter
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-a-page-counter
      */
-    public function counter($options = [])
+    public function counter(string $format = 'pages'): string
     {
-        if (is_string($options)) {
-            $options = ['format' => $options];
-        }
-
-        $options += [
-            'model' => $this->defaultModel(),
-            'format' => 'pages',
-        ];
-
-        $paging = $this->params($options['model']);
+        $paging = $this->params();
         if (!$paging['pageCount']) {
             $paging['pageCount'] = 1;
         }
-        $start = 0;
-        if ($paging['count'] >= 1) {
-            $start = (($paging['page'] - 1) * $paging['perPage']) + 1;
-        }
-        $end = $start + $paging['perPage'] - 1;
-        if ($paging['count'] < $end) {
-            $end = $paging['count'];
-        }
 
-        switch ($options['format']) {
+        switch ($format) {
             case 'range':
             case 'pages':
-                $template = 'counter' . ucfirst($options['format']);
+                $template = 'counter' . ucfirst($format);
                 break;
             default:
                 $template = 'counterCustom';
-                $this->templater()->add([$template => $options['format']]);
+                $this->templater()->add([$template => $format]);
         }
-        $map = array_map([$this->Number, 'format'], [
-            'page' => $paging['page'],
-            'pages' => $paging['pageCount'],
-            'current' => $paging['current'],
-            'count' => $paging['count'],
-            'start' => $start,
-            'end' => $end
+        $map = array_map($this->Number->format(...), [
+            'page' => (int)$paging['currentPage'],
+            'pages' => (int)$paging['pageCount'],
+            'current' => (int)$paging['count'],
+            'count' => (int)$paging['totalCount'],
+            'start' => (int)$paging['start'],
+            'end' => (int)$paging['end'],
         ]);
 
-        $map += [
-            'model' => strtolower(Inflector::humanize(Inflector::tableize($options['model'])))
-        ];
+        $alias = $this->param('alias');
+        if ($alias) {
+            $map += [
+                'model' => strtolower(Inflector::humanize(Inflector::tableize($alias))),
+            ];
+        }
 
         return $this->templater()->format($template, $map);
     }
@@ -728,7 +696,6 @@ class PaginatorHelper extends Helper
      *
      * - `before` Content to be inserted before the numbers, but after the first links.
      * - `after` Content to be inserted after the numbers, but before the last links.
-     * - `model` Model to create numbers for, defaults to PaginatorHelper::defaultModel()
      * - `modulus` How many numbers to include on either side of the current page, defaults to 8.
      *    Set to `false` to disable and to show all numbers.
      * - `first` Whether you want first links generated, set to an integer to define the number of 'first'
@@ -746,21 +713,21 @@ class PaginatorHelper extends Helper
      * and the number of pages exceed the modulus. For example if you have 25 pages, and use the first/last
      * options and a modulus of 8, ellipsis content will be inserted after the first and last link sets.
      *
-     * @param array $options Options for the numbers.
-     * @return string|false Numbers string.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-page-number-links
+     * @param array<string, mixed> $options Options for the numbers.
+     * @return string Numbers string.
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-page-number-links
      */
-    public function numbers(array $options = [])
+    public function numbers(array $options = []): string
     {
         $defaults = [
-            'before' => null, 'after' => null, 'model' => $this->defaultModel(),
-            'modulus' => 8, 'first' => null, 'last' => null, 'url' => []
+            'before' => null, 'after' => null,
+            'modulus' => 8, 'first' => null, 'last' => null, 'url' => [],
         ];
         $options += $defaults;
 
-        $params = (array)$this->params($options['model']) + ['page' => 1];
+        $params = $this->params() + ['currentPage' => 1];
         if ($params['pageCount'] <= 1) {
-            return false;
+            return '';
         }
 
         $templater = $this->templater();
@@ -786,15 +753,19 @@ class PaginatorHelper extends Helper
     /**
      * Calculates the start and end for the pagination numbers.
      *
-     * @param array $params Params from the numbers() method.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $params Params from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return array An array with the start and end numbers.
+     * @phpstan-return array{0: int, 1: int}
      */
-    protected function _getNumbersStartAndEnd($params, $options)
+    protected function _getNumbersStartAndEnd(array $params, array $options): array
     {
         $half = (int)($options['modulus'] / 2);
-        $end = max(1 + $options['modulus'], $params['page'] + $half);
-        $start = min($params['pageCount'] - $options['modulus'], $params['page'] - $half - $options['modulus'] % 2);
+        $end = max(1 + $options['modulus'], $params['currentPage'] + $half);
+        $start = min(
+            $params['pageCount'] - $options['modulus'],
+            $params['currentPage'] - $half - $options['modulus'] % 2,
+        );
 
         if ($options['first']) {
             $first = is_int($options['first']) ? $options['first'] : 1;
@@ -812,8 +783,8 @@ class PaginatorHelper extends Helper
             }
         }
 
-        $end = min($params['pageCount'], $end);
-        $start = max(1, $start);
+        $end = (int)min($params['pageCount'], $end);
+        $start = (int)max(1, $start);
 
         return [$start, $end];
     }
@@ -822,15 +793,14 @@ class PaginatorHelper extends Helper
      * Formats a number for the paginator number output.
      *
      * @param \Cake\View\StringTemplate $templater StringTemplate instance.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return string
      */
-    protected function _formatNumber($templater, $options)
+    protected function _formatNumber(StringTemplate $templater, array $options): string
     {
-        $url = array_merge($options['url'], ['page' => $options['page']]);
         $vars = [
             'text' => $options['text'],
-            'url' => $this->generateUrl($url, $options['model']),
+            'url' => $this->generateUrl(['page' => $options['page']], $options['url']),
         ];
 
         return $templater->format('number', $vars);
@@ -840,52 +810,48 @@ class PaginatorHelper extends Helper
      * Generates the numbers for the paginator numbers() method.
      *
      * @param \Cake\View\StringTemplate $templater StringTemplate instance.
-     * @param array $params Params from the numbers() method.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $params Params from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return string Markup output.
      */
-    protected function _modulusNumbers($templater, $params, $options)
+    protected function _modulusNumbers(StringTemplate $templater, array $params, array $options): string
     {
         $out = '';
         $ellipsis = $templater->format('ellipsis', []);
 
-        list($start, $end) = $this->_getNumbersStartAndEnd($params, $options);
+        [$start, $end] = $this->_getNumbersStartAndEnd($params, $options);
 
         $out .= $this->_firstNumber($ellipsis, $params, $start, $options);
         $out .= $options['before'];
 
-        for ($i = $start; $i < $params['page']; $i++) {
+        for ($i = $start; $i < $params['currentPage']; $i++) {
             $out .= $this->_formatNumber($templater, [
                 'text' => $this->Number->format($i),
                 'page' => $i,
-                'model' => $options['model'],
                 'url' => $options['url'],
             ]);
         }
 
-        $url = array_merge($options['url'], ['page' => $params['page']]);
         $out .= $templater->format('current', [
-            'text' => $this->Number->format($params['page']),
-            'url' => $this->generateUrl($url, $options['model']),
+            'text' => $this->Number->format((string)$params['currentPage']),
+            'url' => $this->generateUrl(['page' => $params['currentPage']], $options['url']),
         ]);
 
-        $start = $params['page'] + 1;
+        $start = (int)$params['currentPage'] + 1;
         $i = $start;
         while ($i < $end) {
             $out .= $this->_formatNumber($templater, [
                 'text' => $this->Number->format($i),
                 'page' => $i,
-                'model' => $options['model'],
                 'url' => $options['url'],
             ]);
             $i++;
         }
 
-        if ($end != $params['page']) {
+        if ($end !== $params['currentPage']) {
             $out .= $this->_formatNumber($templater, [
                 'text' => $this->Number->format($i),
                 'page' => $end,
-                'model' => $options['model'],
                 'url' => $options['url'],
             ]);
         }
@@ -899,18 +865,18 @@ class PaginatorHelper extends Helper
     /**
      * Generates the first number for the paginator numbers() method.
      *
-     * @param \Cake\View\StringTemplate $ellipsis StringTemplate instance.
-     * @param array $params Params from the numbers() method.
+     * @param string $ellipsis Ellipsis character.
+     * @param array<string, mixed> $params Params from the numbers() method.
      * @param int $start Start number.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return string Markup output.
      */
-    protected function _firstNumber($ellipsis, $params, $start, $options)
+    protected function _firstNumber(string $ellipsis, array $params, int $start, array $options): string
     {
         $out = '';
         $first = is_int($options['first']) ? $options['first'] : 0;
         if ($options['first'] && $start > 1) {
-            $offset = ($start <= $first) ? $start - 1 : $options['first'];
+            $offset = $start <= $first ? $start - 1 : $options['first'];
             $out .= $this->first($offset, $options);
             if ($first < $start - 1) {
                 $out .= $ellipsis;
@@ -923,18 +889,18 @@ class PaginatorHelper extends Helper
     /**
      * Generates the last number for the paginator numbers() method.
      *
-     * @param \Cake\View\StringTemplate $ellipsis StringTemplate instance.
-     * @param array $params Params from the numbers() method.
+     * @param string $ellipsis Ellipsis character.
+     * @param array<string, mixed> $params Params from the numbers() method.
      * @param int $end End number.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return string Markup output.
      */
-    protected function _lastNumber($ellipsis, $params, $end, $options)
+    protected function _lastNumber(string $ellipsis, array $params, int $end, array $options): string
     {
         $out = '';
         $last = is_int($options['last']) ? $options['last'] : 0;
         if ($options['last'] && $end < $params['pageCount']) {
-            $offset = ($params['pageCount'] < $end + $last) ? $params['pageCount'] - $end : $options['last'];
+            $offset = $params['pageCount'] < $end + $last ? $params['pageCount'] - $end : $options['last'];
             if ($offset <= $options['last'] && $params['pageCount'] - $end > $last) {
                 $out .= $ellipsis;
             }
@@ -948,25 +914,25 @@ class PaginatorHelper extends Helper
      * Generates the numbers for the paginator numbers() method.
      *
      * @param \Cake\View\StringTemplate $templater StringTemplate instance.
-     * @param array $params Params from the numbers() method.
-     * @param array $options Options from the numbers() method.
+     * @param array<string, mixed> $params Params from the numbers() method.
+     * @param array<string, mixed> $options Options from the numbers() method.
      * @return string Markup output.
      */
-    protected function _numbers($templater, $params, $options)
+    protected function _numbers(StringTemplate $templater, array $params, array $options): string
     {
         $out = '';
         $out .= $options['before'];
+
         for ($i = 1; $i <= $params['pageCount']; $i++) {
-            $url = array_merge($options['url'], ['page' => $i]);
-            if ($i == $params['page']) {
+            if ($i === $params['currentPage']) {
                 $out .= $templater->format('current', [
-                    'text' => $this->Number->format($params['page']),
-                    'url' => $this->generateUrl($url, $options['model']),
+                    'text' => $this->Number->format($params['currentPage']),
+                    'url' => $this->generateUrl(['page' => $i], $options['url']),
                 ]);
             } else {
                 $vars = [
                     'text' => $this->Number->format($i),
-                    'url' => $this->generateUrl($url, $options['model']),
+                    'url' => $this->generateUrl(['page' => $i], $options['url']),
                 ];
                 $out .= $templater->format('number', $vars);
             }
@@ -994,45 +960,40 @@ class PaginatorHelper extends Helper
      *
      * ### Options:
      *
-     * - `model` The model to use defaults to PaginatorHelper::defaultModel()
-     * - `escape` Whether or not to HTML escape the text.
+     * - `escape` Whether to HTML escape the text.
      * - `url` An array of additional URL options to use for link generation.
      *
      * @param string|int $first if string use as label for the link. If numeric, the number of page links
      *   you want at the beginning of the range.
-     * @param array $options An array of options.
-     * @return string|false Numbers string.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-jump-links
+     * @param array<string, mixed> $options An array of options.
+     * @return string Numbers string.
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-jump-links
      */
-    public function first($first = '<< first', array $options = [])
+    public function first(string|int $first = '<< first', array $options = []): string
     {
         $options += [
             'url' => [],
-            'model' => $this->defaultModel(),
-            'escape' => true
+            'escape' => true,
         ];
 
-        $params = $this->params($options['model']);
-
-        if ($params['pageCount'] <= 1) {
-            return false;
+        if ($this->paginated()->pageCount() <= 1) {
+            return '';
         }
 
         $out = '';
 
-        if (is_int($first) && $params['page'] >= $first) {
+        if (is_int($first) && $this->paginated()->currentPage() >= $first) {
             for ($i = 1; $i <= $first; $i++) {
-                $url = array_merge($options['url'], ['page' => $i]);
                 $out .= $this->templater()->format('number', [
-                    'url' => $this->generateUrl($url, $options['model']),
-                    'text' => $this->Number->format($i)
+                    'url' => $this->generateUrl(['page' => $i], $options['url']),
+                    'text' => $this->Number->format($i),
                 ]);
             }
-        } elseif ($params['page'] > 1 && is_string($first)) {
+        } elseif ($this->paginated()->currentPage() > 1 && is_string($first)) {
             $first = $options['escape'] ? h($first) : $first;
             $out .= $this->templater()->format('first', [
-                'url' => $this->generateUrl(['page' => 1], $options['model']),
-                'text' => $first
+                'url' => $this->generateUrl(['page' => 1], $options['url']),
+                'text' => $first,
             ]);
         }
 
@@ -1056,44 +1017,43 @@ class PaginatorHelper extends Helper
      *
      * ### Options:
      *
-     * - `model` The model to use defaults to PaginatorHelper::defaultModel()
-     * - `escape` Whether or not to HTML escape the text.
+     * - `escape` Whether to HTML escape the text.
      * - `url` An array of additional URL options to use for link generation.
      *
      * @param string|int $last if string use as label for the link, if numeric print page numbers
-     * @param array $options Array of options
-     * @return string|false Numbers string.
-     * @link https://book.cakephp.org/3.0/en/views/helpers/paginator.html#creating-jump-links
+     * @param array<string, mixed> $options Array of options
+     * @return string Numbers string.
+     * @link https://book.cakephp.org/5/en/views/helpers/paginator.html#creating-jump-links
      */
-    public function last($last = 'last >>', array $options = [])
+    public function last(string|int $last = 'last >>', array $options = []): string
     {
         $options += [
-            'model' => $this->defaultModel(),
             'escape' => true,
-            'url' => []
+            'url' => [],
         ];
-        $params = $this->params($options['model']);
 
-        if ($params['pageCount'] <= 1) {
-            return false;
+        $pageCount = (int)$this->paginated()->pageCount();
+        if ($pageCount <= 1) {
+            return '';
         }
 
-        $out = '';
-        $lower = (int)$params['pageCount'] - (int)$last + 1;
+        $currentPage = $this->paginated()->currentPage();
 
-        if (is_int($last) && $params['page'] <= $lower) {
-            for ($i = $lower; $i <= $params['pageCount']; $i++) {
-                $url = array_merge($options['url'], ['page' => $i]);
+        $out = '';
+        $lower = $pageCount - (int)$last + 1;
+
+        if (is_int($last) && $currentPage <= $lower) {
+            for ($i = $lower; $i <= $pageCount; $i++) {
                 $out .= $this->templater()->format('number', [
-                    'url' => $this->generateUrl($url, $options['model']),
-                    'text' => $this->Number->format($i)
+                    'url' => $this->generateUrl(['page' => $i], $options['url']),
+                    'text' => $this->Number->format($i),
                 ]);
             }
-        } elseif ($params['page'] < $params['pageCount'] && is_string($last)) {
+        } elseif ($currentPage < $pageCount && is_string($last)) {
             $last = $options['escape'] ? h($last) : $last;
             $out .= $this->templater()->format('last', [
-                'url' => $this->generateUrl(['page' => $params['pageCount']], $options['model']),
-                'text' => $last
+                'url' => $this->generateUrl(['page' => $pageCount], $options['url']),
+                'text' => $last,
             ]);
         }
 
@@ -1118,48 +1078,68 @@ class PaginatorHelper extends Helper
      *
      * ### Options:
      *
-     * - `model` The model to use defaults to PaginatorHelper::defaultModel()
      * - `block` The block name to append the output to, or false/absent to return as a string
      * - `prev` (default True) True to generate meta for previous page
      * - `next` (default True) True to generate meta for next page
      * - `first` (default False) True to generate meta for first page
      * - `last` (default False) True to generate meta for last page
      *
-     * @param array $options Array of options
+     * @param array<string, mixed> $options Array of options
      * @return string|null Meta links
      */
-    public function meta(array $options = [])
+    public function meta(array $options = []): ?string
     {
         $options += [
-                'model' => null,
-                'block' => false,
-                'prev' => true,
-                'next' => true,
-                'first' => false,
-                'last' => false
-            ];
+            'block' => false,
+            'prev' => true,
+            'next' => true,
+            'first' => false,
+            'last' => false,
+        ];
 
-        $model = isset($options['model']) ? $options['model'] : null;
-        $params = $this->params($model);
         $links = [];
 
         if ($options['prev'] && $this->hasPrev()) {
-            $links[] = $this->Html->meta('prev', $this->generateUrl(['page' => $params['page'] - 1], null, true));
+            $links[] = $this->Html->meta(
+                'prev',
+                $this->generateUrl(
+                    ['page' => $this->paginated()->currentPage() - 1],
+                    [],
+                    ['escape' => false, 'fullBase' => true],
+                ),
+            );
         }
 
         if ($options['next'] && $this->hasNext()) {
-            $links[] = $this->Html->meta('next', $this->generateUrl(['page' => $params['page'] + 1], null, true));
+            $links[] = $this->Html->meta(
+                'next',
+                $this->generateUrl(
+                    ['page' => $this->paginated()->currentPage() + 1],
+                    [],
+                    ['escape' => false, 'fullBase' => true],
+                ),
+            );
         }
 
         if ($options['first']) {
-            $links[] = $this->Html->meta('first', $this->generateUrl(['page' => 1], null, true));
+            $links[] = $this->Html->meta(
+                'first',
+                $this->generateUrl(['page' => 1], [], ['escape' => false, 'fullBase' => true]),
+            );
         }
 
         if ($options['last']) {
-            $links[] = $this->Html->meta('last', $this->generateUrl(['page' => $params['pageCount']], null, true));
+            $links[] = $this->Html->meta(
+                'last',
+                $this->generateUrl(
+                    ['page' => $this->paginated()->pageCount()],
+                    [],
+                    ['escape' => false, 'fullBase' => true],
+                ),
+            );
         }
 
-        $out = implode($links);
+        $out = implode('', $links);
 
         if ($options['block'] === true) {
             $options['block'] = __FUNCTION__;
@@ -1177,9 +1157,9 @@ class PaginatorHelper extends Helper
     /**
      * Event listeners.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function implementedEvents()
+    public function implementedEvents(): array
     {
         return [];
     }
@@ -1188,35 +1168,153 @@ class PaginatorHelper extends Helper
      * Dropdown select for pagination limit.
      * This will generate a wrapping form.
      *
-     * @param array $limits The options array.
+     * Options:
+     *  - `steps`: If provided as an integer, will generate limit options in multiples of this value
+     *     up to maxLimit (e.g., steps of 10 with maxLimit 50 generates [10, 20, 30, 40, 50]).
+     *
+     * @param array<string, string> $limits The options array.
      * @param int|null $default Default option for pagination limit. Defaults to `$this->param('perPage')`.
-     * @param array $options Options for Select tag attributes like class, id or event
+     * @param array<string, mixed> $options Options for Select tag attributes like class, id or event. Or steps.
      * @return string html output.
      */
-    public function limitControl(array $limits = [], $default = null, array $options = [])
+    public function limitControl(array $limits = [], ?int $default = null, array $options = []): string
     {
-        $out = $this->Form->create(null, ['type' => 'get']);
+        $steps = $options['steps'] ?? null;
+        unset($options['steps']);
 
-        if (empty($default) || !is_numeric($default)) {
-            $default = $this->param('perPage');
+        $limits = $this->prepareLimitOptions($limits, $steps);
+
+        $default ??= $this->paginated()->perPage();
+        $scope = $this->param('scope');
+        assert($scope === null || is_string($scope));
+
+        $currentPage = $this->paginated()->currentPage();
+        $query = $this->_View->getRequest()->getQueryParams();
+
+        // Prepare query params to preserve as hidden fields
+        $hiddenFields = $query;
+        if ($scope) {
+            // Remove limit and page from scoped params
+            unset($hiddenFields[$scope]['limit'], $hiddenFields[$scope]['page']);
+            if (isset($hiddenFields[$scope]) && empty($hiddenFields[$scope])) {
+                unset($hiddenFields[$scope]);
+            }
+            // Set page to 1 if not on first page
+            if ($currentPage > 1) {
+                $hiddenFields[$scope]['page'] = 1;
+            }
+        } else {
+            // Remove pagination params that will be handled separately
+            unset($hiddenFields['limit'], $hiddenFields['page'], $hiddenFields['sort'], $hiddenFields['direction']);
+            // Set page to 1 if not on first page
+            if ($currentPage > 1) {
+                $hiddenFields['page'] = 1;
+            }
         }
 
-        if (empty($limits)) {
-            $limits = [
-                '20' => '20',
-                '50' => '50',
-                '100' => '100'
-            ];
+        if ($scope) {
+            $scope .= '.';
         }
 
-        $out .= $this->Form->control('limit', $options + [
-                'type' => 'select',
-                'label' => __('View'),
-                'value' => $default,
-                'options' => $limits,
-                'onChange' => 'this.form.submit()'
-            ]);
+        $out = $this->Form->create(null, ['type' => 'get', 'url' => $this->_View->getRequest()->getPath()]);
+
+        $out .= $this->generateHiddenFields($hiddenFields);
+
+        $limit = $this->_View->getRequest()->getQuery('limit');
+        $out .= $this->Form->control($scope . 'limit', $options + [
+            'type' => 'select',
+            'label' => __('View'),
+            'default' => $default,
+            'value' => $limit !== null ? (int)$limit : null,
+            'options' => $limits,
+            'onChange' => 'this.form.requestSubmit()',
+        ]);
+
         $out .= $this->Form->end();
+
+        return $out;
+    }
+
+    /**
+     * Prepare and filter limit options for limitControl.
+     *
+     * Handles generating limits from steps, applying defaults, and filtering by maxLimit.
+     *
+     * @param array<string, string> $limits Explicit limit options
+     * @param int|null $steps If provided, generates limits in multiples of this value
+     * @return array<int|string, string> Prepared limit options
+     */
+    protected function prepareLimitOptions(array $limits, ?int $steps): array
+    {
+        // Generate limits based on steps if provided
+        if ($steps !== null) {
+            if ($limits !== []) {
+                throw new InvalidArgumentException(
+                    'Cannot use both `steps` option and explicit `$limits` array. ' .
+                    'Use one or the other.',
+                );
+            }
+
+            $maxLimit = $this->param('maxLimit');
+            $upperLimit = $maxLimit ?? 100;
+            $limits = [];
+            for ($i = $steps; $i <= $upperLimit; $i += $steps) {
+                $limits[$i] = (string)$i;
+            }
+
+            return $limits;
+        }
+
+        // Apply default limits if none provided
+        $limits = $limits ?: [
+            '20' => '20',
+            '50' => '50',
+            '100' => '100',
+        ];
+
+        // Filter out limits that exceed maxLimit
+        $maxLimit = $this->param('maxLimit');
+        if ($maxLimit !== null) {
+            $limits = array_filter($limits, function ($limit) use ($maxLimit) {
+                return (int)$limit <= $maxLimit;
+            });
+            if (!$limits) {
+                $limits[$maxLimit] = (string)$maxLimit;
+            }
+        }
+
+        return $limits;
+    }
+
+    /**
+     * Recursively generate hidden form fields for nested arrays.
+     *
+     * This handles query parameters with arbitrary nesting levels by converting
+     * nested arrays into dot-notation field names.
+     *
+     * Example:
+     * ['filter' => ['date' => ['start' => '2024-01-01']]]
+     * becomes: hidden field "filter.date.start" with value "2024-01-01"
+     *
+     * @param array $data The data to convert to hidden fields
+     * @param string $prefix The current key prefix for nested fields
+     * @return string HTML for hidden form fields
+     */
+    protected function generateHiddenFields(array $data, string $prefix = ''): string
+    {
+        $out = '';
+
+        foreach ($data as $key => $value) {
+            $fieldName = $prefix === '' ? $key : "{$prefix}.{$key}";
+
+            if (is_array($value)) {
+                // Recursively handle nested arrays
+                $out .= $this->generateHiddenFields($value, $fieldName);
+            } else {
+                // Generate hidden field for scalar values
+                $out .= $this->Form->hidden(h($fieldName), ['value' => $value]);
+            }
+        }
 
         return $out;
     }

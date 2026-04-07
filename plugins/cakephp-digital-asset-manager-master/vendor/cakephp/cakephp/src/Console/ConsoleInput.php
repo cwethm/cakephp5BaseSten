@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,12 +16,14 @@
  */
 namespace Cake\Console;
 
+use Cake\Console\Exception\ConsoleException;
+use Cake\Core\Exception\CakeException;
+
 /**
  * Object wrapper for interacting with stdin
  */
 class ConsoleInput
 {
-
     /**
      * Input value.
      *
@@ -36,36 +40,58 @@ class ConsoleInput
      *
      * @var bool
      */
-    protected $_canReadline;
+    protected bool $_canReadline;
 
     /**
      * Constructor
      *
      * @param string $handle The location of the stream to use as input.
      */
-    public function __construct($handle = 'php://stdin')
+    public function __construct(string $handle = 'php://stdin')
     {
         $this->_canReadline = (extension_loaded('readline') && $handle === 'php://stdin');
-        $this->_input = fopen($handle, 'rb');
+        $input = fopen($handle, 'rb');
+        if ($input === false) {
+            throw new CakeException(sprintf('Cannot open handle `%s`', $handle));
+        }
+
+        $this->_input = $input;
+    }
+
+    /**
+     * Destruct and free resources
+     */
+    public function __destruct()
+    {
+        // @phpstan-ignore isset.property (property may not be set if constructor throws)
+        if (isset($this->_input) && is_resource($this->_input)) {
+            fclose($this->_input);
+        }
+        unset($this->_input);
     }
 
     /**
      * Read a value from the stream
      *
-     * @return mixed The value of the stream
+     * @return string|null The value of the stream. Null on EOF.
      */
-    public function read()
+    public function read(): ?string
     {
         if ($this->_canReadline) {
             $line = readline('');
-            if (strlen($line) > 0) {
+
+            if ($line !== false && $line !== '') {
                 readline_add_history($line);
             }
-
-            return $line;
+        } else {
+            $line = fgets($this->_input);
         }
 
-        return fgets($this->_input);
+        if ($line === false) {
+            return null;
+        }
+
+        return $line;
     }
 
     /**
@@ -74,11 +100,25 @@ class ConsoleInput
      * @param int $timeout An optional time to wait for data
      * @return bool True for data available, false otherwise
      */
-    public function dataAvailable($timeout = 0)
+    public function dataAvailable(int $timeout = 0): bool
     {
         $readFds = [$this->_input];
-        $readyFds = stream_select($readFds, $writeFds, $errorFds, $timeout);
+        $writeFds = null;
+        $errorFds = null;
 
-        return ($readyFds > 0);
+        /** @var string|null $error */
+        $error = null;
+        set_error_handler(function (int $code, string $message) use (&$error) {
+            $error = "stream_select failed with code={$code} message={$message}.";
+
+            return true;
+        });
+        $readyFds = stream_select($readFds, $writeFds, $errorFds, $timeout);
+        restore_error_handler();
+        if ($error !== null) {
+            throw new ConsoleException($error);
+        }
+
+        return $readyFds > 0;
     }
 }

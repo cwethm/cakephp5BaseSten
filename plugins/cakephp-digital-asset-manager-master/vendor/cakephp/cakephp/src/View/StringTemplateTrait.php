@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,6 +16,8 @@
  */
 namespace Cake\View;
 
+use function Cake\Core\deprecationWarning;
+
 /**
  * Adds string template functionality to any class by providing methods to
  * load and parse string templates.
@@ -24,18 +28,17 @@ namespace Cake\View;
  */
 trait StringTemplateTrait
 {
-
     /**
      * StringTemplate instance.
      *
-     * @var \Cake\View\StringTemplate
+     * @var \Cake\View\StringTemplate|null
      */
-    protected $_templater;
+    protected ?StringTemplate $_templater = null;
 
     /**
      * Sets templates to use.
      *
-     * @param array $templates Templates to be added.
+     * @param array<string, string> $templates Templates to be added.
      * @return $this
      */
     public function setTemplates(array $templates)
@@ -48,41 +51,42 @@ trait StringTemplateTrait
     /**
      * Gets templates to use or a specific template.
      *
+     * Deprecated: Getting a specific template is deprecated. Use getTemplate() instead.
+     *
      * @param string|null $template String for reading a specific template, null for all.
-     * @return string|array
+     * @return array|string
      */
-    public function getTemplates($template = null)
+    public function getTemplates(?string $template = null): array|string
     {
+        if ($template !== null) {
+            deprecationWarning(
+                '5.3.0',
+                'Returning a concrete template from getTemplates() is deprecated. Use getTemplate() instead.',
+            );
+        }
+
         return $this->templater()->get($template);
     }
 
     /**
-     * Gets/sets templates to use.
+     * Gets templates to use or a specific template.
      *
-     * @deprecated 3.4.0 Use setTemplates()/getTemplates() instead.
-     * @param string|null|array $templates null or string allow reading templates. An array
-     *   allows templates to be added.
-     * @return $this|string|array
+     * @param string $template String for reading a specific template.
+     * @return string
      */
-    public function templates($templates = null)
+    public function getTemplate(string $template): string
     {
-        if ($templates === null || is_string($templates)) {
-            return $this->templater()->get($templates);
-        }
-
-        $this->templater()->add($templates);
-
-        return $this;
+        return $this->templater()->get($template);
     }
 
     /**
      * Formats a template string with $data
      *
      * @param string $name The template name.
-     * @param array $data The data to insert.
+     * @param array<string, mixed> $data The data to insert.
      * @return string
      */
-    public function formatTemplate($name, $data)
+    public function formatTemplate(string $name, array $data): string
     {
         return $this->templater()->format($name, $data);
     }
@@ -92,10 +96,11 @@ trait StringTemplateTrait
      *
      * @return \Cake\View\StringTemplate
      */
-    public function templater()
+    public function templater(): StringTemplate
     {
         if ($this->_templater === null) {
-            $class = $this->getConfig('templateClass') ?: 'Cake\View\StringTemplate';
+            /** @var class-string<\Cake\View\StringTemplate> $class */
+            $class = $this->getConfig('templateClass') ?: StringTemplate::class;
             $this->_templater = new $class();
 
             $templates = $this->getConfig('templates');

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -30,7 +32,7 @@ class Entity implements EntityInterface, InvalidPropertyInterface
      * Initializes the internal properties of this entity out of the
      * keys in an array. The following list of options can be used:
      *
-     * - useSetters: whether use internal setters for properties or not
+     * - useSetters: whether to use internal setters for properties or not
      * - markClean: whether to mark all properties as clean after setting them
      * - markNew: whether this instance has not yet been persisted
      * - guard: whether to prevent inaccessible properties from being set (default: false)
@@ -42,8 +44,8 @@ class Entity implements EntityInterface, InvalidPropertyInterface
      *  $entity = new Entity(['id' => 1, 'name' => 'Andrew'])
      * ```
      *
-     * @param array $properties hash of properties to set in this entity
-     * @param array $options list of options to use when creating this entity
+     * @param array<string, mixed> $properties hash of properties to set in this entity
+     * @param array<string, mixed> $options list of options to use when creating this entity
      */
     public function __construct(array $properties = [], array $options = [])
     {
@@ -52,27 +54,31 @@ class Entity implements EntityInterface, InvalidPropertyInterface
             'markClean' => false,
             'markNew' => null,
             'guard' => false,
-            'source' => null
+            'source' => null,
         ];
 
-        if (!empty($options['source'])) {
+        if ($options['source'] !== null) {
             $this->setSource($options['source']);
         }
 
         if ($options['markNew'] !== null) {
-            $this->isNew($options['markNew']);
+            $this->setNew($options['markNew']);
         }
 
-        if (!empty($properties) && $options['markClean'] && !$options['useSetters']) {
-            $this->_properties = $properties;
+        if ($properties) {
+            //Remember the original field names here.
+            $this->setOriginalField(array_keys($properties));
 
-            return;
-        }
+            if ($options['markClean'] && !$options['useSetters']) {
+                $this->_fields = $properties;
 
-        if (!empty($properties)) {
-            $this->set($properties, [
+                return;
+            }
+
+            $this->patch($properties, [
+                'asOriginal' => true,
                 'setter' => $options['useSetters'],
-                'guard' => $options['guard']
+                'guard' => $options['guard'],
             ]);
         }
 

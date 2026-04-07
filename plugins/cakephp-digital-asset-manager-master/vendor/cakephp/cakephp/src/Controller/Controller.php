@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,24 +17,36 @@
 namespace Cake\Controller;
 
 use Cake\Controller\Exception\MissingActionException;
-use Cake\Datasource\ModelAwareTrait;
-use Cake\Event\Event;
+use Cake\Core\App;
+use Cake\Datasource\Paging\Exception\PageOutOfBoundsException;
+use Cake\Datasource\Paging\NumericPaginator;
+use Cake\Datasource\Paging\PaginatedInterface;
+use Cake\Datasource\QueryInterface;
+use Cake\Datasource\RepositoryInterface;
 use Cake\Event\EventDispatcherInterface;
 use Cake\Event\EventDispatcherTrait;
+use Cake\Event\EventInterface;
 use Cake\Event\EventListenerInterface;
+use Cake\Event\EventManagerInterface;
+use Cake\Http\ContentTypeNegotiation;
+use Cake\Http\Exception\NotFoundException;
+use Cake\Http\MimeType;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\Log\LogTrait;
 use Cake\ORM\Locator\LocatorAwareTrait;
-use Cake\Routing\RequestActionTrait;
 use Cake\Routing\Router;
-use Cake\Utility\MergeVariablesTrait;
+use Cake\View\View;
 use Cake\View\ViewVarsTrait;
-use LogicException;
-use ReflectionClass;
+use Closure;
+use InvalidArgumentException;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
+use Psr\Http\Server\MiddlewareInterface;
 use ReflectionException;
 use ReflectionMethod;
-use RuntimeException;
+use function Cake\Core\namespaceSplit;
+use function Cake\Core\pluginSplit;
 
 /**
  * Application controller class for organization of business logic.
@@ -45,18 +59,18 @@ use RuntimeException;
  * resource or collection of resources. For example adding or editing a new
  * object, or listing a set of objects.
  *
- * You can access request parameters, using `$this->request`. The request object
+ * You can access request parameters, using `$this->getRequest()`. The request object
  * contains all the POST, GET and FILES that were part of the request.
  *
  * After performing the required action, controllers are responsible for
  * creating a response. This usually takes the form of a generated `View`, or
- * possibly a redirection to another URL. In either case `$this->response`
+ * possibly a redirection to another URL. In either case `$this->getResponse()`
  * allows you to manipulate all aspects of the response.
  *
- * Controllers are created by `Dispatcher` based on request parameters and
+ * Controllers are created based on request parameters and
  * routing. By default controllers and actions use conventional names.
  * For example `/posts/index` maps to `PostsController::index()`. You can re-map
- * URLs using Router::connect() or RouterBuilder::connect().
+ * URLs using Router::connect() or RouteBuilder::connect().
  *
  * ### Life cycle callbacks
  *
@@ -64,35 +78,30 @@ use RuntimeException;
  * By implementing a method you can receive the related events. The available
  * callbacks are:
  *
- * - `beforeFilter(Event $event)`
+ * - `beforeFilter(EventInterface $event)`
  *   Called before each action. This is a good place to do general logic that
  *   applies to all actions.
- * - `beforeRender(Event $event)`
+ * - `beforeRender(EventInterface $event)`
  *   Called before the view is rendered.
- * - `beforeRedirect(Event $event, $url, Response $response)`
+ * - `beforeRedirect(EventInterface $event, $url, Response $response)`
  *    Called before a redirect is done.
- * - `afterFilter(Event $event)`
+ * - `afterFilter(EventInterface $event)`
  *   Called after each action is complete and after the view is rendered.
  *
- * @property \Cake\Controller\Component\AuthComponent $Auth
- * @property \Cake\Controller\Component\CookieComponent $Cookie
- * @property \Cake\Controller\Component\CsrfComponent $Csrf
  * @property \Cake\Controller\Component\FlashComponent $Flash
- * @property \Cake\Controller\Component\PaginatorComponent $Paginator
- * @property \Cake\Controller\Component\RequestHandlerComponent $RequestHandler
- * @property \Cake\Controller\Component\SecurityComponent $Security
- * @method bool isAuthorized($user)
- * @link https://book.cakephp.org/3.0/en/controllers.html
+ * @property \Cake\Controller\Component\FormProtectionComponent $FormProtection
+ * @property \Cake\Controller\Component\CheckHttpCacheComponent $CheckHttpCache
+ * @link https://book.cakephp.org/5/en/controllers.html
+ * @implements \Cake\Event\EventDispatcherInterface<\Cake\Controller\Controller>
  */
 class Controller implements EventListenerInterface, EventDispatcherInterface
 {
-
+    /**
+     * @use \Cake\Event\EventDispatcherTrait<\Cake\Controller\Controller>
+     */
     use EventDispatcherTrait;
     use LocatorAwareTrait;
     use LogTrait;
-    use MergeVariablesTrait;
-    use ModelAwareTrait;
-    use RequestActionTrait;
     use ViewVarsTrait;
 
     /**
@@ -102,21 +111,7 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      *
      * @var string
      */
-    public $name;
-
-    /**
-     * An array containing the names of helpers this controller uses. The array elements should
-     * not contain the "Helper" part of the class name.
-     *
-     * Example:
-     * ```
-     * public $helpers = ['Form', 'Html', 'Time'];
-     * ```
-     *
-     * @var array
-     * @link https://book.cakephp.org/3.0/en/controllers.html#configuring-helpers-to-load
-     */
-    public $helpers = [];
+    protected string $name;
 
     /**
      * An instance of a \Cake\Http\ServerRequest object that contains information about the current request.
@@ -124,35 +119,36 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * additional information about the request.
      *
      * @var \Cake\Http\ServerRequest
-     * @link https://book.cakephp.org/3.0/en/controllers/request-response.html#request
+     * @link https://book.cakephp.org/5/en/controllers/request-response.html#request
      */
-    public $request;
+    protected ServerRequest $request;
 
     /**
      * An instance of a Response object that contains information about the impending response
      *
      * @var \Cake\Http\Response
-     * @link https://book.cakephp.org/3.0/en/controllers/request-response.html#response
+     * @link https://book.cakephp.org/5/en/controllers/request-response.html#response
      */
-    public $response;
+    protected Response $response;
 
     /**
-     * The class name to use for creating the response object.
+     * Pagination settings.
      *
-     * @var string
+     * When calling paginate() these settings will be merged with the configuration
+     * you provide. Possible keys:
+     *
+     * - `maxLimit` - The maximum limit users can choose to view. Defaults to 100
+     * - `limit` - The initial number of items per page. Defaults to 20.
+     * - `page` - The starting page, defaults to 1.
+     * - `allowedParameters` - A list of parameters users are allowed to set using request
+     *   parameters. Modifying this list will allow users to have more influence
+     *   over pagination, be careful with what you permit.
+     * - `className` - The paginator class to use. Defaults to `Cake\Datasource\Paging\NumericPaginator::class`.
+     *
+     * @var array<string, mixed>
+     * @see \Cake\Datasource\Paging\NumericPaginator
      */
-    protected $_responseClass = 'Cake\Http\Response';
-
-    /**
-     * Settings for pagination.
-     *
-     * Used to pre-configure pagination preferences for the various
-     * tables your controller will be paginating.
-     *
-     * @var array
-     * @see \Cake\Controller\Component\PaginatorComponent
-     */
-    public $paginate = [];
+    protected array $paginate = [];
 
     /**
      * Set to true to automatically render the view
@@ -160,62 +156,36 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      *
      * @var bool
      */
-    public $autoRender = true;
+    protected bool $autoRender = true;
 
     /**
      * Instance of ComponentRegistry used to create Components
      *
-     * @var \Cake\Controller\ComponentRegistry
+     * @var \Cake\Controller\ComponentRegistry<\Cake\Controller\Controller>|null
      */
-    protected $_components;
-
-    /**
-     * Array containing the names of components this controller uses. Component names
-     * should not contain the "Component" portion of the class name.
-     *
-     * Example:
-     * ```
-     * public $components = ['RequestHandler', 'Acl'];
-     * ```
-     *
-     * @var array
-     * @link https://book.cakephp.org/3.0/en/controllers/components.html
-     */
-    public $components = [];
-
-    /**
-     * Instance of the View created during rendering. Won't be set until after
-     * Controller::render() is called.
-     *
-     * @var \Cake\View\View
-     * @deprecated 3.1.0 Use viewBuilder() instead.
-     */
-    public $View;
-
-    /**
-     * These Controller properties will be passed from the Controller to the View as options.
-     *
-     * @var array
-     * @see \Cake\View\View
-     */
-    protected $_validViewOptions = [
-        'passedArgs'
-    ];
+    protected ?ComponentRegistry $_components = null;
 
     /**
      * Automatically set to the name of a plugin.
      *
-     * @var string
+     * @var string|null
      */
-    public $plugin;
+    protected ?string $plugin = null;
 
     /**
-     * Holds all passed params.
+     * Middlewares list.
      *
      * @var array
-     * @deprecated 3.1.0 Use `$this->request->getParam('pass')` instead.
+     * @phpstan-var array<int, array{middleware:\Psr\Http\Server\MiddlewareInterface|\Closure|string, options:array{only?: array|string, except?: array|string}}>
      */
-    public $passedArgs = [];
+    protected array $middlewares = [];
+
+    /**
+     * View classes for content negotiation.
+     *
+     * @var array<string>
+     */
+    protected array $viewClasses = [];
 
     /**
      * Constructor.
@@ -223,47 +193,50 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * Sets a number of properties based on conventions if they are empty. To override the
      * conventions CakePHP uses you can define properties in your class declaration.
      *
-     * @param \Cake\Http\ServerRequest|null $request Request object for this controller. Can be null for testing,
+     * @param \Cake\Http\ServerRequest $request Request object for this controller.
      *   but expect that features that use the request parameters will not work.
-     * @param \Cake\Http\Response|null $response Response object for this controller.
      * @param string|null $name Override the name useful in testing when using mocks.
-     * @param \Cake\Event\EventManager|null $eventManager The event manager. Defaults to a new instance.
-     * @param \Cake\Controller\ComponentRegistry|null $components The component registry. Defaults to a new instance.
+     * @param \Cake\Event\EventManagerInterface|null $eventManager The event manager. Defaults to a new instance.
+     * @param \Cake\Controller\ComponentRegistry<\Cake\Controller\Controller>|null $components ComponentRegistry to use. Defaults to a new instance.
      */
-    public function __construct(ServerRequest $request = null, Response $response = null, $name = null, $eventManager = null, $components = null)
-    {
+    public function __construct(
+        ServerRequest $request,
+        ?string $name = null,
+        ?EventManagerInterface $eventManager = null,
+        ?ComponentRegistry $components = null,
+    ) {
         if ($name !== null) {
             $this->name = $name;
+        } elseif (!isset($this->name)) {
+            $controller = $request->getParam('controller');
+            if ($controller) {
+                $this->name = $controller;
+            }
         }
 
-        if ($this->name === null && $request && $request->getParam('controller')) {
-            $this->name = $request->getParam('controller');
-        }
-
-        if ($this->name === null) {
-            list(, $name) = namespaceSplit(get_class($this));
+        if (!isset($this->name)) {
+            [, $name] = namespaceSplit(static::class);
             $this->name = substr($name, 0, -10);
         }
 
-        $this->setRequest($request !== null ? $request : new ServerRequest());
-        $this->response = $response !== null ? $response : new Response();
+        $this->setRequest($request);
+        $this->response = new Response();
 
         if ($eventManager !== null) {
             $this->setEventManager($eventManager);
         }
-
-        $this->modelFactory('Table', [$this->getTableLocator(), 'get']);
-        $modelClass = ($this->plugin ? $this->plugin . '.' : '') . $this->name;
-        $this->_setModelClass($modelClass);
-
         if ($components !== null) {
-            $this->components($components);
+            $this->_components = $components;
+            $components->setController($this);
+        }
+        if ($this->defaultTable === null) {
+            $plugin = $this->request->getParam('plugin');
+            $tableAlias = ($plugin ? $plugin . '.' : '') . $this->name;
+            $this->defaultTable = $tableAlias;
         }
 
         $this->initialize();
 
-        $this->_mergeControllerVars();
-        $this->_loadComponents();
         $this->getEventManager()->on($this);
     }
 
@@ -275,118 +248,179 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      *
      * @return void
      */
-    public function initialize()
+    public function initialize(): void
     {
     }
 
     /**
      * Get the component registry for this controller.
      *
-     * If called with the first parameter, it will be set as the controller $this->_components property
-     *
-     * @param \Cake\Controller\ComponentRegistry|null $components Component registry.
-     *
-     * @return \Cake\Controller\ComponentRegistry
+     * @return \Cake\Controller\ComponentRegistry<\Cake\Controller\Controller>
      */
-    public function components($components = null)
+    public function components(): ComponentRegistry
     {
-        if ($components === null && $this->_components === null) {
-            $this->_components = new ComponentRegistry($this);
-        }
-        if ($components !== null) {
-            $components->setController($this);
-            $this->_components = $components;
-        }
-
-        return $this->_components;
+        return $this->_components ??= new ComponentRegistry($this);
     }
 
     /**
      * Add a component to the controller's registry.
      *
-     * This method will also set the component to a property.
+     * After loading a component it will be accessible as a property through Controller::__get().
      * For example:
      *
      * ```
-     * $this->loadComponent('Acl.Acl');
+     * $this->loadComponent('Authentication.Authentication');
      * ```
      *
-     * Will result in a `Toolbar` property being set.
+     * Will result in a `$this->Authentication` being a reference to that component.
      *
      * @param string $name The name of the component to load.
-     * @param array $config The config for the component.
+     * @param array<string, mixed> $config The config for the component.
      * @return \Cake\Controller\Component
+     * @throws \Exception
+     * @link https://book.cakephp.org/5/en/controllers.html#configuring-components-to-load
      */
-    public function loadComponent($name, array $config = [])
+    public function loadComponent(string $name, array $config = []): Component
     {
-        list(, $prop) = pluginSplit($name);
-
-        return $this->{$prop} = $this->components()->load($name, $config);
+        return $this->components()->load($name, $config);
     }
 
     /**
-     * Magic accessor for model autoloading.
+     * Magic accessor for the default table.
      *
      * @param string $name Property name
-     * @return bool|object The model instance or false
+     * @return \Cake\Controller\Component|\Cake\ORM\Table|null
      */
-    public function __get($name)
+    public function __get(string $name): mixed
     {
-        $deprecated = [
-            'layout' => 'getLayout',
-            'view' => 'getTemplate',
-            'theme' => 'getTheme',
-            'autoLayout' => 'isAutoLayoutEnabled',
-            'viewPath' => 'getTemplatePath',
-            'layoutPath' => 'getLayoutPath',
-        ];
-        if (isset($deprecated[$name])) {
-            $method = $deprecated[$name];
-            trigger_error(
-                sprintf('Controller::$%s is deprecated. Use $this->viewBuilder()->%s() instead.', $name, $method),
-                E_USER_DEPRECATED
-            );
+        if ($this->defaultTable) {
+            if (str_contains($this->defaultTable, '\\')) {
+                $class = App::shortName($this->defaultTable, 'Model/Table', 'Table');
+            } else {
+                [, $class] = pluginSplit($this->defaultTable, true);
+            }
 
-            return $this->viewBuilder()->{$method}();
+            if ($class === $name) {
+                return $this->fetchTable();
+            }
         }
 
-        list($plugin, $class) = pluginSplit($this->modelClass, true);
-        if ($class !== $name) {
-            return false;
+        if ($this->components()->has($name)) {
+            return $this->components()->get($name);
         }
 
-        return $this->loadModel($plugin . $class);
+        $trace = debug_backtrace();
+        $parts = explode('\\', static::class);
+        trigger_error(
+            sprintf(
+                'Undefined property `%s::$%s` in `%s` on line %s',
+                array_pop($parts),
+                $name,
+                $trace[0]['file'] ?? 'unknown',
+                $trace[0]['line'] ?? 'unknown',
+            ),
+            E_USER_NOTICE,
+        );
+
+        return null;
     }
 
     /**
-     * Magic setter for removed properties.
+     * Returns the controller name.
      *
-     * @param string $name Property name.
-     * @param mixed $value Value to set.
-     * @return void
+     * @return string
+     * @since 3.6.0
      */
-    public function __set($name, $value)
+    public function getName(): string
     {
-        $deprecated = [
-            'layout' => 'setLayout',
-            'view' => 'setTemplate',
-            'theme' => 'setTheme',
-            'autoLayout' => 'enableAutoLayout',
-            'viewPath' => 'setTemplatePath',
-            'layoutPath' => 'setLayoutPath',
-        ];
-        if (isset($deprecated[$name])) {
-            $method = $deprecated[$name];
-            trigger_error(
-                sprintf('Controller::$%s is deprecated. Use $this->viewBuilder()->%s() instead.', $name, $method),
-                E_USER_DEPRECATED
-            );
-            $this->viewBuilder()->{$method}($value);
+        return $this->name;
+    }
 
-            return;
-        }
+    /**
+     * Sets the controller name.
+     *
+     * @param string $name Controller name.
+     * @return $this
+     * @since 3.6.0
+     */
+    public function setName(string $name)
+    {
+        $this->name = $name;
 
-        $this->{$name} = $value;
+        return $this;
+    }
+
+    /**
+     * Returns the plugin name.
+     *
+     * @return string|null
+     * @since 3.6.0
+     */
+    public function getPlugin(): ?string
+    {
+        return $this->plugin;
+    }
+
+    /**
+     * Sets the plugin name.
+     *
+     * @param string|null $name Plugin name.
+     * @return $this
+     * @since 3.6.0
+     */
+    public function setPlugin(?string $name)
+    {
+        $this->plugin = $name;
+
+        return $this;
+    }
+
+    /**
+     * Returns true if an action should be rendered automatically.
+     *
+     * @return bool
+     * @since 3.6.0
+     */
+    public function isAutoRenderEnabled(): bool
+    {
+        return $this->autoRender;
+    }
+
+    /**
+     * Enable automatic action rendering.
+     *
+     * @return $this
+     * @since 3.6.0
+     */
+    public function enableAutoRender()
+    {
+        $this->autoRender = true;
+
+        return $this;
+    }
+
+    /**
+     * Disable automatic action rendering.
+     *
+     * @return $this
+     * @since 3.6.0
+     */
+    public function disableAutoRender()
+    {
+        $this->autoRender = false;
+
+        return $this;
+    }
+
+    /**
+     * Gets the request instance.
+     *
+     * @return \Cake\Http\ServerRequest
+     * @since 3.6.0
+     */
+    public function getRequest(): ServerRequest
+    {
+        return $this->request;
     }
 
     /**
@@ -395,72 +429,155 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * which must also be updated here. The properties that get set are:
      *
      * - $this->request - To the $request parameter
-     * - $this->plugin - To the $request->params['plugin']
-     * - $this->passedArgs - Same as $request->params['pass]
-     * - View::$plugin - $this->plugin
      *
      * @param \Cake\Http\ServerRequest $request Request instance.
-     * @return void
+     * @return $this
      */
     public function setRequest(ServerRequest $request)
     {
         $this->request = $request;
-        $this->plugin = $request->getParam('plugin') ?: null;
+        $this->plugin = $request->getParam('plugin');
 
-        if ($request->getParam('pass')) {
-            $this->passedArgs = $request->getParam('pass');
-        }
+        return $this;
     }
 
     /**
-     * Dispatches the controller action. Checks that the action
-     * exists and isn't private.
+     * Gets the response instance.
      *
-     * @return mixed The resulting response.
-     * @throws \LogicException When request is not set.
-     * @throws \Cake\Controller\Exception\MissingActionException When actions are not defined or inaccessible.
+     * @return \Cake\Http\Response
+     * @since 3.6.0
      */
-    public function invokeAction()
+    public function getResponse(): Response
+    {
+        return $this->response;
+    }
+
+    /**
+     * Sets the response instance.
+     *
+     * @param \Cake\Http\Response $response Response instance.
+     * @return $this
+     * @since 3.6.0
+     */
+    public function setResponse(Response $response)
+    {
+        $this->response = $response;
+
+        return $this;
+    }
+
+    /**
+     * Get the closure for action to be invoked by ControllerFactory.
+     *
+     * @return \Closure
+     * @throws \Cake\Controller\Exception\MissingActionException
+     */
+    public function getAction(): Closure
     {
         $request = $this->request;
-        if (!isset($request)) {
-            throw new LogicException('No Request object configured. Cannot invoke action');
-        }
-        if (!$this->isAction($request->getParam('action'))) {
+        /** @var string $action */
+        $action = $request->getParam('action');
+        $controller = $this->name . 'Controller';
+
+        if (!$this->isAction($action)) {
             throw new MissingActionException([
-                'controller' => $this->name . 'Controller',
-                'action' => $request->getParam('action'),
-                'prefix' => $request->getParam('prefix') ?: '',
-                'plugin' => $request->getParam('plugin'),
+                'controller' => $controller,
+                'action' => $action,
+                'prefix' => $request->getParam('prefix') ?? null,
+                'plugin' => $this->plugin ?? null,
             ]);
         }
-        /* @var callable $callable */
-        $callable = [$this, $request->getParam('action')];
 
-        return $callable(...array_values($request->getParam('pass')));
+        return $this->$action(...);
     }
 
     /**
-     * Merge components, helpers vars from
-     * parent classes.
+     * Dispatches the controller action.
      *
+     * @param \Closure $action The action closure.
+     * @param array $args The arguments to be passed when invoking action.
      * @return void
      */
-    protected function _mergeControllerVars()
+    public function invokeAction(Closure $action, array $args): void
     {
-        $this->_mergeVars(
-            ['components', 'helpers'],
-            ['associative' => ['components', 'helpers']]
-        );
+        $result = $action(...$args);
+        if ($result !== null) {
+            assert(
+                $result instanceof Response,
+                sprintf(
+                    'Controller actions can only return Response instance or null. '
+                    . 'Got %s instead.',
+                    get_debug_type($result),
+                ),
+            );
+        } elseif ($this->isAutoRenderEnabled()) {
+            $result = $this->render();
+        }
+        if ($result) {
+            $this->response = $result;
+        }
+    }
+
+    /**
+     * Register middleware for the controller.
+     *
+     * @param \Psr\Http\Server\MiddlewareInterface|\Closure|string $middleware Middleware.
+     * @param array<string, mixed> $options Valid options:
+     *  - `only`: (array|string) Only run the middleware for specified actions.
+     *  - `except`: (array|string) Run the middleware for all actions except the specified ones.
+     * @return void
+     * @since 4.3.0
+     * @phpstan-param array{only?: array|string, except?: array|string} $options
+     */
+    public function middleware(MiddlewareInterface|Closure|string $middleware, array $options = []): void
+    {
+        $this->middlewares[] = [
+            'middleware' => $middleware,
+            'options' => $options,
+        ];
+    }
+
+    /**
+     * Get middleware to be applied for this controller.
+     *
+     * @return array
+     * @since 4.3.0
+     */
+    public function getMiddleware(): array
+    {
+        $matching = [];
+        $action = $this->request->getParam('action');
+
+        foreach ($this->middlewares as $middleware) {
+            $options = $middleware['options'];
+            if (!empty($options['only'])) {
+                if (in_array($action, (array)$options['only'], true)) {
+                    $matching[] = $middleware['middleware'];
+                }
+
+                continue;
+            }
+
+            if (
+                !empty($options['except']) &&
+                in_array($action, (array)$options['except'], true)
+            ) {
+                continue;
+            }
+
+            $matching[] = $middleware['middleware'];
+        }
+
+        return $matching;
     }
 
     /**
      * Returns a list of all events that will fire in the controller during its lifecycle.
      * You can override this function to add your own listener callbacks
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function implementedEvents()
+    public function implementedEvents(): array
     {
         return [
             'Controller.initialize' => 'beforeFilter',
@@ -471,23 +588,6 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
     }
 
     /**
-     * Loads the defined components using the Component factory.
-     *
-     * @return void
-     */
-    protected function _loadComponents()
-    {
-        if (empty($this->components)) {
-            return;
-        }
-        $registry = $this->components();
-        $components = $registry->normalizeArray($this->components);
-        foreach ($components as $properties) {
-            $this->loadComponent($properties['class'], $properties['config']);
-        }
-    }
-
-    /**
      * Perform the startup process for this controller.
      * Fire the Components and Controller callbacks in the correct order.
      *
@@ -495,17 +595,18 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * - Calls the controller `beforeFilter`.
      * - triggers Component `startup` methods.
      *
-     * @return \Cake\Http\Response|null
+     * @return \Psr\Http\Message\ResponseInterface|null
      */
-    public function startupProcess()
+    public function startupProcess(): ?ResponseInterface
     {
-        $event = $this->dispatchEvent('Controller.initialize');
-        if ($event->getResult() instanceof Response) {
-            return $event->getResult();
+        $result = $this->dispatchEvent('Controller.initialize')->getResult();
+        if ($result instanceof ResponseInterface) {
+            return $result;
         }
-        $event = $this->dispatchEvent('Controller.startup');
-        if ($event->getResult() instanceof Response) {
-            return $event->getResult();
+
+        $result = $this->dispatchEvent('Controller.startup')->getResult();
+        if ($result instanceof ResponseInterface) {
+            return $result;
         }
 
         return null;
@@ -518,13 +619,13 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * - triggers the component `shutdown` callback.
      * - calls the Controller's `afterFilter` method.
      *
-     * @return \Cake\Http\Response|null
+     * @return \Psr\Http\Message\ResponseInterface|null
      */
-    public function shutdownProcess()
+    public function shutdownProcess(): ?ResponseInterface
     {
-        $event = $this->dispatchEvent('Controller.shutdown');
-        if ($event->getResult() instanceof Response) {
-            return $event->getResult();
+        $result = $this->dispatchEvent('Controller.shutdown')->getResult();
+        if ($result instanceof ResponseInterface) {
+            return $result;
         }
 
         return null;
@@ -533,28 +634,32 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
     /**
      * Redirects to given $url, after turning off $this->autoRender.
      *
-     * @param string|array $url A string or array-based URL pointing to another location within the app,
-     *     or an absolute URL
-     * @param int $status HTTP status code (eg: 301)
+     * @param \Psr\Http\Message\UriInterface|array|string $url A string, array-based URL or UriInterface instance.
+     * @param int $status HTTP status code. Defaults to `302`.
      * @return \Cake\Http\Response|null
-     * @link https://book.cakephp.org/3.0/en/controllers.html#Controller::redirect
+     * @link https://book.cakephp.org/5/en/controllers.html#redirecting-to-other-pages
      */
-    public function redirect($url, $status = 302)
+    public function redirect(UriInterface|array|string $url, int $status = 302): ?Response
     {
         $this->autoRender = false;
 
-        $response = $this->response;
-        if ($status) {
-            $response = $response->withStatus($status);
+        if ($status < 300 || $status > 399) {
+            throw new InvalidArgumentException(
+                sprintf('Invalid status code `%s`. It should be within the range ' .
+                    '`300` - `399` for redirect responses.', $status),
+            );
         }
 
-        $event = $this->dispatchEvent('Controller.beforeRedirect', [$url, $response]);
-        if ($event->getResult() instanceof Response) {
-            return $this->response = $event->getResult();
+        $this->response = $this->response->withStatus($status);
+        $event = $this->dispatchEvent('Controller.beforeRedirect', [$url, $this->response]);
+        $result = $event->getResult();
+        if ($result instanceof Response) {
+            return $this->response = $result;
         }
         if ($event->isStopped()) {
             return null;
         }
+        $response = $this->response;
 
         if (!$response->getHeaderLine('Location')) {
             $response = $response->withLocation(Router::url($url, true));
@@ -564,48 +669,29 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
     }
 
     /**
-     * Internally redirects one action to another. Does not perform another HTTP request unlike Controller::redirect()
-     *
-     * Examples:
-     *
-     * ```
-     * setAction('another_action');
-     * setAction('action_with_parameters', $parameter1);
-     * ```
-     *
-     * @param string $action The new action to be 'redirected' to.
-     *   Any other parameters passed to this method will be passed as parameters to the new action.
-     * @param array ...$args Arguments passed to the action
-     * @return mixed Returns the return value of the called action
-     */
-    public function setAction($action, ...$args)
-    {
-        $this->request = $this->request->withParam('action', $action);
-
-        return $this->$action(...$args);
-    }
-
-    /**
      * Instantiates the correct view class, hands it its data, and uses it to render the view output.
      *
-     * @param string|null $view View to use for rendering
+     * @param string|null $template Template to use for rendering
      * @param string|null $layout Layout to use
      * @return \Cake\Http\Response A response object containing the rendered view.
-     * @link https://book.cakephp.org/3.0/en/controllers.html#rendering-a-view
+     * @link https://book.cakephp.org/5/en/controllers.html#rendering-a-view
      */
-    public function render($view = null, $layout = null)
+    public function render(?string $template = null, ?string $layout = null): Response
     {
         $builder = $this->viewBuilder();
         if (!$builder->getTemplatePath()) {
-            $builder->setTemplatePath($this->_viewPath());
+            $builder->setTemplatePath($this->_templatePath());
         }
-
-        if ($this->request->getParam('bare')) {
-            $builder->enableAutoLayout(false);
-        }
-        $builder->getClassName($this->viewClass);
 
         $this->autoRender = false;
+
+        if ($template !== null) {
+            $builder->setTemplate($template);
+        }
+
+        if ($layout !== null) {
+            $builder->setLayout($layout);
+        }
 
         $event = $this->dispatchEvent('Controller.beforeRender');
         if ($event->getResult() instanceof Response) {
@@ -615,107 +701,195 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
             return $this->response;
         }
 
-        if ($builder->getTemplate() === null && $this->request->getParam('action')) {
+        if ($builder->getTemplate() === null) {
             $builder->setTemplate($this->request->getParam('action'));
         }
+        $viewClass = $this->chooseViewClass();
+        $view = $this->createView($viewClass);
 
-        $this->View = $this->createView();
-        $contents = $this->View->render($view, $layout);
-        $this->response = $this->View->response->withStringBody($contents);
+        $contents = $view->render();
+        $response = $view->getResponse()->withStringBody($contents);
 
-        return $this->response;
+        return $this->setResponse($response)->response;
     }
 
     /**
-     * Get the viewPath based on controller name and request prefix.
+     * Get the View classes this controller can perform content negotiation with.
+     *
+     * Each view class must implement the `getContentType()` hook method
+     * to participate in negotiation.
+     *
+     * @see \Cake\Http\ContentTypeNegotiation
+     * @return array<string>
+     */
+    public function viewClasses(): array
+    {
+        return $this->viewClasses;
+    }
+
+    /**
+     * Add View classes this controller can perform content negotiation with.
+     *
+     * Each view class must implement the `getContentType()` hook method
+     * to participate in negotiation.
+     *
+     * @param array<string> $viewClasses View classes list.
+     * @return $this
+     * @see \Cake\Http\ContentTypeNegotiation
+     * @since 4.5.0
+     */
+    public function addViewClasses(array $viewClasses)
+    {
+        $this->viewClasses = array_merge($this->viewClasses, $viewClasses);
+
+        return $this;
+    }
+
+    /**
+     * Use the view classes defined on this controller to view
+     * selection based on content-type negotiation.
+     *
+     * @return string|null The chosen view class or null for no decision.
+     */
+    protected function chooseViewClass(): ?string
+    {
+        $possibleViewClasses = $this->viewClasses();
+        if (!$possibleViewClasses) {
+            return null;
+        }
+        // Controller or component has already made a view class decision.
+        // That decision should overwrite the framework behavior.
+        if ($this->viewBuilder()->getClassName() !== null) {
+            return null;
+        }
+
+        $typeMap = [];
+        foreach ($possibleViewClasses as $class) {
+            /** @var string $viewContentType */
+            $viewContentType = $class::contentType();
+            if ($viewContentType && !isset($typeMap[$viewContentType])) {
+                $typeMap[$viewContentType] = $class;
+            }
+        }
+        $request = $this->getRequest();
+
+        // Prefer the _ext route parameter if it is defined.
+        $ext = $request->getParam('_ext');
+        if ($ext) {
+            $extTypes = MimeType::getMimeTypes($ext) ?? [];
+            foreach ($extTypes as $extType) {
+                if (isset($typeMap[$extType])) {
+                    return $typeMap[$extType];
+                }
+            }
+
+            throw new NotFoundException(sprintf('View class for `%s` extension not found', $ext));
+        }
+
+        // Use accept header based negotiation.
+        $contentType = new ContentTypeNegotiation();
+        $preferredType = $contentType->preferredType($request, array_keys($typeMap));
+        if ($preferredType) {
+            return $typeMap[$preferredType];
+        }
+
+        // Use the match-all view if available or null for no decision.
+        return $typeMap[View::TYPE_MATCH_ALL] ?? null;
+    }
+
+    /**
+     * Get the templatePath based on controller name and request prefix.
      *
      * @return string
      */
-    protected function _viewPath()
+    protected function _templatePath(): string
     {
-        $viewPath = $this->name;
+        $templatePath = $this->name;
         if ($this->request->getParam('prefix')) {
             $prefixes = array_map(
                 'Cake\Utility\Inflector::camelize',
-                explode('/', $this->request->getParam('prefix'))
+                explode('/', $this->request->getParam('prefix')),
             );
-            $viewPath = implode(DIRECTORY_SEPARATOR, $prefixes) . DIRECTORY_SEPARATOR . $viewPath;
+            $templatePath = implode(DIRECTORY_SEPARATOR, $prefixes) . DIRECTORY_SEPARATOR . $templatePath;
         }
 
-        return $viewPath;
+        return $templatePath;
     }
 
     /**
      * Returns the referring URL for this request.
      *
-     * @param string|array|null $default Default URL to use if HTTP_REFERER cannot be read from headers
-     * @param bool $local If true, restrict referring URLs to local server
+     * @param array|string|null $default Default URL to use if HTTP_REFERER cannot be read from headers
+     * @param bool $local If false, do not restrict referring URLs to local server.
+     *   Careful with trusting external sources.
      * @return string Referring URL
      */
-    public function referer($default = null, $local = false)
+    public function referer(array|string|null $default = '/', bool $local = true): string
     {
-        if (!$this->request) {
-            return Router::url($default, !$local);
+        $referer = $this->request->referer($local);
+        if ($referer !== null) {
+            return $referer;
         }
 
-        $referer = $this->request->referer($local);
-        if ($referer === '/' && $default && $default !== $referer) {
-            $url = Router::url($default, !$local);
-            $base = $this->request->getAttribute('base');
-            if ($local && $base && strpos($url, $base) === 0) {
-                $url = substr($url, strlen($base));
-                if ($url[0] !== '/') {
-                    $url = '/' . $url;
-                }
-
-                return $url;
+        $url = Router::url($default, !$local);
+        $base = $this->request->getAttribute('base');
+        if ($local && $base && str_starts_with($url, $base)) {
+            $url = substr($url, strlen($base));
+            if (!str_starts_with($url, '/')) {
+                return '/' . $url;
             }
 
             return $url;
         }
 
-        return $referer;
+        return $url;
     }
 
     /**
      * Handles pagination of records in Table objects.
      *
-     * Will load the referenced Table object, and have the PaginatorComponent
+     * Will load the referenced Table object, and have the paginator
      * paginate the query using the request date and settings defined in `$this->paginate`.
      *
      * This method will also make the PaginatorHelper available in the view.
      *
-     * @param \Cake\ORM\Table|string|\Cake\ORM\Query|null $object Table to paginate
+     * @param \Cake\Datasource\RepositoryInterface|\Cake\Datasource\QueryInterface|string|null $object Table to paginate
      * (e.g: Table instance, 'TableName' or a Query object)
-     * @param array $settings The settings/configuration used for pagination.
-     * @return \Cake\ORM\ResultSet|\Cake\Datasource\ResultSetInterface Query results
-     * @link https://book.cakephp.org/3.0/en/controllers.html#paginating-a-model
-     * @throws \RuntimeException When no compatible table object can be found.
+     * @param array<string, mixed> $settings The settings/configuration used for pagination. See {@link \Cake\Controller\Controller::$paginate}.
+     * @return \Cake\Datasource\Paging\PaginatedInterface<int, mixed>
+     * @link https://book.cakephp.org/5/en/controllers.html#paginating-a-model
+     * @throws \Cake\Http\Exception\NotFoundException When a page out of bounds is requested.
      */
-    public function paginate($object = null, array $settings = [])
-    {
-        if (is_object($object)) {
-            $table = $object;
+    public function paginate(
+        RepositoryInterface|QueryInterface|string|null $object = null,
+        array $settings = [],
+    ): PaginatedInterface {
+        if (!is_object($object)) {
+            $object = $this->fetchTable($object);
         }
 
-        if (is_string($object) || $object === null) {
-            $try = [$object, $this->modelClass];
-            foreach ($try as $tableName) {
-                if (empty($tableName)) {
-                    continue;
-                }
-                $table = $this->loadModel($tableName);
-                break;
-            }
-        }
-
-        $this->loadComponent('Paginator');
-        if (empty($table)) {
-            throw new RuntimeException('Unable to locate an object compatible with paginate.');
-        }
         $settings += $this->paginate;
 
-        return $this->Paginator->paginate($table, $settings);
+        /** @var class-string<\Cake\Datasource\Paging\PaginatorInterface> $paginator */
+        $paginator = App::className(
+            $settings['className'] ?? NumericPaginator::class,
+            'Datasource/Paging',
+            'Paginator',
+        );
+        $paginator = new $paginator();
+        unset($settings['className']);
+
+        try {
+            $results = $paginator->paginate(
+                $object,
+                $this->request->getQueryParams(),
+                $settings,
+            );
+        } catch (PageOutOfBoundsException $exception) {
+            throw new NotFoundException(null, null, $exception);
+        }
+
+        return $results;
     }
 
     /**
@@ -726,47 +900,47 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * and allows all public methods on all subclasses of this class.
      *
      * @param string $action The action to check.
-     * @return bool Whether or not the method is accessible from a URL.
+     * @return bool Whether the method is accessible from a URL.
      */
-    public function isAction($action)
+    public function isAction(string $action): bool
     {
-        $baseClass = new ReflectionClass('Cake\Controller\Controller');
-        if ($baseClass->hasMethod($action)) {
-            return false;
-        }
-        try {
-            $method = new ReflectionMethod($this, $action);
-        } catch (ReflectionException $e) {
+        if (method_exists(self::class, $action)) {
             return false;
         }
 
-        return $method->isPublic();
+        try {
+            $method = new ReflectionMethod($this, $action);
+        } catch (ReflectionException) {
+            return false;
+        }
+
+        return $method->isPublic() && $method->getName() === $action;
     }
 
     /**
      * Called before the controller action. You can use this method to configure and customize components
      * or perform logic that needs to happen before each controller action.
      *
-     * @param \Cake\Event\Event $event An Event instance
-     * @return \Cake\Http\Response|null
-     * @link https://book.cakephp.org/3.0/en/controllers.html#request-life-cycle-callbacks
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event An Event instance
+     * @return void
+     * @link https://book.cakephp.org/5/en/controllers.html#request-life-cycle-callbacks
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ReturnTypeHint.MissingNativeTypeHint
      */
-    public function beforeFilter(Event $event)
+    public function beforeFilter(EventInterface $event)
     {
-        return null;
     }
 
     /**
      * Called after the controller action is run, but before the view is rendered. You can use this method
      * to perform logic or set view variables that are required on every request.
      *
-     * @param \Cake\Event\Event $event An Event instance
-     * @return \Cake\Http\Response|null
-     * @link https://book.cakephp.org/3.0/en/controllers.html#request-life-cycle-callbacks
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event An Event instance
+     * @return void
+     * @link https://book.cakephp.org/5/en/controllers.html#request-life-cycle-callbacks
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ReturnTypeHint.MissingNativeTypeHint
      */
-    public function beforeRender(Event $event)
+    public function beforeRender(EventInterface $event)
     {
-        return null;
     }
 
     /**
@@ -778,27 +952,27 @@ class Controller implements EventListenerInterface, EventDispatcherInterface
      * You can set the event result to response instance or modify the redirect location
      * using controller's response instance.
      *
-     * @param \Cake\Event\Event $event An Event instance
-     * @param string|array $url A string or array-based URL pointing to another location within the app,
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event An Event instance
+     * @param \Psr\Http\Message\UriInterface|array|string $url A string or array-based URL pointing to another location within the app,
      *     or an absolute URL
      * @param \Cake\Http\Response $response The response object.
-     * @return \Cake\Http\Response|null
-     * @link https://book.cakephp.org/3.0/en/controllers.html#request-life-cycle-callbacks
+     * @return void
+     * @link https://book.cakephp.org/5/en/controllers.html#request-life-cycle-callbacks
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ReturnTypeHint.MissingNativeTypeHint
      */
-    public function beforeRedirect(Event $event, $url, Response $response)
+    public function beforeRedirect(EventInterface $event, UriInterface|array|string $url, Response $response)
     {
-        return null;
     }
 
     /**
      * Called after the controller action is run and rendered.
      *
-     * @param \Cake\Event\Event $event An Event instance
-     * @return \Cake\Http\Response|null
-     * @link https://book.cakephp.org/3.0/en/controllers.html#request-life-cycle-callbacks
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event An Event instance
+     * @return void
+     * @link https://book.cakephp.org/5/en/controllers.html#request-life-cycle-callbacks
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ReturnTypeHint.MissingNativeTypeHint
      */
-    public function afterFilter(Event $event)
+    public function afterFilter(EventInterface $event)
     {
-        return null;
     }
 }

@@ -1,470 +1,425 @@
 <?php
+declare(strict_types=1);
+
 /**
- * Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
+ * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright     Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
- * @copyright     Copyright (c) Brian Nesbitt <brian@nesbot.com>
- * @link          http://cakephp.org CakePHP(tm) Project
- * @license       http://www.opensource.org/licenses/mit-license.php MIT License
+ * @copyright     Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
+ * @link          https://cakephp.org CakePHP(tm) Project
+ * @license       https://www.opensource.org/licenses/mit-license.php MIT License
  */
 namespace Cake\Chronos;
 
 use DateInterval;
 use InvalidArgumentException;
+use Stringable;
 
 /**
- * A simple API extension for DateInterval.
- * The implementation provides helpers to handle weeks but only days are saved.
- * Weeks are calculated based on the total days of the current instance.
+ * A wrapper around DateInterval that provides additional convenience methods.
  *
- * @property int $years Total years of the current interval.
- * @property int $months Total months of the current interval.
- * @property int $weeks Total weeks of the current interval calculated from the days.
- * @property int $dayz Total days of the current interval (weeks * 7 + days).
- * @property int $hours Total hours of the current interval.
- * @property int $minutes Total minutes of the current interval.
- * @property int $seconds Total seconds of the current interval.
+ * This class uses the decorator pattern to wrap a native DateInterval,
+ * providing ISO 8601 duration string formatting and factory methods.
  *
- * @property-read int $dayzExcludeWeeks Total days remaining in the final week of the current instance (days % 7).
- * @property-read int $daysExcludeWeeks alias of dayzExcludeWeeks
- *
- * @method static ChronosInterval years($years = 1) Create instance specifying a number of years.
- * @method static ChronosInterval year($years = 1) Alias for years
- * @method static ChronosInterval months($months = 1) Create instance specifying a number of months.
- * @method static ChronosInterval month($months = 1) Alias for months
- * @method static ChronosInterval weeks($weeks = 1) Create instance specifying a number of weeks.
- * @method static ChronosInterval week($weeks = 1) Alias for weeks
- * @method static ChronosInterval days($days = 1) Create instance specifying a number of days.
- * @method static ChronosInterval dayz($days = 1) Alias for days
- * @method static ChronosInterval day($days = 1) Alias for days
- * @method static ChronosInterval hours($hours = 1) Create instance specifying a number of hours.
- * @method static ChronosInterval hour($hours = 1) Alias for hours
- * @method static ChronosInterval minutes($minutes = 1) Create instance specifying a number of minutes.
- * @method static ChronosInterval minute($minutes = 1) Alias for minutes
- * @method static ChronosInterval seconds($seconds = 1) Create instance specifying a number of seconds.
- * @method static ChronosInterval second($seconds = 1) Alias for seconds
- *
- * @method ChronosInterval years() years($years = 1) Set the years portion of the current interval.
- * @method ChronosInterval year() year($years = 1) Alias for years.
- * @method ChronosInterval months() months($months = 1) Set the months portion of the current interval.
- * @method ChronosInterval month() month($months = 1) Alias for months.
- * @method ChronosInterval weeks() weeks($weeks = 1) Set the weeks portion of the current interval.  Will overwrite dayz value.
- * @method ChronosInterval week() week($weeks = 1) Alias for weeks.
- * @method ChronosInterval days() days($days = 1) Set the days portion of the current interval.
- * @method ChronosInterval dayz() dayz($days = 1) Alias for days.
- * @method ChronosInterval day() day($days = 1) Alias for days.
- * @method ChronosInterval hours() hours($hours = 1) Set the hours portion of the current interval.
- * @method ChronosInterval hour() hour($hours = 1) Alias for hours.
- * @method ChronosInterval minutes() minutes($minutes = 1) Set the minutes portion of the current interval.
- * @method ChronosInterval minute() minute($minutes = 1) Alias for minutes.
- * @method ChronosInterval seconds() seconds($seconds = 1) Set the seconds portion of the current interval.
- * @method ChronosInterval second() second($seconds = 1) Alias for seconds.
+ * @property-read int $y Years
+ * @property-read int $m Months
+ * @property-read int $d Days
+ * @property-read int $h Hours
+ * @property-read int $i Minutes
+ * @property-read int $s Seconds
+ * @property-read float $f Microseconds as a fraction of a second
+ * @property-read int $invert 1 if the interval is negative
+ * @property-read int|false $days Total days if created from diff(), false otherwise
+ * @phpstan-consistent-constructor
  */
-class ChronosInterval extends DateInterval
+class ChronosInterval implements Stringable
 {
     /**
-     * Interval spec period designators
-     */
-    const PERIOD_PREFIX = 'P';
-    const PERIOD_YEARS = 'Y';
-    const PERIOD_MONTHS = 'M';
-    const PERIOD_DAYS = 'D';
-    const PERIOD_TIME_PREFIX = 'T';
-    const PERIOD_HOURS = 'H';
-    const PERIOD_MINUTES = 'M';
-    const PERIOD_SECONDS = 'S';
-
-    /**
-     * Before PHP 5.4.20/5.5.4 instead of `false` days will be set to -99999 when the interval instance
-     * was created by DateTime:diff().
-     */
-    const PHP_DAYS_FALSE = -99999;
-
-    /**
-     * Whether or not this object was created in HHVM
+     * The wrapped DateInterval instance.
      *
-     * @var bool
+     * @var \DateInterval
      */
-    protected $isHHVM = false;
-
-    /**
-     * Determine if the interval was created via DateTime:diff() or not.
-     *
-     * @param \DateInterval $interval The interval to check.
-     * @return bool
-     */
-    protected static function wasCreatedFromDiff(DateInterval $interval)
-    {
-        return ($interval->days !== false && $interval->days !== static::PHP_DAYS_FALSE);
-    }
+    protected DateInterval $interval;
 
     /**
      * Create a new ChronosInterval instance.
      *
-     * @param int|null $years The year to use.
-     * @param int|null $months The month to use.
-     * @param int|null $weeks The week to use.
-     * @param int|null $days The day to use.
-     * @param int|null $hours The hours to use.
-     * @param int|null $minutes The minutes to use.
-     * @param int|null $seconds The seconds to use.
+     * @param \DateInterval $interval The interval to wrap.
      */
-    public function __construct($years = 1, $months = null, $weeks = null, $days = null, $hours = null, $minutes = null, $seconds = null)
+    public function __construct(DateInterval $interval)
     {
-        $this->isHHVM = defined('HHVM_VERSION');
-        $spec = static::PERIOD_PREFIX;
-
-        $spec .= $years > 0 ? $years . static::PERIOD_YEARS : '';
-        $spec .= $months > 0 ? $months . static::PERIOD_MONTHS : '';
-
-        $specDays = 0;
-        $specDays += $weeks > 0 ? $weeks * ChronosInterface::DAYS_PER_WEEK : 0;
-        $specDays += $days > 0 ? $days : 0;
-
-        $spec .= ($specDays > 0) ? $specDays . static::PERIOD_DAYS : '';
-
-        if ($spec === static::PERIOD_PREFIX) {
-            $spec .= '0' . static::PERIOD_YEARS;
-        }
-
-        if ($hours > 0 || $minutes > 0 || $seconds > 0) {
-            $spec .= static::PERIOD_TIME_PREFIX;
-            $spec .= $hours > 0 ? $hours . static::PERIOD_HOURS : '';
-            $spec .= $minutes > 0 ? $minutes . static::PERIOD_MINUTES : '';
-            $spec .= $seconds > 0 ? $seconds . static::PERIOD_SECONDS : '';
-        }
-
-        parent::__construct($spec);
+        $this->interval = $interval;
     }
 
     /**
-     * Create a new ChronosInterval instance from specific values.
-     * This is an alias for the constructor that allows better fluent
-     * syntax as it allows you to do ChronosInterval::create(1)->fn() rather than
-     * (new ChronosInterval(1))->fn().
+     * Create an interval from a specification string.
      *
-     * @param int|null $years The year to use.
-     * @param int|null $months The month to use.
-     * @param int|null $weeks The week to use.
-     * @param int|null $days The day to use.
-     * @param int|null $hours The hours to use.
-     * @param int|null $minutes The minutes to use.
-     * @param int|null $seconds The seconds to use.
+     * @param string $spec An interval specification (e.g., 'P1Y2M3D').
      * @return static
      */
-    public static function create($years = 1, $months = null, $weeks = null, $days = null, $hours = null, $minutes = null, $seconds = null)
+    public static function create(string $spec): static
     {
-        return new static($years, $months, $weeks, $days, $hours, $minutes, $seconds);
+        return new static(new DateInterval($spec));
     }
 
     /**
-     * Provide static helpers to create instances. Allows:
+     * Create an interval from individual components.
      *
-     * ```
-     * ChronosInterval::years(3)
-     * // or
-     * ChronosInterval::month(1);
-     * ```
-     *
-     * Note: This is done using the magic method to allow static and instance methods to
-     *       have the same names.
-     *
-     * @param string $name The property to configure. Accepts singular and plural forms.
-     * @param array $args Contains the value to use.
+     * @param int|null $years Years
+     * @param int|null $months Months
+     * @param int|null $weeks Weeks (converted to days)
+     * @param int|null $days Days
+     * @param int|null $hours Hours
+     * @param int|null $minutes Minutes
+     * @param int|null $seconds Seconds
+     * @param int|null $microseconds Microseconds
      * @return static
      */
-    public static function __callStatic($name, $args)
-    {
-        $arg = count($args) === 0 ? 1 : $args[0];
+    public static function createFromValues(
+        ?int $years = null,
+        ?int $months = null,
+        ?int $weeks = null,
+        ?int $days = null,
+        ?int $hours = null,
+        ?int $minutes = null,
+        ?int $seconds = null,
+        ?int $microseconds = null,
+    ): static {
+        $interval = Chronos::createInterval(
+            $years,
+            $months,
+            $weeks,
+            $days,
+            $hours,
+            $minutes,
+            $seconds,
+            $microseconds,
+        );
 
-        switch ($name) {
-            case 'years':
-            case 'year':
-                return new static($arg);
-
-            case 'months':
-            case 'month':
-                return new static(null, $arg);
-
-            case 'weeks':
-            case 'week':
-                return new static(null, null, $arg);
-
-            case 'days':
-            case 'dayz':
-            case 'day':
-                return new static(null, null, null, $arg);
-
-            case 'hours':
-            case 'hour':
-                return new static(null, null, null, null, $arg);
-
-            case 'minutes':
-            case 'minute':
-                return new static(null, null, null, null, null, $arg);
-
-            case 'seconds':
-            case 'second':
-                return new static(null, null, null, null, null, null, $arg);
-        }
+        return new static($interval);
     }
 
     /**
-     * Create a ChronosInterval instance from a DateInterval one.  Can not instance
-     * DateInterval objects created from DateTime::diff() as you can't externally
-     * set the $days field.
+     * Create an interval from a DateInterval instance.
      *
-     * @param \DateInterval $di The DateInterval instance to copy.
-     * @throws \InvalidArgumentException
+     * @param \DateInterval $interval The interval to wrap.
      * @return static
      */
-    public static function instance(DateInterval $di)
+    public static function instance(DateInterval $interval): static
     {
-        if (static::wasCreatedFromDiff($di)) {
-            throw new InvalidArgumentException(
-                "Can not instance a DateInterval object created from DateTime::diff()."
-            );
-        }
-
-        $instance = new static($di->y, $di->m, 0, $di->d, $di->h, $di->i, $di->s);
-        $instance->invert = $di->invert;
-        $instance->days = $di->days;
-
-        return $instance;
+        return new static($interval);
     }
 
     /**
-     * Get a part of the ChronosInterval object
+     * Create an interval from a relative date string.
      *
-     * @param string $name The property to read.
-     * @throws \InvalidArgumentException
-     * @return int
+     * This wraps DateInterval::createFromDateString() which accepts
+     * relative date/time formats like "1 year + 2 days" or "3 months".
+     *
+     * @param string $datetime A relative date/time string.
+     * @return static
+     * @throws \InvalidArgumentException If the string cannot be parsed.
+     * @see https://www.php.net/manual/en/dateinterval.createfromdatestring.php
      */
-    public function __get($name)
+    public static function createFromDateString(string $datetime): static
     {
-        switch ($name) {
-            case 'years':
-                return $this->isHHVM ? parent::__get('y') : $this->y;
-
-            case 'months':
-                return $this->isHHVM ? parent::__get('m') : $this->m;
-
-            case 'dayz':
-                return $this->isHHVM ? parent::__get('d') : $this->d;
-
-            case 'hours':
-                return $this->isHHVM ? parent::__get('h') : $this->h;
-
-            case 'minutes':
-                return $this->isHHVM ? parent::__get('i') : $this->i;
-
-            case 'seconds':
-                return $this->isHHVM ? parent::__get('s') : $this->s;
-
-            case 'weeks':
-                return (int)floor(($this->isHHVM ? parent::__get('d') : $this->d) / ChronosInterface::DAYS_PER_WEEK);
-
-            case 'daysExcludeWeeks':
-            case 'dayzExcludeWeeks':
-                return $this->dayz % ChronosInterface::DAYS_PER_WEEK;
-            case 'days':
-                return $this->isHHVM ? parent::__get('days') : $this->days;
-            case 'y':
-            case 'm':
-            case 'd':
-            case 'h':
-            case 'i':
-            case 's':
-            case 'invert':
-                return parent::__get($name);
-            default:
-                throw new InvalidArgumentException(sprintf("Unknown getter '%s'", $name));
+        $interval = DateInterval::createFromDateString($datetime);
+        if ($interval === false) {
+            throw new InvalidArgumentException("Unable to parse interval string: {$datetime}");
         }
+
+        return new static($interval);
     }
 
     /**
-     * Set a part of the ChronosInterval object
+     * Get the underlying DateInterval instance.
      *
-     * @param string $name The property to augment.
-     * @param int $val The value to change.
-     * @return void
-     * @throws \InvalidArgumentException
+     * Use this when you need to pass the interval to code that expects
+     * a native DateInterval.
+     *
+     * @return \DateInterval
      */
-    public function __set($name, $val)
+    public function toNative(): DateInterval
     {
-        switch ($name) {
-            case 'years':
-                $this->isHHVM ? parent::__set('y', $val) : $this->y = $val;
-                break;
+        return $this->interval;
+    }
 
-            case 'months':
-                $this->isHHVM ? parent::__set('m', $val) : $this->m = $val;
-                break;
+    /**
+     * Format the interval as an ISO 8601 duration string.
+     *
+     * @return string
+     */
+    public function toIso8601String(): string
+    {
+        $spec = 'P';
 
-            case 'weeks':
-                $val = $val * ChronosInterface::DAYS_PER_WEEK;
-                $this->isHHVM ? parent::__set('d', $val) : $this->d = $val;
-                break;
+        if ($this->interval->y) {
+            $spec .= $this->interval->y . 'Y';
+        }
+        if ($this->interval->m) {
+            $spec .= $this->interval->m . 'M';
+        }
+        if ($this->interval->d) {
+            $spec .= $this->interval->d . 'D';
+        }
 
-            case 'dayz':
-                $this->isHHVM ? parent::__set('d', $val) : $this->d = $val;
-                break;
+        if ($this->interval->h || $this->interval->i || $this->interval->s || $this->interval->f) {
+            $spec .= 'T';
 
-            case 'hours':
-                $this->isHHVM ? parent::__set('h', $val) : $this->h = $val;
-                break;
-
-            case 'minutes':
-                $this->isHHVM ? parent::__set('i', $val) : $this->i = $val;
-                break;
-
-            case 'seconds':
-                $this->isHHVM ? parent::__set('s', $val) : $this->s = $val;
-                break;
-
-            case 'invert':
-                $this->isHHVM ? parent::__set('invert', $val) : $this->invert = $val;
-                break;
-            default:
-                if ($this->isHHVM) {
-                    parent::__set($name, $val);
+            if ($this->interval->h) {
+                $spec .= $this->interval->h . 'H';
+            }
+            if ($this->interval->i) {
+                $spec .= $this->interval->i . 'M';
+            }
+            if ($this->interval->s || $this->interval->f) {
+                $seconds = (string)$this->interval->s;
+                if ($this->interval->f) {
+                    $fraction = rtrim(sprintf('%06d', (int)($this->interval->f * 1000000)), '0');
+                    if ($fraction !== '') {
+                        $seconds .= '.' . $fraction;
+                    }
                 }
-        }
-    }
-
-    /**
-     * Allow setting of weeks and days to be cumulative.
-     *
-     * @param int $weeks Number of weeks to set
-     * @param int $days Number of days to set
-     * @return static
-     */
-    public function weeksAndDays($weeks, $days)
-    {
-        $this->dayz = ($weeks * ChronosInterface::DAYS_PER_WEEK) + $days;
-
-        return $this;
-    }
-
-    /**
-     * Allow fluent calls on the setters... ChronosInterval::years(3)->months(5)->day().
-     *
-     * Note: This is done using the magic method to allow static and instance methods to
-     *       have the same names.
-     *
-     * @param string $name The property name to augment. Accepts plural forms in addition
-     *   to singular ones.
-     * @param array $args The value to set.
-     * @return static
-     */
-    public function __call($name, $args)
-    {
-        $arg = count($args) === 0 ? 1 : $args[0];
-
-        switch ($name) {
-            case 'years':
-            case 'year':
-                $this->years = $arg;
-                break;
-
-            case 'months':
-            case 'month':
-                $this->months = $arg;
-                break;
-
-            case 'weeks':
-            case 'week':
-                $this->dayz = $arg * ChronosInterface::DAYS_PER_WEEK;
-                break;
-
-            case 'days':
-            case 'dayz':
-            case 'day':
-                $this->dayz = $arg;
-                break;
-
-            case 'hours':
-            case 'hour':
-                $this->hours = $arg;
-                break;
-
-            case 'minutes':
-            case 'minute':
-                $this->minutes = $arg;
-                break;
-
-            case 'seconds':
-            case 'second':
-                $this->seconds = $arg;
-                break;
-        }
-
-        return $this;
-    }
-
-    /**
-     * Add the passed interval to the current instance
-     *
-     * @param \DateInterval $interval The interval to add.
-     * @return static
-     */
-    public function add(DateInterval $interval)
-    {
-        $sign = ($interval->invert === 1) ? -1 : 1;
-
-        if (static::wasCreatedFromDiff($interval)) {
-            $this->dayz = $this->dayz + ($interval->days * $sign);
-        } else {
-            $this->years = $this->years + ($interval->y * $sign);
-            $this->months = $this->months + ($interval->m * $sign);
-            $this->dayz = $this->dayz + ($interval->d * $sign);
-            $this->hours = $this->hours + ($interval->h * $sign);
-            $this->minutes = $this->minutes + ($interval->i * $sign);
-            $this->seconds = $this->seconds + ($interval->s * $sign);
-        }
-
-        return $this;
-    }
-
-    /**
-     * Returns the ISO 8601 interval string.
-     *
-     * @return string Interval as string representation
-     */
-    public function __toString()
-    {
-        $date = array_filter([
-            static::PERIOD_YEARS => $this->y,
-            static::PERIOD_MONTHS => $this->m,
-            static::PERIOD_DAYS => $this->d,
-        ]);
-
-        $time = array_filter([
-            static::PERIOD_HOURS => $this->h,
-            static::PERIOD_MINUTES => $this->i,
-            static::PERIOD_SECONDS => $this->s,
-        ]);
-
-        $specString = static::PERIOD_PREFIX;
-
-        foreach ($date as $key => $value) {
-            $specString .= $value . $key;
-        }
-
-        if (count($time) > 0) {
-            $specString .= static::PERIOD_TIME_PREFIX;
-            foreach ($time as $key => $value) {
-                $specString .= $value . $key;
+                $spec .= $seconds . 'S';
             }
         }
 
-        if ($specString === static::PERIOD_PREFIX) {
-            return 'PT0S';
+        // Handle empty interval
+        if ($spec === 'P') {
+            $spec = 'PT0S';
         }
 
-        return $this->invert === 1 ? '-' . $specString : $specString;
+        return ($this->interval->invert ? '-' : '') . $spec;
+    }
+
+    /**
+     * Format the interval using DateInterval::format().
+     *
+     * @param string $format The format string.
+     * @return string
+     * @see https://www.php.net/manual/en/dateinterval.format.php
+     */
+    public function format(string $format): string
+    {
+        return $this->interval->format($format);
+    }
+
+    /**
+     * Get the total number of seconds in the interval.
+     *
+     * Note: This calculation assumes 30 days per month and 365 days per year,
+     * which is an approximation. For precise calculations, use diff() between
+     * specific dates.
+     *
+     * @return int
+     */
+    public function totalSeconds(): int
+    {
+        $seconds = $this->interval->s;
+        $seconds += $this->interval->i * 60;
+        $seconds += $this->interval->h * 3600;
+        $seconds += $this->interval->d * 86400;
+        $seconds += $this->interval->m * 30 * 86400;
+        $seconds += $this->interval->y * 365 * 86400;
+
+        return $this->interval->invert ? -$seconds : $seconds;
+    }
+
+    /**
+     * Get the total number of days in the interval.
+     *
+     * If the interval was created from a diff(), this returns the exact
+     * total days. Otherwise, it approximates using 30 days per month
+     * and 365 days per year.
+     *
+     * @return int
+     */
+    public function totalDays(): int
+    {
+        if ($this->interval->days !== false) {
+            return $this->interval->invert ? -$this->interval->days : $this->interval->days;
+        }
+
+        $days = $this->interval->d;
+        $days += $this->interval->m * 30;
+        $days += $this->interval->y * 365;
+
+        return $this->interval->invert ? -$days : $days;
+    }
+
+    /**
+     * Check if this interval is negative.
+     *
+     * @return bool
+     */
+    public function isNegative(): bool
+    {
+        return $this->interval->invert === 1;
+    }
+
+    /**
+     * Check if this interval is zero (no duration).
+     *
+     * @return bool
+     */
+    public function isZero(): bool
+    {
+        return $this->interval->y === 0
+            && $this->interval->m === 0
+            && $this->interval->d === 0
+            && $this->interval->h === 0
+            && $this->interval->i === 0
+            && $this->interval->s === 0
+            && $this->interval->f === 0.0;
+    }
+
+    /**
+     * Add another interval to this one.
+     *
+     * Returns a new ChronosInterval with the combined values.
+     * Note: This performs simple addition of each component and does not
+     * normalize overflow (e.g., 70 minutes stays as 70 minutes).
+     *
+     * @param \DateInterval|\Cake\Chronos\ChronosInterval $interval The interval to add.
+     * @return static
+     */
+    public function add(DateInterval|ChronosInterval $interval): static
+    {
+        if ($interval instanceof ChronosInterval) {
+            $interval = $interval->toNative();
+        }
+
+        $result = new DateInterval('P0D');
+        $result->y = $this->interval->y + $interval->y;
+        $result->m = $this->interval->m + $interval->m;
+        $result->d = $this->interval->d + $interval->d;
+        $result->h = $this->interval->h + $interval->h;
+        $result->i = $this->interval->i + $interval->i;
+        $result->s = $this->interval->s + $interval->s;
+        $result->f = $this->interval->f + $interval->f;
+
+        return new static($result);
+    }
+
+    /**
+     * Subtract another interval from this one.
+     *
+     * Returns a new ChronosInterval with the subtracted values.
+     * Note: This performs simple subtraction of each component. If any
+     * component becomes negative, the result may be unexpected.
+     *
+     * @param \DateInterval|\Cake\Chronos\ChronosInterval $interval The interval to subtract.
+     * @return static
+     */
+    public function sub(DateInterval|ChronosInterval $interval): static
+    {
+        if ($interval instanceof ChronosInterval) {
+            $interval = $interval->toNative();
+        }
+
+        $result = new DateInterval('P0D');
+        $result->y = $this->interval->y - $interval->y;
+        $result->m = $this->interval->m - $interval->m;
+        $result->d = $this->interval->d - $interval->d;
+        $result->h = $this->interval->h - $interval->h;
+        $result->i = $this->interval->i - $interval->i;
+        $result->s = $this->interval->s - $interval->s;
+        $result->f = $this->interval->f - $interval->f;
+
+        return new static($result);
+    }
+
+    /**
+     * Format the interval as a strtotime()-compatible string.
+     *
+     * Returns a relative date/time string that can be used with strtotime()
+     * or DateInterval::createFromDateString().
+     *
+     * @return string
+     */
+    public function toDateString(): string
+    {
+        $parts = [];
+
+        if ($this->interval->y) {
+            $parts[] = $this->interval->y . ' ' . ($this->interval->y === 1 ? 'year' : 'years');
+        }
+        if ($this->interval->m) {
+            $parts[] = $this->interval->m . ' ' . ($this->interval->m === 1 ? 'month' : 'months');
+        }
+        if ($this->interval->d) {
+            $parts[] = $this->interval->d . ' ' . ($this->interval->d === 1 ? 'day' : 'days');
+        }
+        if ($this->interval->h) {
+            $parts[] = $this->interval->h . ' ' . ($this->interval->h === 1 ? 'hour' : 'hours');
+        }
+        if ($this->interval->i) {
+            $parts[] = $this->interval->i . ' ' . ($this->interval->i === 1 ? 'minute' : 'minutes');
+        }
+        if ($this->interval->s) {
+            $parts[] = $this->interval->s . ' ' . ($this->interval->s === 1 ? 'second' : 'seconds');
+        }
+
+        if ($parts === []) {
+            return '0 seconds';
+        }
+
+        $result = implode(' ', $parts);
+
+        return $this->interval->invert ? '-' . $result : $result;
+    }
+
+    /**
+     * Return the interval as an ISO 8601 duration string.
+     *
+     * @return string
+     */
+    public function __toString(): string
+    {
+        return $this->toIso8601String();
+    }
+
+    /**
+     * Allow read access to DateInterval properties.
+     *
+     * @param string $name Property name.
+     * @return mixed
+     */
+    public function __get(string $name): mixed
+    {
+        return $this->interval->{$name};
+    }
+
+    /**
+     * Check if a DateInterval property exists.
+     *
+     * @param string $name Property name.
+     * @return bool
+     */
+    public function __isset(string $name): bool
+    {
+        return isset($this->interval->{$name});
+    }
+
+    /**
+     * Debug info.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'interval' => $this->toIso8601String(),
+            'years' => $this->interval->y,
+            'months' => $this->interval->m,
+            'days' => $this->interval->d,
+            'hours' => $this->interval->h,
+            'minutes' => $this->interval->i,
+            'seconds' => $this->interval->s,
+            'microseconds' => $this->interval->f,
+            'invert' => $this->interval->invert,
+        ];
     }
 }

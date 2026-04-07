@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,82 +16,87 @@
  */
 namespace Cake\View\Form;
 
-use Cake\Http\ServerRequest;
+use Cake\Form\Form;
 use Cake\Utility\Hash;
 
 /**
- * Provides a context provider for Cake\Form\Form instances.
+ * Provides a context provider for {@link \Cake\Form\Form} instances.
  *
  * This context provider simply fulfils the interface requirements
- * that FormHelper has and allows access to the request data.
+ * that FormHelper has and allows access to the form data.
  */
 class FormContext implements ContextInterface
 {
-
-    /**
-     * The request object.
-     *
-     * @var \Cake\Http\ServerRequest
-     */
-    protected $_request;
-
     /**
      * The form object.
      *
      * @var \Cake\Form\Form
      */
-    protected $_form;
+    protected Form $_form;
+
+    /**
+     * Validator name.
+     *
+     * @var string|null
+     */
+    protected ?string $_validator = null;
 
     /**
      * Constructor.
      *
-     * @param \Cake\Http\ServerRequest $request The request object.
      * @param array $context Context info.
+     *
+     * Keys:
+     *
+     * - `entity` The Form class instance this context is operating on. **(required)**
+     * - `validator` Optional name of the validation method to call on the Form object.
      */
-    public function __construct(ServerRequest $request, array $context)
+    public function __construct(array $context)
     {
-        $this->_request = $request;
-        $context += [
-            'entity' => null,
-        ];
+        assert(
+            isset($context['entity']) && $context['entity'] instanceof Form,
+            "`\$context['entity']` must be an instance of " . Form::class,
+        );
+
         $this->_form = $context['entity'];
+        $this->_validator = $context['validator'] ?? null;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function primaryKey()
+    public function getPrimaryKey(): array
     {
         return [];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isPrimaryKey($field)
+    public function isPrimaryKey(string $field): bool
     {
         return false;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isCreate()
+    public function isCreate(): bool
     {
         return true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function val($field, $options = [])
+    public function val(string $field, array $options = []): mixed
     {
         $options += [
             'default' => null,
-            'schemaDefault' => true
+            'schemaDefault' => true,
         ];
 
-        $val = $this->_request->getData($field);
+        $val = $this->_form->getData($field);
         if ($val !== null) {
             return $val;
         }
@@ -105,77 +112,120 @@ class FormContext implements ContextInterface
      * Get default value from form schema for given field.
      *
      * @param string $field Field name.
-
      * @return mixed
      */
-    protected function _schemaDefault($field)
+    protected function _schemaDefault(string $field): mixed
     {
-        $field = $this->_form->schema()->field($field);
-        if ($field) {
-            return $field['default'];
+        $field = $this->_form->getSchema()->field($field);
+        if (!$field) {
+            return null;
         }
 
-        return null;
+        return $field['default'];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isRequired($field)
+    public function isRequired(string $field): ?bool
     {
-        $validator = $this->_form->validator();
+        $validator = $this->_form->getValidator($this->_validator);
         if (!$validator->hasField($field)) {
-            return false;
+            return null;
         }
         if ($this->type($field) !== 'boolean') {
-            return $validator->isEmptyAllowed($field, $this->isCreate()) === false;
+            return !$validator->isEmptyAllowed($field, $this->isCreate());
         }
 
         return false;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function fieldNames()
+    public function getRequiredMessage(string $field): ?string
     {
-        return $this->_form->schema()->fields();
+        $parts = explode('.', $field);
+
+        $validator = $this->_form->getValidator($this->_validator);
+        $fieldName = array_pop($parts);
+        if (!$validator->hasField($fieldName)) {
+            return null;
+        }
+
+        $ruleset = $validator->field($fieldName);
+        if (!$ruleset->isEmptyAllowed()) {
+            return $validator->getNotEmptyMessage($fieldName);
+        }
+
+        return null;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function type($field)
+    public function getMaxLength(string $field): ?int
     {
-        return $this->_form->schema()->fieldType($field);
+        $validator = $this->_form->getValidator($this->_validator);
+        if (!$validator->hasField($field)) {
+            return null;
+        }
+        foreach ($validator->field($field)->rules() as $rule) {
+            if ($rule->get('rule') === 'maxLength') {
+                return $rule->get('pass')[0];
+            }
+        }
+
+        $attributes = $this->attributes($field);
+        if (empty($attributes['length'])) {
+            return null;
+        }
+
+        return $attributes['length'];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function attributes($field)
+    public function fieldNames(): array
     {
-        $column = (array)$this->_form->schema()->field($field);
-        $whiteList = ['length' => null, 'precision' => null];
-
-        return array_intersect_key($column, $whiteList);
+        return $this->_form->getSchema()->fields();
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function hasError($field)
+    public function type(string $field): ?string
+    {
+        return $this->_form->getSchema()->fieldType($field);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function attributes(string $field): array
+    {
+        return array_intersect_key(
+            (array)$this->_form->getSchema()->field($field),
+            array_flip(static::VALID_ATTRIBUTES),
+        );
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function hasError(string $field): bool
     {
         $errors = $this->error($field);
 
-        return count($errors) > 0;
+        return $errors !== [];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function error($field)
+    public function error(string $field): array
     {
-        return array_values((array)Hash::get($this->_form->errors(), $field, []));
+        return (array)Hash::get($this->_form->getErrors(), $field, []);
     }
 }

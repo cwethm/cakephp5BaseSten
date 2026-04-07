@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,7 +17,23 @@
 namespace Cake\Cache\Engine;
 
 use Cake\Cache\CacheEngine;
-use InvalidArgumentException;
+use Cake\Cache\Event\CacheAfterAddEvent;
+use Cake\Cache\Event\CacheAfterDecrementEvent;
+use Cake\Cache\Event\CacheAfterDeleteEvent;
+use Cake\Cache\Event\CacheAfterGetEvent;
+use Cake\Cache\Event\CacheAfterIncrementEvent;
+use Cake\Cache\Event\CacheAfterSetEvent;
+use Cake\Cache\Event\CacheBeforeAddEvent;
+use Cake\Cache\Event\CacheBeforeDecrementEvent;
+use Cake\Cache\Event\CacheBeforeDeleteEvent;
+use Cake\Cache\Event\CacheBeforeGetEvent;
+use Cake\Cache\Event\CacheBeforeIncrementEvent;
+use Cake\Cache\Event\CacheBeforeSetEvent;
+use Cake\Cache\Event\CacheClearedEvent;
+use Cake\Cache\Event\CacheGroupClearEvent;
+use Cake\Cache\Exception\InvalidArgumentException;
+use Cake\Core\Exception\CakeException;
+use DateInterval;
 use Memcached;
 
 /**
@@ -23,20 +41,20 @@ use Memcached;
  * control you have over expire times far in the future. See MemcachedEngine::write() for
  * more information.
  *
- * Main advantage of this Memcached engine over the memcached engine is
- * support of binary protocol, and igbinary serialization
- * (if memcached extension compiled with --enable-igbinary)
- * Compressed keys can also be incremented/decremented
+ * Memcached engine supports binary protocol and igbinary
+ * serialization (if memcached extension is compiled with --enable-igbinary).
+ * Compressed keys can also be incremented/decremented.
+ *
+ * @extends \Cake\Cache\CacheEngine<\Cake\Cache\Engine\MemcachedEngine>
  */
 class MemcachedEngine extends CacheEngine
 {
-
     /**
      * memcached wrapper.
      *
      * @var \Memcached
      */
-    protected $_Memcached;
+    protected Memcached $_Memcached;
 
     /**
      * The default config used unless overridden by runtime configuration
@@ -51,29 +69,26 @@ class MemcachedEngine extends CacheEngine
      *    the same persistent value will share a single underlying connection.
      * - `prefix` Prepended to all entries. Good for when you need to share a keyspace
      *    with either another cache config or another application.
-     * - `probability` Probability of hitting a cache gc cleanup. Setting to 0 will disable
-     *    cache::gc from ever being called automatically.
-     * - `serialize` The serializer engine used to serialize data. Available engines are php,
-     *    igbinary and json. Beside php, the memcached extension must be compiled with the
+     * - `serialize` The serializer engine used to serialize data. Available engines are 'php',
+     *    'igbinary' and 'json'. Besides 'php', the memcached extension must be compiled with the
      *    appropriate serializer support.
-     * - `servers` String or array of memcached servers. If an array MemcacheEngine will use
+     * - `servers` String or array of memcached servers. If an array MemcachedEngine will use
      *    them as a pool.
      * - `options` - Additional options for the memcached client. Should be an array of option => value.
      *    Use the \Memcached::OPT_* constants as keys.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
+    protected array $_defaultConfig = [
         'compress' => false,
         'duration' => 3600,
         'groups' => [],
         'host' => null,
         'username' => null,
         'password' => null,
-        'persistent' => false,
+        'persistent' => null,
         'port' => null,
         'prefix' => 'cake_',
-        'probability' => 100,
         'serialize' => 'php',
         'servers' => ['127.0.0.1'],
         'options' => [],
@@ -82,39 +97,39 @@ class MemcachedEngine extends CacheEngine
     /**
      * List of available serializer engines
      *
-     * Memcached must be compiled with json and igbinary support to use these engines
+     * Memcached must be compiled with JSON and igbinary support to use these engines
      *
-     * @var array
+     * @var array<string, int>
      */
-    protected $_serializers = [];
+    protected array $_serializers = [];
 
     /**
-     * @var string[]
+     * @var array<string>
      */
-    protected $_compiledGroupNames = [];
+    protected array $_compiledGroupNames = [];
 
     /**
      * Initialize the Cache Engine
      *
      * Called automatically by the cache frontend
      *
-     * @param array $config array of setting for the engine
+     * @param array<string, mixed> $config array of setting for the engine
      * @return bool True if the engine has been successfully initialized, false if not
-     * @throws \InvalidArgumentException When you try use authentication without
+     * @throws \Cake\Cache\Exception\InvalidArgumentException When you try use authentication without
      *   Memcached compiled with SASL support
      */
-    public function init(array $config = [])
+    public function init(array $config = []): bool
     {
         if (!extension_loaded('memcached')) {
-            return false;
+            throw new CakeException('The `memcached` extension must be enabled to use MemcachedEngine.');
         }
 
         $this->_serializers = [
             'igbinary' => Memcached::SERIALIZER_IGBINARY,
             'json' => Memcached::SERIALIZER_JSON,
-            'php' => Memcached::SERIALIZER_PHP
+            'php' => Memcached::SERIALIZER_PHP,
         ];
-        if (defined('Memcached::HAVE_MSGPACK') && Memcached::HAVE_MSGPACK) {
+        if (defined('Memcached::HAVE_MSGPACK')) {
             $this->_serializers['msgpack'] = Memcached::SERIALIZER_MSGPACK;
         }
 
@@ -141,13 +156,26 @@ class MemcachedEngine extends CacheEngine
         }
 
         if ($this->_config['persistent']) {
-            $this->_Memcached = new Memcached((string)$this->_config['persistent']);
+            $this->_Memcached = new Memcached($this->_config['persistent']);
         } else {
             $this->_Memcached = new Memcached();
         }
         $this->_setOptions();
 
-        if (count($this->_Memcached->getServerList())) {
+        $serverList = $this->_Memcached->getServerList();
+        if ($serverList) {
+            if ($this->_Memcached->isPersistent()) {
+                foreach ($serverList as $server) {
+                    if (!in_array($server['host'] . ':' . $server['port'], $this->_config['servers'], true)) {
+                        throw new InvalidArgumentException(
+                            'Invalid cache configuration. Multiple persistent cache configurations are detected' .
+                            ' with different `servers` values. `servers` values for persistent cache configurations' .
+                            ' must be the same when using the same persistence id.',
+                        );
+                    }
+                }
+            }
+
             return true;
         }
 
@@ -168,20 +196,21 @@ class MemcachedEngine extends CacheEngine
 
         if (empty($this->_config['username']) && !empty($this->_config['login'])) {
             throw new InvalidArgumentException(
-                'Please pass "username" instead of "login" for connecting to Memcached'
+                'Please pass "username" instead of "login" for connecting to Memcached',
             );
         }
 
         if ($this->_config['username'] !== null && $this->_config['password'] !== null) {
+            // @phpstan-ignore function.alreadyNarrowedType (check kept for SASL support detection)
             if (!method_exists($this->_Memcached, 'setSaslAuthData')) {
                 throw new InvalidArgumentException(
-                    'Memcached extension is not built with SASL support'
+                    'Memcached extension is not built with SASL support',
                 );
             }
             $this->_Memcached->setOption(Memcached::OPT_BINARY_PROTOCOL, true);
             $this->_Memcached->setSaslAuthData(
                 $this->_config['username'],
-                $this->_config['password']
+                $this->_config['password'],
             );
         }
 
@@ -189,49 +218,48 @@ class MemcachedEngine extends CacheEngine
     }
 
     /**
-     * Settings the memcached instance
+     * Set the memcached instance options
      *
      * @return void
-     * @throws \InvalidArgumentException When the Memcached extension is not built
+     * @throws \Cake\Cache\Exception\InvalidArgumentException When the Memcached extension is not built
      *   with the desired serializer engine.
      */
-    protected function _setOptions()
+    protected function _setOptions(): void
     {
         $this->_Memcached->setOption(Memcached::OPT_LIBKETAMA_COMPATIBLE, true);
 
         $serializer = strtolower($this->_config['serialize']);
         if (!isset($this->_serializers[$serializer])) {
             throw new InvalidArgumentException(
-                sprintf('%s is not a valid serializer engine for Memcached', $serializer)
+                sprintf('`%s` is not a valid serializer engine for Memcached.', $serializer),
             );
         }
 
-        if ($serializer !== 'php' &&
+        if (
+            $serializer !== 'php' &&
             !constant('Memcached::HAVE_' . strtoupper($serializer))
         ) {
             throw new InvalidArgumentException(
-                sprintf('Memcached extension is not compiled with %s support', $serializer)
+                sprintf('Memcached extension is not compiled with `%s` support.', $serializer),
             );
         }
 
         $this->_Memcached->setOption(
             Memcached::OPT_SERIALIZER,
-            $this->_serializers[$serializer]
+            $this->_serializers[$serializer],
         );
 
         // Check for Amazon ElastiCache instance
-        if (defined('Memcached::OPT_CLIENT_MODE') &&
+        if (
+            defined('Memcached::OPT_CLIENT_MODE') &&
             defined('Memcached::DYNAMIC_CLIENT_MODE')
         ) {
-            $this->_Memcached->setOption(
-                Memcached::OPT_CLIENT_MODE,
-                Memcached::DYNAMIC_CLIENT_MODE
-            );
+            $this->_Memcached->setOption(Memcached::OPT_CLIENT_MODE, Memcached::DYNAMIC_CLIENT_MODE);
         }
 
         $this->_Memcached->setOption(
             Memcached::OPT_COMPRESSION,
-            (bool)$this->_config['compress']
+            (bool)$this->_config['compress'],
         );
     }
 
@@ -242,13 +270,13 @@ class MemcachedEngine extends CacheEngine
      * @param string $server The server address string.
      * @return array Array containing host, port
      */
-    public function parseServerString($server)
+    public function parseServerString(string $server): array
     {
         $socketTransport = 'unix://';
-        if (strpos($server, $socketTransport) === 0) {
+        if (str_starts_with($server, $socketTransport)) {
             return [substr($server, strlen($socketTransport)), 0];
         }
-        if (substr($server, 0, 1) === '[') {
+        if (str_starts_with($server, '[')) {
             $position = strpos($server, ']:');
             if ($position !== false) {
                 $position++;
@@ -267,24 +295,13 @@ class MemcachedEngine extends CacheEngine
     }
 
     /**
-     * Backwards compatible alias of parseServerString
-     *
-     * @param string $server The server address string.
-     * @return array Array containing host, port
-     * @deprecated 3.4.13 Will be removed in 4.0.0
-     */
-    protected function _parseServerString($server)
-    {
-        return $this->parseServerString($server);
-    }
-
-    /**
      * Read an option value from the memcached connection.
      *
-     * @param string $name The option name to read.
-     * @return string|int|null|bool
+     * @param int $name The option name to read.
+     * @return string|int|bool|null
+     * @see https://secure.php.net/manual/en/memcached.getoption.php
      */
-    public function getOption($name)
+    public function getOption(int $name): string|int|bool|null
     {
         return $this->_Memcached->getOption($name);
     }
@@ -293,82 +310,104 @@ class MemcachedEngine extends CacheEngine
      * Write data for key into cache. When using memcached as your cache engine
      * remember that the Memcached pecl extension does not support cache expiry
      * times greater than 30 days in the future. Any duration greater than 30 days
-     * will be treated as never expiring.
+     * will be treated as real Unix time value rather than an offset from current time.
      *
      * @param string $key Identifier for the data
      * @param mixed $value Data to be cached
+     * @param \DateInterval|int|null $ttl Optional. The TTL value of this item. If no value is sent and
+     *   the driver supports TTL then the library may set a default value
+     *   for it or let the driver take care of that.
      * @return bool True if the data was successfully cached, false on failure
-     * @see https://secure.php.net/manual/en/memcache.set.php
+     * @see https://www.php.net/manual/en/memcached.set.php
      */
-    public function write($key, $value)
+    public function set(string $key, mixed $value, DateInterval|int|null $ttl = null): bool
     {
-        $duration = $this->_config['duration'];
-        if ($duration > 30 * DAY) {
-            $duration = 0;
-        }
-
         $key = $this->_key($key);
+        $duration = $this->duration($ttl);
+        $this->_eventClass = CacheBeforeSetEvent::class;
+        $this->dispatchEvent(CacheBeforeSetEvent::NAME, ['key' => $key, 'value' => $value, 'ttl' => $duration]);
 
-        return $this->_Memcached->set($key, $value, $duration);
+        $success = $this->_Memcached->set($key, $value, $duration);
+
+        $this->_eventClass = CacheAfterSetEvent::class;
+        $this->dispatchEvent(CacheAfterSetEvent::NAME, [
+            'key' => $key, 'value' => $value, 'success' => $success, 'ttl' => $duration,
+        ]);
+
+        return $success;
     }
 
     /**
      * Write many cache entries to the cache at once
      *
-     * @param array $data An array of data to be stored in the cache
-     * @return array of bools for each key provided, true if the data was
-     *   successfully cached, false on failure
+     * @param iterable $values An array of data to be stored in the cache
+     * @param \DateInterval|int|null $ttl Optional. The TTL value of this item. If no value is sent and
+     *   the driver supports TTL then the library may set a default value
+     *   for it or let the driver take care of that.
+     * @return bool Whether the write was successful or not.
      */
-    public function writeMany($data)
+    public function setMultiple(iterable $values, DateInterval|int|null $ttl = null): bool
     {
         $cacheData = [];
-        foreach ($data as $key => $value) {
+        foreach ($values as $key => $value) {
             $cacheData[$this->_key($key)] = $value;
         }
+        $duration = $this->duration($ttl);
 
-        $success = $this->_Memcached->setMulti($cacheData);
-
-        $return = [];
-        foreach (array_keys($data) as $key) {
-            $return[$key] = $success;
-        }
-
-        return $return;
+        return $this->_Memcached->setMulti($cacheData, $duration);
     }
 
     /**
      * Read a key from the cache
      *
      * @param string $key Identifier for the data
-     * @return mixed The cached data, or false if the data doesn't exist, has
+     * @param mixed $default Default value to return if the key does not exist.
+     * @return mixed The cached data, or default value if the data doesn't exist, has
      * expired, or if there was an error fetching it.
      */
-    public function read($key)
+    public function get(string $key, mixed $default = null): mixed
     {
         $key = $this->_key($key);
+        $this->_eventClass = CacheBeforeGetEvent::class;
+        $this->dispatchEvent(CacheBeforeGetEvent::NAME, ['key' => $key, 'default' => $default]);
 
-        return $this->_Memcached->get($key);
+        $value = $this->_Memcached->get($key);
+
+        $this->_eventClass = CacheAfterGetEvent::class;
+        if ($this->_Memcached->getResultCode() === Memcached::RES_NOTFOUND) {
+            $this->dispatchEvent(CacheAfterGetEvent::NAME, ['key' => $key, 'value' => null, 'success' => false]);
+
+            return $default;
+        }
+
+        $this->dispatchEvent(CacheAfterGetEvent::NAME, ['key' => $key, 'value' => $value, 'success' => true]);
+
+        return $value;
     }
 
     /**
      * Read many keys from the cache at once
      *
-     * @param array $keys An array of identifiers for the data
-     * @return array An array containing, for each of the given $keys, the cached data or
-     *   false if cached data could not be retrieved.
+     * @param iterable<string> $keys An array of identifiers for the data
+     * @param mixed $default Default value to return for keys that do not exist.
+     * @return iterable<string, mixed> An array containing, for each of the given $keys, the cached data or
+     *   `$default` if cached data could not be retrieved.
      */
-    public function readMany($keys)
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
         $cacheKeys = [];
         foreach ($keys as $key) {
-            $cacheKeys[] = $this->_key($key);
+            $cacheKeys[$key] = $this->_key($key);
         }
 
         $values = $this->_Memcached->getMulti($cacheKeys);
+        if ($values === false) {
+            return array_fill_keys(array_keys($cacheKeys), $default);
+        }
+
         $return = [];
-        foreach ($keys as &$key) {
-            $return[$key] = array_key_exists($this->_key($key), $values) ?
-                $values[$this->_key($key)] : false;
+        foreach ($cacheKeys as $original => $prefixed) {
+            $return[$original] = array_key_exists($prefixed, $values) ? $values[$prefixed] : $default;
         }
 
         return $return;
@@ -379,13 +418,22 @@ class MemcachedEngine extends CacheEngine
      *
      * @param string $key Identifier for the data
      * @param int $offset How much to increment
-     * @return bool|int New incremented value, false otherwise
+     * @return int|false New incremented value, false otherwise
      */
-    public function increment($key, $offset = 1)
+    public function increment(string $key, int $offset = 1): int|false
     {
         $key = $this->_key($key);
+        $this->_eventClass = CacheBeforeIncrementEvent::class;
+        $this->dispatchEvent(CacheBeforeIncrementEvent::NAME, ['key' => $key, 'offset' => $offset]);
 
-        return $this->_Memcached->increment($key, $offset);
+        $value = $this->_Memcached->increment($key, $offset);
+
+        $this->_eventClass = CacheAfterIncrementEvent::class;
+        $this->dispatchEvent(CacheAfterIncrementEvent::NAME, [
+            'key' => $key, 'offset' => $offset, 'success' => $value !== false, 'value' => $value,
+        ]);
+
+        return $value;
     }
 
     /**
@@ -393,13 +441,22 @@ class MemcachedEngine extends CacheEngine
      *
      * @param string $key Identifier for the data
      * @param int $offset How much to subtract
-     * @return bool|int New decremented value, false otherwise
+     * @return int|false New decremented value, false otherwise
      */
-    public function decrement($key, $offset = 1)
+    public function decrement(string $key, int $offset = 1): int|false
     {
         $key = $this->_key($key);
+        $this->_eventClass = CacheBeforeDecrementEvent::class;
+        $this->dispatchEvent(CacheBeforeDecrementEvent::NAME, ['key' => $key, 'offset' => $offset]);
 
-        return $this->_Memcached->decrement($key, $offset);
+        $value = $this->_Memcached->decrement($key, $offset);
+
+        $this->_eventClass = CacheAfterDecrementEvent::class;
+        $this->dispatchEvent(CacheAfterDecrementEvent::NAME, [
+            'key' => $key, 'offset' => $offset, 'success' => $value !== false, 'value' => $value,
+        ]);
+
+        return $value;
     }
 
     /**
@@ -409,59 +466,63 @@ class MemcachedEngine extends CacheEngine
      * @return bool True if the value was successfully deleted, false if it didn't
      *   exist or couldn't be removed.
      */
-    public function delete($key)
+    public function delete(string $key): bool
     {
         $key = $this->_key($key);
+        $this->_eventClass = CacheBeforeDeleteEvent::class;
+        $this->dispatchEvent(CacheBeforeDeleteEvent::NAME, ['key' => $key]);
 
-        return $this->_Memcached->delete($key);
+        $success = $this->_Memcached->delete($key);
+
+        $this->_eventClass = CacheAfterDeleteEvent::class;
+        $this->dispatchEvent(CacheAfterDeleteEvent::NAME, ['key' => $key, 'success' => $success]);
+
+        return $success;
     }
 
     /**
      * Delete many keys from the cache at once
      *
-     * @param array $keys An array of identifiers for the data
-     * @return array of boolean values that are true if the key was successfully
+     * @param iterable $keys An array of identifiers for the data
+     * @return bool of boolean values that are true if the key was successfully
      *   deleted, false if it didn't exist or couldn't be removed.
      */
-    public function deleteMany($keys)
+    public function deleteMultiple(iterable $keys): bool
     {
         $cacheKeys = [];
+        $this->_eventClass = CacheBeforeDeleteEvent::class;
         foreach ($keys as $key) {
             $cacheKeys[] = $this->_key($key);
+            $this->dispatchEvent(CacheBeforeDeleteEvent::NAME, ['key' => $key]);
+        }
+        $success = (bool)$this->_Memcached->deleteMulti($cacheKeys);
+        $this->_eventClass = CacheAfterDeleteEvent::class;
+        foreach ($cacheKeys as $key) {
+            $this->dispatchEvent(CacheAfterDeleteEvent::NAME, ['key' => $key, 'success' => $success]);
         }
 
-        $success = $this->_Memcached->deleteMulti($cacheKeys);
-
-        $return = [];
-        foreach ($keys as $key) {
-            $return[$key] = $success;
-        }
-
-        return $return;
+        return $success;
     }
 
     /**
      * Delete all keys from the cache
      *
-     * @param bool $check If true will check expiration, otherwise delete all.
      * @return bool True if the cache was successfully cleared, false otherwise
      */
-    public function clear($check)
+    public function clear(): bool
     {
-        if ($check) {
-            return true;
-        }
-
         $keys = $this->_Memcached->getAllKeys();
         if ($keys === false) {
             return false;
         }
 
         foreach ($keys as $key) {
-            if (strpos($key, $this->_config['prefix']) === 0) {
+            if (str_starts_with($key, $this->_config['prefix'])) {
                 $this->_Memcached->delete($key);
             }
         }
+        $this->_eventClass = CacheClearedEvent::class;
+        $this->dispatchEvent(CacheClearedEvent::NAME);
 
         return true;
     }
@@ -473,16 +534,22 @@ class MemcachedEngine extends CacheEngine
      * @param mixed $value Data to be cached.
      * @return bool True if the data was successfully cached, false on failure.
      */
-    public function add($key, $value)
+    public function add(string $key, mixed $value): bool
     {
         $duration = $this->_config['duration'];
-        if ($duration > 30 * DAY) {
-            $duration = 0;
-        }
-
         $key = $this->_key($key);
 
-        return $this->_Memcached->add($key, $value, $duration);
+        $this->_eventClass = CacheBeforeAddEvent::class;
+        $this->dispatchEvent(CacheBeforeAddEvent::NAME, ['key' => $key, 'value' => $value, 'ttl' => $duration]);
+
+        $success = $this->_Memcached->add($key, $value, $duration);
+
+        $this->_eventClass = CacheAfterAddEvent::class;
+        $this->dispatchEvent(CacheAfterAddEvent::NAME, [
+            'key' => $key, 'value' => $value, 'success' => $success, 'ttl' => $duration,
+        ]);
+
+        return $success;
     }
 
     /**
@@ -490,17 +557,17 @@ class MemcachedEngine extends CacheEngine
      * If the group initial value was not found, then it initializes
      * the group accordingly.
      *
-     * @return array
+     * @return array<string>
      */
-    public function groups()
+    public function groups(): array
     {
-        if (empty($this->_compiledGroupNames)) {
+        if (!$this->_compiledGroupNames) {
             foreach ($this->_config['groups'] as $group) {
                 $this->_compiledGroupNames[] = $this->_config['prefix'] . $group;
             }
         }
 
-        $groups = $this->_Memcached->getMulti($this->_compiledGroupNames);
+        $groups = $this->_Memcached->getMulti($this->_compiledGroupNames) ?: [];
         if (count($groups) !== count($this->_config['groups'])) {
             foreach ($this->_compiledGroupNames as $group) {
                 if (!isset($groups[$group])) {
@@ -527,8 +594,12 @@ class MemcachedEngine extends CacheEngine
      * @param string $group name of the group to be cleared
      * @return bool success
      */
-    public function clearGroup($group)
+    public function clearGroup(string $group): bool
     {
-        return (bool)$this->_Memcached->increment($this->_config['prefix'] . $group);
+        $result = (bool)$this->_Memcached->increment($this->_config['prefix'] . $group);
+        $this->_eventClass = CacheGroupClearEvent::class;
+        $this->dispatchEvent(CacheGroupClearEvent::NAME, ['group' => $group]);
+
+        return $result;
     }
 }

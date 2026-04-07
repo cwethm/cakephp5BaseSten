@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -21,25 +23,27 @@ use Traversable;
 /**
  * A type of collection that is aware of nested items and exposes methods to
  * check or retrieve them
+ *
+ * @extends \Cake\Collection\Collection<mixed, mixed>
+ * @implements \RecursiveIterator<mixed, mixed>
  */
 class NestIterator extends Collection implements RecursiveIterator
 {
-
     /**
      * The name of the property that contains the nested items for each element
      *
-     * @var string|callable
+     * @var callable|string
      */
     protected $_nestKey;
 
     /**
      * Constructor
      *
-     * @param array|\Traversable $items Collection items.
-     * @param string|callable $nestKey the property that contains the nested items
-     * If a callable is passed, it should return the childrens for the passed item
+     * @param iterable $items Collection items.
+     * @param callable|string $nestKey the property that contains the nested items
+     * If a callable is passed, it should return the children for the passed item
      */
-    public function __construct($items, $nestKey)
+    public function __construct(iterable $items, callable|string $nestKey)
     {
         parent::__construct($items);
         $this->_nestKey = $nestKey;
@@ -48,9 +52,9 @@ class NestIterator extends Collection implements RecursiveIterator
     /**
      * Returns a traversable containing the children for the current item
      *
-     * @return \Traversable
+     * @return \RecursiveIterator<mixed, mixed>
      */
-    public function getChildren()
+    public function getChildren(): RecursiveIterator
     {
         $property = $this->_propertyExtractor($this->_nestKey);
 
@@ -63,13 +67,13 @@ class NestIterator extends Collection implements RecursiveIterator
      *
      * @return bool
      */
-    public function hasChildren()
+    public function hasChildren(): bool
     {
         $property = $this->_propertyExtractor($this->_nestKey);
         $children = $property($this->current());
 
         if (is_array($children)) {
-            return !empty($children);
+            return $children !== [];
         }
 
         return $children instanceof Traversable;

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,6 +16,9 @@
  */
 namespace Cake\I18n\Parser;
 
+use Cake\Core\Exception\CakeException;
+use Cake\I18n\Translator;
+
 /**
  * Parses file in PO format
  *
@@ -23,7 +28,6 @@ namespace Cake\I18n\Parser;
  */
 class PoFileParser
 {
-
     /**
      * Parses portable object (PO) format.
      *
@@ -59,27 +63,30 @@ class PoFileParser
      *
      * This parser sacrifices some features of the reference implementation the
      * differences to that implementation are as follows.
-     * - No support for comments spanning multiple lines.
      * - Translator and extracted comments are treated as being the same type.
      * - Message IDs are allowed to have other encodings as just US-ASCII.
      *
      * Items with an empty id are ignored.
      *
      * @param string $resource The file name to parse
-     *
      * @return array
      */
-    public function parse($resource)
+    public function parse(string $resource): array
     {
         $stream = fopen($resource, 'rb');
+        if ($stream === false) {
+            throw new CakeException(sprintf('Cannot open resource `%s`', $resource));
+        }
 
         $defaults = [
             'ids' => [],
-            'translated' => null
+            'translated' => null,
         ];
 
         $messages = [];
         $item = $defaults;
+        /** @var array<int, string> $stage */
+        $stage = [];
 
         while ($line = fgets($stream)) {
             $line = trim($line);
@@ -88,28 +95,41 @@ class PoFileParser
                 // Whitespace indicated current item is done
                 $this->_addMessage($messages, $item);
                 $item = $defaults;
-            } elseif (substr($line, 0, 7) === 'msgid "') {
+                $stage = [];
+            } elseif (str_starts_with($line, 'msgid "')) {
                 // We start a new msg so save previous
                 $this->_addMessage($messages, $item);
                 $item['ids']['singular'] = substr($line, 7, -1);
-            } elseif (substr($line, 0, 8) === 'msgstr "') {
+                $stage = ['ids', 'singular'];
+            } elseif (str_starts_with($line, 'msgstr "')) {
                 $item['translated'] = substr($line, 8, -1);
-            } elseif (substr($line, 0, 9) === 'msgctxt "') {
+                $stage = ['translated'];
+            } elseif (str_starts_with($line, 'msgctxt "')) {
                 $item['context'] = substr($line, 9, -1);
+                $stage = ['context'];
             } elseif ($line[0] === '"') {
-                $continues = isset($item['translated']) ? 'translated' : 'ids';
+                switch (count($stage)) {
+                    case 2:
+                        assert(isset($stage[0]));
+                        assert(isset($stage[1]));
+                        $item[$stage[0]][$stage[1]] .= substr($line, 1, -1);
+                        break;
 
-                if (is_array($item[$continues])) {
-                    end($item[$continues]);
-                    $item[$continues][key($item[$continues])] .= substr($line, 1, -1);
-                } else {
-                    $item[$continues] .= substr($line, 1, -1);
+                    case 1:
+                        assert(isset($stage[0]));
+                        $item[$stage[0]] .= substr($line, 1, -1);
+                        break;
                 }
-            } elseif (substr($line, 0, 14) === 'msgid_plural "') {
+            } elseif (str_starts_with($line, 'msgid_plural "')) {
                 $item['ids']['plural'] = substr($line, 14, -1);
-            } elseif (substr($line, 0, 7) === 'msgstr[') {
+                $stage = ['ids', 'plural'];
+            } elseif (str_starts_with($line, 'msgstr[')) {
                 $size = strpos($line, ']');
-                $item['translated'][(int)substr($line, 7, 1)] = substr($line, $size + 3, -1);
+                assert(is_int($size));
+
+                $row = (int)substr($line, 7, 1);
+                $item['translated'][$row] = substr($line, $size + 3, -1);
+                $stage = ['translated', $row];
             }
         }
         // save last item
@@ -126,21 +146,21 @@ class PoFileParser
      * @param array $item The current item being inspected
      * @return void
      */
-    protected function _addMessage(array &$messages, array $item)
+    protected function _addMessage(array &$messages, array $item): void
     {
         if (empty($item['ids']['singular']) && empty($item['ids']['plural'])) {
             return;
         }
 
         $singular = stripcslashes($item['ids']['singular']);
-        $context = isset($item['context']) ? $item['context'] : null;
+        $context = $item['context'] ?? null;
         $translation = $item['translated'];
 
         if (is_array($translation)) {
             $translation = $translation[0];
         }
 
-        $translation = stripcslashes($translation);
+        $translation = stripcslashes((string)$translation);
 
         if ($context !== null && !isset($messages[$singular]['_context'][$context])) {
             $messages[$singular]['_context'][$context] = $translation;
@@ -154,8 +174,7 @@ class PoFileParser
             ksort($plurals);
 
             // Make sure every index is filled.
-            end($plurals);
-            $count = key($plurals);
+            $count = (int)array_key_last($plurals);
 
             // Fill missing spots with an empty string.
             $empties = array_fill(0, $count + 1, '');
@@ -166,9 +185,9 @@ class PoFileParser
             $key = stripcslashes($item['ids']['plural']);
 
             if ($context !== null) {
-                $messages[$key]['_context'][$context] = $plurals;
+                $messages[Translator::PLURAL_PREFIX . $key]['_context'][$context] = $plurals;
             } else {
-                $messages[$key]['_context'][''] = $plurals;
+                $messages[Translator::PLURAL_PREFIX . $key]['_context'][''] = $plurals;
             }
         }
     }
