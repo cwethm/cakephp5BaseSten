@@ -9,7 +9,7 @@ use Cake\Routing\RouteBuilder;
 use Cake\Console\CommandCollection;
 use Cake\Http\MiddlewareQueue;
 
-class Plugin extends BasePlugin
+class UsermgmtPlugin extends BasePlugin
 {
     public function middleware(MiddlewareQueue $middleware): MiddlewareQueue
     {
