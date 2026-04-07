@@ -56,6 +56,8 @@
         ],
         "cs-check": "phpcs --colors -p",
         "cs-fix": "phpcbf --colors -p",
+        "migrate": "bin/cake migrations migrate",
+        "serve": "bin/cake server -p 8765",
         "test": "phpunit --colors=always"
     }
 }
