@@ -36,6 +36,7 @@ define('ROOT', dirname(__DIR__));
  */
 define('APP_DIR', 'src');
 
+define('SITE_URL', 'https://vigilant-acorn-pj4697qp9gv27q5-8765.app.github.dev/');
 /*
  * Path to the application's directory.
  */
