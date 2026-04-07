@@ -338,7 +338,7 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 		$out = "";
 	if (in_array($documentOptions['extension'], $unoconv_extensions)  )
 		{
-			$cmd = "unoconv -f pdf -o ".$output.".pdf ".$tmpFile; 
+			$cmd = "unoconv -f pdf -o " . escapeshellarg($output . ".pdf") . " " . escapeshellarg($tmpFile);
 			exec($cmd, $out, $done);  
 			$file = new File($output);
 			$file->write(file_get_contents($output.'.pdf'), 'w', true);
@@ -348,13 +348,13 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 		/** try making odt files out of txt ? /**/
 		if ( $documentOptions['extension']=="txt" )
 		{
-			$cmd = "soffice --headless --convert-to odt ".$tmpFile." --outdir ".TMP;
+			$cmd = "soffice --headless --convert-to odt " . escapeshellarg($tmpFile) . " --outdir " . escapeshellarg(TMP);
 			exec($cmd, $out, $done); 
 			$txtOdtPdf = $tmpFile.'.odt';
 			
 			if(filesize($txtOdtPdf) > 0)
 			{
-			$cmd = "unoconv -f pdf -o ".$output.".pdf ".$txtOdtPdf; 
+			$cmd = "unoconv -f pdf -o " . escapeshellarg($output . ".pdf") . " " . escapeshellarg($txtOdtPdf);
 			exec($cmd, $out, $done);  
 			$file = new File($output);
 			$file->write(file_get_contents($output.".pdf"), 'w', true);
@@ -385,10 +385,10 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 	*/
 	if ((($documentOptions['format']=="odt") || ($documentOptions['format']=="ott") || ($documentOptions['format']=="odg") || ($documentOptions['format']=="otg") || ($documentOptions['format']=="odp") || ($documentOptions['format']=="otp") || ($documentOptions['format']=="ods") || ($documentOptions['format']=="ots") || ($documentOptions['format']=="odf") || ($documentOptions['format']=="otf") || ($documentOptions['format']=="odm") || ($documentOptions['format']=="oth"))    ) 
 		{
-		$cmd="unzip -p \"".$tmpFile."\" \"Thumbnails/thumbnail.png\" > \"".TMP."target\"";
+		$cmd = "unzip -p " . escapeshellarg($tmpFile) . " 'Thumbnails/thumbnail.png' > " . escapeshellarg(TMP . "target");
 
 			exec($cmd, $out, $done); 
-		$cmd = "convert -format PNG \"".TMP."target[0]\"  \"".$output."\""; 
+		$cmd = "convert -format PNG " . escapeshellarg(TMP . "target[0]") . " " . escapeshellarg($output); 
 		exec($cmd);
 
 		if(file_exists($output)){ return file_get_contents($output);}
@@ -405,11 +405,11 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 		{
 		$tmpout = $output.'.jpg';
 		$tmpout2 = $output.'.png';
-		$cmd='unzip -p "'.$tmpFile.'" "docProps/thumbnail.jpeg" > "'.$tmpout.'"';
+		$cmd = 'unzip -p ' . escapeshellarg($tmpFile) . ' "docProps/thumbnail.jpeg" > ' . escapeshellarg($tmpout);
 			exec($cmd, $out, $done);  
 			if(filesize($tmpout) > 0)
 			{
-				$odcommand = 'convert -thumbnail "100x80+256" -format PNG8 "'.$tmpout.'" "'.$tmpout2.'"'; 
+				$odcommand = 'convert -thumbnail "100x80+256" -format PNG8 ' . escapeshellarg($tmpout) . ' ' . escapeshellarg($tmpout2);
 				exec($odcommand, $out, $done);  
 				if(file_exists($tmpout2))
 				{
@@ -420,7 +420,7 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 			}
 			else
 			{
-				$odcommand = 'convert -thumbnail "100x80+256" -format PNG8 "'.WWW_ROOT.'img'.DS.'blankfile.png" '.$output; 
+				$odcommand = 'convert -thumbnail "100x80+256" -format PNG8 ' . escapeshellarg(WWW_ROOT . 'img' . DS . 'blankfile.png') . ' ' . escapeshellarg($output);
 				exec($odcommand, $out, $done);  
 			}
 		if(file_exists($output)){ return file_get_contents($output);} 
@@ -429,7 +429,7 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 	if ( $documentOptions['format']=="pdf" )
 		{
 		$tmppdfpng = $output.'.png';
-		$cmd = 'convert -thumbnail "100x80+256" -format PNG8 -background white -alpha remove '.$tmpFile.'\'[0]\' "'.$tmppdfpng.'"';
+		$cmd = 'convert -thumbnail "100x80+256" -format PNG8 -background white -alpha remove ' . escapeshellarg($tmpFile . '[0]') . ' ' . escapeshellarg($tmppdfpng);
 
 			exec($cmd, $out, $done); 
  
@@ -472,10 +472,13 @@ public function doc_preview( $options = [], $tmpFile, $output, $documentOptions 
 			$thumbnail->save($output); 
 			if(file_exists($output)){ return file_get_contents($output);}
 			/**/
-			$txttext= substr(wordwrap(file_get_contents($tmpFile),90), 0, 150);
-			$font=WWW_ROOT."css/aboriginal_sans/Aboriginal_Sans_REGULAR_939.ttf";
-			$cmd = 'magick convert -size 100x100 canvas:none -font '.$font.' -pointsize 8 \
-	 		 -draw "text 3,5 \''.$txttext.'\'" -channel RGBA -fill black -stroke black '.$output;
+			$txttext = substr(wordwrap(file_get_contents($tmpFile), 90), 0, 150);
+			$font = WWW_ROOT . "css/aboriginal_sans/Aboriginal_Sans_REGULAR_939.ttf";
+			// CakePHP5-SECURITY: $txttext is user content - do NOT pass via shell, use Intervention/Image instead
+			// TODO: Replace exec(magick) with PHP-native image generation (intervention/image or Imagick extension)
+			$cmd = 'magick convert -size 100x100 canvas:none -font ' . escapeshellarg($font) . ' -pointsize 8 '
+				. '-draw ' . escapeshellarg('text 3,5 \'' . str_replace("'", "\\'", $txttext) . '\'')
+				. ' -channel RGBA -fill black -stroke black ' . escapeshellarg($output);
   			exec($cmd, $out, $done); 
  
 			if(file_exists($output)){ return file_get_contents($output);}

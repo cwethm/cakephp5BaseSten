@@ -333,12 +333,12 @@ trait MediaProcessingTrait {
 			
 			$vcodec = "libvpx";
 			$acodec = "libvorbis";
-			$ffCommand = "ffmpeg -i '".$tmpFile."' -vf '".$vf."' ".$clipped." ".$this->_ffmpeg_preview_videos." '".$output."';";
+			$ffCommand = "ffmpeg -i " . escapeshellarg($tmpFile) . " -vf '" . $vf . "' " . $clipped . " " . $this->_ffmpeg_preview_videos . " " . escapeshellarg($output) . ";";
 
 		}
 		elseif($mediaOptions['media_type'] == 'audio')
 		{
-			$ffCommand = "ffmpeg -i '".$tmpFile."' ".$this->_ffmpeg_audio_params." -f mp3 '".$output."';";
+			$ffCommand = "ffmpeg -i " . escapeshellarg($tmpFile) . " " . $this->_ffmpeg_audio_params . " -f mp3 " . escapeshellarg($output) . ";";
 		}
 			$done = [];
 			exec($ffCommand, $out, $done);
@@ -351,14 +351,14 @@ trait MediaProcessingTrait {
 		$done = []; 
 	if($mediaOptions['media_type'] == 'video')
 		{
-			$ffCommand = "ffmpeg -ss ".$options['timelocation']." -i '".$tmpFile."' -t 1 -s 300x380 -f image2 '".$output."';";
+			$ffCommand = "ffmpeg -ss " . escapeshellarg($options['timelocation']) . " -i " . escapeshellarg($tmpFile) . " -t 1 -s 300x380 -f image2 " . escapeshellarg($output) . ";";
 			exec($ffCommand, $out, $done);
 		}
 		elseif($mediaOptions['media_type'] == 'audio')
 		{
 			/**/
 			 $tmpout = $output.'.png';
-			$ffCommand = "ffmpeg -i '".$tmpFile."' -r 25 -filter_complex 'compand=points=-70/-70|-60/-20|1/0,showwavespic=s=300x380' -ar 56k -frames:v 1 '".$tmpout."';";
+			$ffCommand = "ffmpeg -i " . escapeshellarg($tmpFile) . " -r 25 -filter_complex 'compand=points=-70/-70|-60/-20|1/0,showwavespic=s=300x380' -ar 56k -frames:v 1 " . escapeshellarg($tmpout) . ";";
 			exec($ffCommand, $out, $done);
 			$file = new File($output);
 			$file->write(file_get_contents($tmpout), 'w', true);
