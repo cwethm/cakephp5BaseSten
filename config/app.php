@@ -174,14 +174,16 @@ return [
      * - `traceFormat` - when logging errors, List of `'array'`, `'points'`, `'shortPoints'`, defaults to `shortPoints`.
      */
     'Error' => [
-        'errorLevel' => E_ALL,
+        'errorLevel' => E_ALL & ~E_DEPRECATED,
         'skipLog' => [],
         'log' => true,
         'trace' => true,
         'ignoredDeprecationPaths' => [],
         'traceFormat' => null,
     ],
-
+'ignoredDeprecationPaths' => [
+    'vendor/cakephp/cakephp/src/Core/PluginCollection.php',
+],
     /*
      * Debugger configuration
      *
@@ -460,5 +462,15 @@ return [
     'TestSuite' => [
         'errorLevel' => null,
         'fixtureStrategy' => null,
+    ],
+    'Icon' => [
+        'sets' => [
+            'bs' => \Templating\View\Icon\BootstrapIcon::class,
+        ],
+        'map' => [
+            'view' => 'bs:eye',
+            'edit' => 'bs:pencil',
+            'delete' => 'bs:trash',
+        ],
     ],
 ];

@@ -28,9 +28,14 @@
   * - optional: Do not throw an exception if the plugin is not found. Default false.
   */
 return [
+    'BootstrapUI' => [],
+    'Templating' => [],
+    'FileStorage' => ['bootstrap' => true],
     'DebugKit' => ['onlyDebug' => true],
     'Bake' => ['onlyCli' => true, 'optional' => true],
     'Migrations' => ['onlyCli' => true],
+    // load user management plugin
+    // 'Usermgmt' => ['routes' => true],
 
     // STEN Platform Plugins
     'LemonTools' => ['optional' => true, 'routes' => false],

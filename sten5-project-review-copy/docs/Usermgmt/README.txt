@@ -85,9 +85,9 @@ yourapp/webroot/plugins/bootstrap
 ------------------------------------------- Step 6 ------------------------------------------------
 
 Add all plugins, bootstrap and other css and js files in your layout file, for example yourapp/templates/layout/default.php
-	
+
 you can find the default layout in Stuff/default.php
-	
+
 
 ------------------------------------------- Step 7 ------------------------------------------------
 
