@@ -1,0 +1,1 @@
+DocumentAssetsTable code placeholder

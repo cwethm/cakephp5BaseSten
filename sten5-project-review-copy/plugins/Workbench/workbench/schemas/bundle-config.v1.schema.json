@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crowhollow.team/schemas/workbench/bundle-config/v1.json",
+  "title": "Workbench Bundle Configuration Schema",
+  "description": "Schema for Workbench test bundle configuration files",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "https://crowhollow.team/schemas/workbench/bundle-config/v1.json",
+      "description": "Schema identifier"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "bundle_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Machine-readable bundle identifier (e.g. data_bootstrap_card)"
+    },
+    "class_prefix": {
+      "type": "string",
+      "pattern": "^[A-Z][a-zA-Z0-9]*$",
+      "description": "Class name prefix for generated tests (e.g. DataBootstrapCard)"
+    },
+    "description": {
+      "type": "string",
+      "description": "Human-readable description of the bundle"
+    },
+    "target_class": {
+      "type": "string",
+      "description": "Fully qualified class name being tested (e.g. App\\View\\Helper\\DataBootstrapCard)"
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][a-zA-Z0-9]*Test$",
+            "description": "Template class name (e.g. RenderTest)"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description of what this template tests"
+          },
+          "template_file": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_]+\\.php\\.template$",
+            "description": "Template filename"
+          },
+          "output_file": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_]+\\.php$",
+            "description": "Generated output filename"
+          },
+          "test_categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["render", "action", "permission", "integration", "contract", "accessibility"]
+            },
+            "description": "Categories of tests this template covers"
+          }
+        },
+        "required": ["name", "description", "template_file", "output_file"],
+        "additionalProperties": false
+      },
+      "description": "List of test templates in this bundle"
+    },
+    "variables": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Base namespace for generated tests"
+        },
+        "target_namespace": {
+          "type": "string", 
+          "description": "Namespace of the class being tested"
+        },
+        "year": {
+          "type": "string",
+          "description": "Copyright year for generated files"
+        }
+      },
+      "description": "Template variables available for rendering"
+    },
+    "dependencies": {
+      "type": "object",
+      "properties": {
+        "phpunit": {
+          "type": "string",
+          "description": "Required PHPUnit version"
+        },
+        "cakephp": {
+          "type": "string",
+          "description": "Required CakePHP version"
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Required CakePHP plugins"
+        }
+      },
+      "description": "Dependencies for this bundle"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this configuration was generated"
+    }
+  },
+  "required": ["schema", "schema_version", "bundle_name", "class_prefix", "templates"],
+  "additionalProperties": false
+}

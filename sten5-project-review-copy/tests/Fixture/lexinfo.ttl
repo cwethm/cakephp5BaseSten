@@ -1,0 +1,5 @@
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+@prefix lexinfo: <http://www.lexinfo.net/ontology/2.0/lexinfo#> .
+
+ontolex:CanonicalForm a rdfs:Class .
+lexinfo:PartOfSpeech a rdfs:Class .

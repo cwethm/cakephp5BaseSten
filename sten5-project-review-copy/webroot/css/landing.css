@@ -1,0 +1,148 @@
+body {
+    margin: 0;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    background: linear-gradient(135deg, #eef2f3, #8e9eab);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+#landing-header {
+    color: #010101;
+    background: #ffd194 repeat-y;
+    background: -webkit-linear-gradient(#ffff66, #ffd194); 
+    opacity: 0.7; 
+    filter: alpha(opacity=50);
+}
+
+#landing-header>div>h1 {
+    font-size: 31px;
+    padding: 5px 5px 0 0;
+    line-height: 100%;
+}
+
+#landing-header>div>h1,#header>div>h2
+{
+    margin: auto auto 3px auto;
+} 
+#landing-header>div>h2
+{
+    font-size: 12px;
+    padding: 0 0 0 0;
+    line
+#landing-header .lead {
+    font-size: 1.5rem;
+    color: #555;
+}
+
+#landing-header>div>a>img {
+    width: 120px;
+    height: auto;
+}
+ 
+main.container {
+    flex: 1;
+    padding-top: 40px;
+}
+
+footer {
+    background-color: #f8f9fa;
+    color: #6c757d;
+    font-size: 0.9rem;
+}
+/*
+
+.um-navbar {
+    border-color:#131313;
+    margin: 0px;
+    padding: 0px;
+}
+.um-navbar .navbar-brand {
+    color:#ffffff;
+}
+*/
+.um-navbar li.nav-link:hover, .um-navbar > li:focus,  .navbar-brand:hover, .um-navbar .navbar-brand:focus {
+    background-color: #ffd194;
+    color: #313131;
+}
+.um-navbar .navbar-nav > li > a {
+    color:#ffffff;
+}
+/*
+.navbar-nav > li > a
+{
+    position: relative;
+    display: block;
+    padding: 15px 5px;
+   /* color:#ffffff; */
+}
+
+.navbar-nav > li > a.nav-link:hover, navbar-nav > li > a.nav-link:focus, navbar-nav > li.active > a.nav-link {
+    background-color:#ffff66;
+    color:#313131;
+}
+.um-navbar .navbar-nav > .open > a, .um-navbar .navbar-nav > .open > a:hover, .um-navbar .navbar-nav > .open > a:focus {
+    background-color:#ffff66;
+    color: #232323;
+}
+.um-navbar .navbar-nav .dropdown-menu > li > a:hover, .um-navbar .navbar-nav .dropdown-menu > li > a:focus {
+    background-color:#ffff66;
+    color: #313131;
+}
+
+.um-navbar a.nav-link:hover, a.nav-link:focus, .um-navbar .navbar-nav > li.active > a.nav-link {
+    background-color:#ffff66;
+    color:#313131;
+}*/
+/* Enhanced Bootstrap table styles */
+.table {
+  --bs-table-bg: transparent;
+  margin-bottom: 1rem;
+}
+
+.table th {
+  white-space: nowrap;
+  position: relative;
+}
+
+.table th[data-sortable="true"]:hover {
+  background-color: rgba(0,0,0,0.025);
+  cursor: pointer;
+}
+
+.table th[data-sortable="true"]::after {
+  content: "⇅";
+  margin-left: 0.5rem;
+  opacity: 0.3;
+}
+/* Add to your existing datatable CSS */
+th[data-sortable="true"] {
+    cursor: pointer;
+    position: relative;
+}
+th[data-sortable="true"]:hover {
+    background: rgba(0,0,0,0.03);
+}
+th[data-sortable="true"].active:after {
+    content: "↑↓";
+    margin-left: 5px;
+}
+th[data-sortable="true"].asc:after {
+    content: "↑";
+}
+th[data-sortable="true"].desc:after {
+    content: "↓";
+}
+.bulk-actions-panel {
+  display: none;
+  padding: 1rem;
+  background: #f8f9fa;
+  border-top: 1px solid #dee2e6;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bulk-actions-panel.show {
+  display: flex;
+}

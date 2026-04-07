@@ -1,0 +1,28 @@
+scenarios:
+  - name: "GET home page is HTML"
+    tags: [postman, cypress]
+    steps:
+      - request:
+          method: GET
+          url: "/"
+          headers:
+            Accept: "text/html"
+        assert:
+          status: 200
+          headers:
+            Content-Type:
+              contains: "text/html"
+
+  - name: "Unauthorized admin redirects"
+    tags: [postman]
+    steps:
+      - request:
+          method: GET
+          url: "/admin"
+          headers:
+            Accept: "text/html"
+        assert:
+          status: 302
+          headers:
+            Location:
+              contains: "/login"
