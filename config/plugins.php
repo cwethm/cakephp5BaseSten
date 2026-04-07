@@ -37,7 +37,4 @@ return [
     'LemonInterop' => ['optional' => true, 'routes' => true],
     'LanguageDictionary' => ['optional' => true, 'routes' => true],
     'DigitalAssetManager' => ['optional' => true, 'routes' => true],
-
-    // User Management Plugin
-    'Usermgmt' => ['optional' => true, 'routes' => true, 'bootstrap' => true],
 ];
