@@ -37,5 +37,17 @@ class AppView extends View
      */
     public function initialize(): void
     {
+        parent::initialize();
+
+        // BootstrapUI helpers
+        $this->loadHelper('Html', ['className' => 'BootstrapUI.Html']);
+        $this->loadHelper('Form', ['className' => 'BootstrapUI.Form']);
+        $this->loadHelper('Paginator', ['className' => 'BootstrapUI.Paginator']);
+        $this->loadHelper('Flash', ['className' => 'BootstrapUI.Flash']);
+
+        // User management plugin helpers
+        if (class_exists('Usermgmt\View\Helper\UserAuthHelper')) {
+            $this->addHelper('Usermgmt.UserAuth');
+        }
     }
 }

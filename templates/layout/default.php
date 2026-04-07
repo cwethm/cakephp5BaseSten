@@ -125,8 +125,10 @@
 	    </div>
 	<?php endif; ?>
 
-<!-- <?= $this->ToastManager->renderToast('successToast', __('Detached successfully!'), 'success') ?>
-<?= $this->ToastManager->renderToast('errorToast', __('Error detaching media!'), 'danger') ?> -->
+<!-- ToastManager alternative (currently using Flash renderer above):
+<?php /* $this->ToastManager->renderToast('successToast', __('Detached successfully!'), 'success');
+$this->ToastManager->renderToast('errorToast', __('Error detaching media!'), 'danger'); */ ?>
+-->
 
 	<script type="text/javascript">
 		$(document).on('click', '.play-preview-btn', function () {
