@@ -1,7 +1,7 @@
 <?php
 namespace DigitalAssetManager\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
@@ -12,7 +12,7 @@ use Cake\Event\Event;
 use ArrayObject;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventManager;
-use Cake\I18n\Time;
+use Cake\I18n\DateTime;
 
 
 /**
@@ -39,7 +39,7 @@ class AttachmentsTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
@@ -48,16 +48,10 @@ class AttachmentsTable extends Table
         $this->setPrimaryKey('id');
 
         $this->addBehavior('Timestamp');
-    	$this->addBehavior('Josegonzalez/Version.Version');
+    	// CakePHP5-TODO: Version behavior not yet migrated
 
-		$this->addBehavior('Elastic/ActivityLogger.Logger', [
-					'scope' => [
-						'Words', 
-						'Users',  
-						'Assets',
-						'Attachments',
-					],
-				]);
+		// CakePHP5-TODO: ActivityLogger behavior removed (was: Elastic/ActivityLogger.Logger with scope [Words, Users, Assets, Attachments])
+
         $this->belongsTo('Assets', [
             'foreignKey' => 'asset_id',
             'joinType' => 'INNER',
@@ -100,7 +94,7 @@ class AttachmentsTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -135,7 +129,7 @@ class AttachmentsTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['asset_id'], 'Assets'));
         $rules->add($rules->isUnique(['asset_id', 'model', 'foreign_key'], 'This asset has already been attached in this way.'));
@@ -144,9 +138,9 @@ class AttachmentsTable extends Table
     }
 
 	/** /	
-public function beforeFind(Event $event, Query $query, ArrayObject $options, $primary)
+public function beforeFind(CakeventventInterface $event, CakeORMQuerySelectSelectQuery $query, ArrayObject $options, bool $primary)
 {
-		$assTable = TableRegistry::getTableLocator()->get('Attachments');
+		$assTable = $this->getTableLocator()->get('Attachments');
 	$assAttached = $assTable->find()
         ->select(['id', 'records' => 'count(*)'])
         ->group(['asset_id', 'model', 'foreign_key'])
@@ -166,14 +160,14 @@ public function beforeFind(Event $event, Query $query, ArrayObject $options, $pr
 	* make sense $data['sense'] = ['slug'=> slugFunction($data['name'],$data['translated']),''=>'']
 	* if(entry_type==word){ add $data['canonical_form']=$data['name'] }
 	/**/
-	public function afterSave(Event $event, EntityInterface $entity, ArrayObject $options)
+	public function afterSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
 	{
-		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+		$entryTable = $this->getTableLocator()->get('LexicalEntries');
 		if(!EMPTY($entity->model) && $entity->model=='Words')
 		{
 			if($entry = $entryTable->find('all')->where(['LexicalEntries.id'=>$entity->foreign_key])->first())
 			{
-				$entry->modified = Time::now();
+				$entry->modified = DateTime::now();
 				$entry = $entryTable->save($entry);
 			}
 		}

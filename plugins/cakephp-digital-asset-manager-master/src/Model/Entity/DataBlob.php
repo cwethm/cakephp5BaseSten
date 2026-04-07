@@ -9,8 +9,8 @@ use Cake\ORM\Entity;
  * @property int $id
  * @property int $asset_id
  * @property string|resource $blob_contents
- * @property \Cake\I18n\Time $created
- * @property \Cake\I18n\Time $modified
+ * @property \Cake\I18n\DateTime $created
+ * @property \Cake\I18n\DateTime $modified
  *
  * @property \DigitalAssetManager\Model\Entity\Asset $asset
  */
@@ -27,7 +27,8 @@ class DataBlob extends Entity
      * @var array
      */
     protected $_accessible = [
-        '*' => true,
-        'id' => false
+        // CakePHP5-SECURITY: Mass assignment whitelisted - review and add specific fields
+        // Original: '*' => true (removed for security)
+                'id' => false
     ];
 }

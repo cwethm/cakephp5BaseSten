@@ -1,13 +1,16 @@
 <?php
-use Cake\Routing\RouteBuilder;
-use Cake\Routing\Router;
-use Cake\Routing\Route\DashedRoute;
+declare(strict_types=1);
 
-Router::plugin(
-    'LanguageDictionary',
-    ['path' => '/language-dictionary'],
-    function (RouteBuilder $routes) {
-        $routes->fallbacks(DashedRoute::class);
-    }
-); 
-Router::extensions('csv');
+use Cake\Routing\Route\DashedRoute;
+use Cake\Routing\RouteBuilder;
+
+return function (RouteBuilder $routes): void {
+    $routes->plugin(
+        'LanguageDictionary',
+        ['path' => '/language-dictionary'],
+        function (RouteBuilder $builder): void {
+            $builder->setExtensions(['csv', 'json', 'xml']);
+            $builder->fallbacks(DashedRoute::class);
+        }
+    );
+};

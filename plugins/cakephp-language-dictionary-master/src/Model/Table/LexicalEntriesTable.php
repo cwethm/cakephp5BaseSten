@@ -1,7 +1,7 @@
 <?php
 namespace LanguageDictionary\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
@@ -11,9 +11,9 @@ use Cake\Utility\Text;
 use Cake\Event\Event;
 use ArrayObject;
 use Cake\Datasource\EntityInterface; 
-use App\Event\VersionListener;
+
 use Cake\Event\EventManager;
-use Cake\I18n\Time;
+use Cake\I18n\DateTime;
 use Cake\Datasource\ConnectionManager;
 use Cake\Collection\Collection;
 
@@ -48,35 +48,28 @@ class LexicalEntriesTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);  
         $this->setTable('lexical_entries');
         $this->setDisplayField('name');
         $this->setPrimaryKey('id'); 
-    	 $this->addBehavior('Muffin/Slug.Slug', ['displayField' => ['name']]);
-		 $this->addBehavior('Muffin/Tags.Tag');
-		$this->addBehavior('Muffin/Footprint.Footprint');
-		$this->addBehavior('Muffin/Trash.Trash');
+    	 // CakePHP5-TODO: Slug behavior - install muffin/slug ^4.0 // ->addBehavior('Muffin/Slug.Slug');
+		 // CakePHP5-TODO: Tags behavior - install muffin/tags ^4.0 // ->addBehavior('Muffin/Tags.Tag');
+		// CakePHP5-TODO: Footprint behavior - install muffin/footprint ^4.0 // ->addBehavior('Muffin/Footprint.Footprint');
+		// CakePHP5-TODO: Trash behavior - install muffin/trash ^4.0 // ->addBehavior('Muffin/Trash.Trash');
         $this->addBehavior('Timestamp');
-		$this->addBehavior('Kareylo/Comments.Commentable', ['modelClass'=>'LanguageDictionary.LexicalEntries']);
+		// CakePHP5-TODO: Comments behavior not yet migrated
 //        $this->addBehavior('PlumSearch.Filterable');
 //        $this->addFilter('wordq', ['fields'=>['LexicalEntries.name','LexicalEntries.translated'], 'className' => 'Multiple']);
 //        $this->addFilter('part_of_speech', ['className' => 'Value']);   
         
-		$this->addBehavior('Josegonzalez/Version.Version');
+		// CakePHP5-TODO: Version behavior not yet migrated // ->addBehavior('Josegonzalez/Version.Version');
 
-		$this->addBehavior('Elastic/ActivityLogger.Logger', [
-					'scope' => [
-						'LanguageDictionary.LexicalEntries',
-						'LanguageDictionary.Forms',
-						'LanguageDictionary.Senses',
-						'Usermgmt.Users', 
-						'LanguageDictionary.LinguisticDescriptions',
-						'DigitalAssetManager.Assets',
-						//'TeamTasks.TeamTaskItemsWords',
-					],
-				]); 
+		// CakePHP5-TODO: ActivityLogger behavior removed (was: Elastic/ActivityLogger.Logger with scope
+		// [LanguageDictionary.LexicalEntries, LexicalEntries.Forms, Senses, Usermgmt.Users,
+		//  LinguisticDescriptions, DigitalAssetManager.Assets])
+
         $this->addBehavior('LanguageDictionary.AttachableCover');
 		$VersionListener = new VersionListener();
 		EventManager::instance()->on($VersionListener);
@@ -229,7 +222,7 @@ class LexicalEntriesTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -288,7 +281,7 @@ class LexicalEntriesTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['language_id'], 'Languages'));
 //		$rules->addUpdate($rules->validCount('forms', 1, '>=', 'You must have at least 1 form')); 
@@ -326,18 +319,18 @@ class LexicalEntriesTable extends Table
 	//	
 		/** /if(EMPTY($data['sense']))
 		{
-			$sensestuff = ['lexical_entry_id'=>$data['id'],'slug'=>$data['name'].'-'.$data['id'].'-'.$data['translated'],'entry_name'=>$data['name'].'-'.$data['translated'],'definition'=>$data['translated'],'created'=>Time::now(), 'modified'=>Time::now() ];
+			$sensestuff = ['lexical_entry_id'=>$data['id'],'slug'=>$data['name'].'-'.$data['id'].'-'.$data['translated'],'entry_name'=>$data['name'].'-'.$data['translated'],'definition'=>$data['translated'],'created'=>DateTime::now(), 'modified'=>Time::now() ];
 
 		}
 //	/** /
 /** / 
-	public function afterSave(Event $event, EntityInterface $entity, ArrayObject $options)
+	public function afterSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
 	{
 	    // is this needed still?
 	    if(EMPTY($entity->sense))
 	    {
-		$senseTable = TableRegistry::getTableLocator()->get('LanguageDictionary.Senses');
-		$sensestuff = ['lexical_entry_id'=>$entity->id,'slug'=>$entity->name.'-'.$entity->id.'-'.$entity->translated,'entry_name'=>$entity->name.'-'.$entity->translated,'definition'=>$entity->translated,'created'=>Time::now(), 'modified'=>Time::now() ];
+		$senseTable = $this->getTableLocator()->get('LanguageDictionary.Senses');
+		$sensestuff = ['lexical_entry_id'=>$entity->id,'slug'=>$entity->name.'-'.$entity->id.'-'.$entity->translated,'entry_name'=>$entity->name.'-'.$entity->translated,'definition'=>$entity->translated,'created'=>DateTime::now(), 'modified'=>Time::now() ];
 		
 		$newsense= $senseTable->findOrCreate(['lexical_entry_id'=>$entity->id],
 			function ($sentity) use ($sensestuff) {
@@ -351,10 +344,10 @@ class LexicalEntriesTable extends Table
 	    }
 	}
     /**/
-    public function afterSave(Event $event, EntityInterface $entity, ArrayObject $options)
+    public function afterSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
     {
-        $formstuff = ['lexical_entry_id'=>$entity->id, 'language_id'=>1, 'form_type'=>'canonical', 'written_representation'=>$entity->name, 'modified'=>Time::now()];
-        $formTable = TableRegistry::getTableLocator()->get('LanguageDictionary.Forms');
+        $formstuff = ['lexical_entry_id'=>$entity->id, 'language_id'=>1, 'form_type'=>'canonical', 'written_representation'=>$entity->name, 'modified'=>DateTime::now()];
+        $formTable = $this->getTableLocator()->get('LanguageDictionary.Forms');
         $canonicalUpdate= $formTable->findOrCreate(['lexical_entry_id'=>$entity->id, 'language_id'=>1, 'form_type'=>'canonical'],
                 function ($sentity) use ($formstuff) { ;
                     $sentity->modified = $formstuff['modified'];
@@ -375,7 +368,7 @@ class LexicalEntriesTable extends Table
 //	* make sense $data['sense'] = ['slug'=> slugFunction($data['name'],$data['translated']),''=>'']
 //	* if(entry_type==word){ add $data['canonical_form']=$data['name'] }
 //	/**/
-	public function beforeSave(Event $event, EntityInterface $entity, ArrayObject $options)
+	public function beforeSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
 	{
 //	    // is this needed still?
         $this->attachCoverMedia($entity, $options);
@@ -384,7 +377,7 @@ class LexicalEntriesTable extends Table
 	/** /
 	* finder method for autocomplete suggestions
 	/**/
-	public function findAutoSuggest(Query $query, array $options)
+	public function findAutoSuggest(SelectQuery $query, array $options)
 	{
         $this->options = $options;
         $this->lexical_entry = $this->newEntity();
@@ -613,7 +606,7 @@ class LexicalEntriesTable extends Table
      * searching by Form.written_expression
      * and by language option 
      */
- public function findSearchWords(Query $query, array $options)
+ public function findSearchWords(SelectQuery $query, array $options)
 {
     $columns = [
         'LexicalEntries.id',
@@ -745,7 +738,7 @@ class LexicalEntriesTable extends Table
 	// The $options array will contain a number of possible filter options
 	// 
 	// to find('WordSearch') in our controller action.
-	public function findFirstLetters(Query $query)
+	public function findFirstLetters(SelectQuery $query)
 	{
 		$connection = ConnectionManager::get('default');
 		$statement = $connection->prepare(

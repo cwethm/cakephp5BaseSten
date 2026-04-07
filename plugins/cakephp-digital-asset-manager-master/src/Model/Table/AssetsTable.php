@@ -1,16 +1,18 @@
 <?php
 namespace DigitalAssetManager\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
-use Cake\ORM\TableRegistry;
+
 use Cake\Validation\Validator;
 use Cake\Utility\Hash;
 use Cake\Utility\Text;
-use Cake\Event\Event;
-use Cake\Filesystem\Folder;
-use Cake\Filesystem\File;
+use Cake\Event\EventInterface;
+// CakePHP5-TODO: Cake\Filesystem\Folder removed - use \RecursiveDirectoryIterator or \SplFileInfo instead
+// use Cake\Filesystem\Folder;
+// CakePHP5-TODO: Cake\Filesystem\File removed - use \SplFileInfo or \fopen instead
+// use Cake\Filesystem\File;
 use ArrayObject;
 /**
  * Assets Model
@@ -45,19 +47,19 @@ class AssetsTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
-        $this->table('assets');
+        $this->setTable('assets');
         
         $this->setDisplayField('name');
-        $this->primaryKey('id');
-    	 $this->addBehavior('Muffin/Slug.Slug', ['unique' => TRUE ]);
-		 $this->addBehavior('Muffin/Tags.Tag');
+        $this->setPrimaryKey('id');
+    	 // CakePHP5-TODO: Slug behavior - install muffin/slug ^4.0
+		 // CakePHP5-TODO: Tags behavior - install muffin/tags ^4.0
         $this->addBehavior('Timestamp');
 		 $this->addBehavior('Tree');
-    	$this->addBehavior('Josegonzalez/Version.Version');
+    	// CakePHP5-TODO: Version behavior not yet migrated
 
         $this->belongsTo('ParentAssets', [
             'className' => 'DigitalAssetManager.Assets',
@@ -278,7 +280,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 				case 'video/3gpp':
 						$data['asset_type_id'] =  5; 
 						$tmpFile =   TMP.Text::uuid();  
-						$cmd = "ffmpeg -i ".$data['file']['tmp_name']." -c copy -map_metadata 0 -map_metadata:s:v 0:s:v -map_metadata:s:a 0:s:a -f ffmetadata ".$tmpFile;			
+						$cmd = "ffmpeg -i ".escapeshellarg($data['file']['tmp_name'])." -c copy -map_metadata 0 -map_metadata:s:v 0:s:v -map_metadata:s:a 0:s:a -f ffmetadata ".escapeshellarg($tmpFile);			
 						exec($cmd, $out, $done);
 						  $fn = fopen($tmpFile,"r");
 						   
@@ -319,7 +321,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 						$data['asset_type_id'] =  4;
 						/**/
 						$tmpFile =   TMP.Text::uuid();  
-						$cmd = "ffmpeg -i ".$data['file']['tmp_name']." -c copy -map_metadata 0 -map_metadata:s:a 0:s:a -f ffmetadata ".$tmpFile;			
+						$cmd = "ffmpeg -i ".escapeshellarg($data['file']['tmp_name'])." -c copy -map_metadata 0 -map_metadata:s:a 0:s:a -f ffmetadata ".escapeshellarg($tmpFile);			
 						exec($cmd, $out, $done);
 						  $fn = fopen($tmpFile,"r");
 						   
@@ -365,7 +367,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 		if($data['asset_type_id']==4 || $data['asset_type_id']==5 )
 		{
 			$tmpFile =   TMP.Text::uuid();  
-			$cmd = "ffmpeg -i ".$data['file']['tmp_name']." -c copy -map_metadata 0 -map_metadata:s:v 0:s:v -map_metadata:s:a 0:s:a -f ffmetadata ".$tmpFile;			
+			$cmd = "ffmpeg -i ".escapeshellarg($data['file']['tmp_name'])." -c copy -map_metadata 0 -map_metadata:s:v 0:s:v -map_metadata:s:a 0:s:a -f ffmetadata ".escapeshellarg($tmpFile);			
 			exec($cmd, $out, $done);
 			  $fn = fopen($tmpFile,"r");
 			   
@@ -386,7 +388,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 		if( $data['asset_type_id']==17 || $data['asset_type_id']==6 || $data['asset_type_id']==2 && $data['file']['type'] !== 'text/plain')
 		{
 			$tmpFile =   TMP.Text::uuid();  
-			$cmd = "exiftool -G -a ".$data['file']['tmp_name']." > ".$tmpFile;			
+			$cmd = "exiftool -G -a ".escapeshellarg($data['file']['tmp_name'])." > ".escapeshellarg($tmpFile); // TODO: use proc_open for safe redirect			
 			exec($cmd, $out, $done);
 			  $fn = fopen($tmpFile,"r");
 			   
@@ -437,7 +439,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -463,7 +465,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['user_id'], 'Users'));
         $rules->add($rules->existsIn(['asset_type_id'], 'AssetTypes'));
@@ -474,7 +476,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 	// The $query argument is a query builder instance.User
 	// The $options array will contain the 'tags' option we passed
 	// to find('tagged') in our controller action.
-	public function findTagged(Query $query, array $options)
+	public function findTagged(SelectQuery $query, array $options)
 	{
 		 $columns = [
 		     'Assets.id', 'Assets.user_id', 'Assets.name',
@@ -499,7 +501,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 	// The $query argument is a query builder instance.User
 	// The $options array will contain the 'tags' option we passed
 	// to find('tagged') in our controller action.
-	public function findSearched(Query $query, array $options)
+	public function findSearched(SelectQuery $query, array $options)
 	{
 		 $columns = [
 		     'Assets.id', 'Assets.user_id', 'Assets.name',
@@ -529,7 +531,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 		 return $query->group(['Assets.id']);
 	}
 	
-	public function findCollected(Query $query, array $options)
+	public function findCollected(SelectQuery $query, array $options)
 	{
 		 $columns = [
 		     'Assets.id', 'Assets.user_id', 'Assets.name',
@@ -623,7 +625,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 
 		if(!EMPTY($dataarr))
 		{
-			$words = TableRegistry::get('Words');
+			$words = $this->getTableLocator()->get('Words');
 			$query = $words->find()
 				->where([
 					1,
@@ -648,7 +650,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 			$attachme['model'] = 'Words';
 			$attachme['foreign_key'] = $maybewords->id;
 			
-			$attachmentTable = TableRegistry::get('Attachments');
+			$attachmentTable = $this->getTableLocator()->get('Attachments');
 			$attachment = $attachmentTable->newEntity();
 	        $attachment = $attachmentTable->patchEntity($attachment, $attachme);			
 			$attachmentTable->save($attachment);
@@ -735,7 +737,7 @@ public function beforeMarshal(Event $event, ArrayObject $data, ArrayObject $opti
 	** Check to see if file is already stored
 	**
 	/**/
-	public function findDuplicate(Query $query, array $options)
+	public function findDuplicate(SelectQuery $query, array $options)
 	{
 		 $query = $query
 					->contain(

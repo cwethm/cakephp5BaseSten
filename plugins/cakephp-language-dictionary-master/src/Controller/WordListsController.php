@@ -10,8 +10,10 @@ use Cake\Utility\Hash;
 use Cake\Utility\Text;
 use Cake\I18n\Time;
 use App\Form\SearchForm;
-use Cake\Filesystem\Folder;
-use Cake\Filesystem\File;
+// CakePHP5-TODO: use \RecursiveDirectoryIterator instead
+// use Cake\Filesystem\Folder;
+// CakePHP5-TODO: use \SplFileInfo or fopen() instead
+// use Cake\Filesystem\File;
 
 /**
  * WordLists Controller
@@ -33,20 +35,20 @@ class WordListsController extends AppController
     ]
 ];
 
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        // CakePHP5: SecurityComponent removed - $this->Security->setConfig('validatePost', false);
     }
 
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize();
         $this->loadComponent('Paginator');
-   		$this->loadComponent('LanguageTool');
-   		$this->loadComponent('StenUiComponents.MediaFetch');
+   		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
+   		// CakePHP5-TODO: StenUiComponents.MediaFetch not yet available
    		$dataEcclector = $this->dataEcclectors['entryList'];
 		$this->set('dataEcclector', $dataEcclector);
 		// Passed arguments
@@ -124,8 +126,7 @@ class WordListsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			$this->render('LanguageDictionary.WordLists/ajax/view');
 		}
     }
@@ -168,8 +169,7 @@ class WordListsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			$this->render('LanguageDictionary.WordLists/ajax/add');
 		}
     }

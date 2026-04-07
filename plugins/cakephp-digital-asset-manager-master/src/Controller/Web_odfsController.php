@@ -10,7 +10,7 @@ use DigitalAssetManager\Controller\AppController;
  */
 class Web_odfsController extends AppController
 {
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize();
         $this->loadComponent('Paginator');
@@ -20,14 +20,14 @@ class Web_odfsController extends AppController
     /**
      * Index method
      *
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      */
 
     /**
      * View method
      *
      * @param string|null $id Dam id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function index($id = null)
@@ -37,7 +37,7 @@ class Web_odfsController extends AppController
         ]);
 
         $this->set('dam', $dam);
-        $this->set('_serialize', ['dam']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'dam' already set
     }
 
 

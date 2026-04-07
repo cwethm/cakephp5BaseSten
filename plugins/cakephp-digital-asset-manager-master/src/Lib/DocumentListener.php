@@ -1,9 +1,9 @@
 <?php
 namespace DigitalAssetManager\Lib;
 use Cake\Datasource\EntityInterface;
-use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use InvalidArgumentException;
-use  Burzum\FileStorage\Storage\Listener\AbstractListener;
+// CakePHP5-TODO: use DigitalAssetManager\Lib\AbstractStorageListener; // needs implementation
 /**
  * Base FileStorage Event Listener for the CakePHP FileStorage plugin
  *
@@ -45,7 +45,7 @@ class DocumentListener extends AbstractListener {
 	 *
 	 * @return array
 	 */
-	public function implementedEvents() {
+	public function implementedEvents(): array {
 		return array_merge(parent::implementedEvents(), [
 			'FileStorage.afterSave' => 'afterSave',
 			'FileStorage.afterDelete' => 'afterDelete',

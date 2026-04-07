@@ -13,14 +13,15 @@ use Cake\Event\Event;
  */
 class AttachmentsController extends AppController
 {
-	public $helpers = [  'DigitalAssetManager.Dam', 'Burzum/FileStorage.Image'];
+	public $helpers = ['DigitalAssetManager.Dam'];
+	// CakePHP5-TODO: 'Burzum/FileStorage.Image' removed - not compatible with CakePHP 5
 	
-    public function beforeFilter(Event $event)
+    public function beforeFilter(\Cake\Event\EventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        
     }
     /**
      * Index method
@@ -86,7 +87,7 @@ class AttachmentsController extends AppController
      *
      * @param string|null $id Attachment id.
      * @return \Cake\Http\Response|null Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Network\Exception\NotFoundException When record not found.
+     * @throws \Cake\Http\Exception\NotFoundException When record not found.
      */
     public function edit($id = null)
     {
@@ -156,8 +157,7 @@ class AttachmentsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors', 'response']
-			  ]);
+				  ]);
 			$this->viewBuilder()->layout('ajax');
 		}
 		else
@@ -195,8 +195,7 @@ class AttachmentsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors', 'response']
-			  ]); 
+				  ]); 
 		}
 		else
 		{
@@ -207,16 +206,16 @@ class AttachmentsController extends AppController
 	public function flexsave()
 	{
 		$this->autoRender = false; 
-		if(!EMPTY($this->request->data['id']))
+		if(!EMPTY($this->request->getData()['id']))
 		{
-			$id = $this->request->data['id'];
+			$id = $this->request->getData()['id'];
 	        $asset = $this->Attachments->get($id);
 		}
 		else
 		{
 	        $asset = $this->Attachments->newEntity();
 	    }
-	    $asset = $this->Attachments->patchEntity($asset, $this->request->data);
+	    $asset = $this->Attachments->patchEntity($asset, $this->request->getData());
 		 if ($this->Attachments->save($asset))
 		 {
 			$response = $asset->id;
@@ -231,7 +230,6 @@ class AttachmentsController extends AppController
 		{
 			$this->viewBuilder()->layout('ajax');
 		}
-        $this->set('_serialize', $response);
-	}
+        	}
 	
 }

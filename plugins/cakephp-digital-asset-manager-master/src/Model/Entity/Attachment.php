@@ -1,39 +1,38 @@
 <?php
+declare(strict_types=1);
+
 namespace DigitalAssetManager\Model\Entity;
 
 use Cake\ORM\Entity;
-use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
 
 /**
  * Attachment Entity
  *
  * @property int $id
- * @property int $damattachment
- * @property string $attachmodel
+ * @property int $asset_id
+ * @property string $model
  * @property int $foreign_key
  * @property string $type
  * @property bool $active
- * @property \Cake\I18n\Time $created
- * @property \Cake\I18n\Time $modified
+ * @property \Cake\I18n\DateTime $created
+ * @property \Cake\I18n\DateTime $modified
  *
- * @property \DigitalAssetManager\Model\Entity\Dam $dam
- * @property \DigitalAssetManager\Model\Entity\Dam $collection_link
+ * @property \DigitalAssetManager\Model\Entity\Asset $asset
  */
 class Attachment extends Entity
 {
-    use VersionTrait;
-
     /**
      * Fields that can be mass assigned using newEntity() or patchEntity().
+     * CakePHP5-SECURITY: Explicit whitelist only
      *
-     * Note that when '*' is set to true, this allows all unspecified fields to
-     * be mass assigned. For security purposes, it is advised to set '*' to false
-     * (or remove it), and explicitly make individual fields accessible as needed.
-     *
-     * @var array
+     * @var array<string, bool>
      */
-    protected $_accessible = [
-        '*' => true,
-        'id' => false
+    protected array $_accessible = [
+        'asset_id' => true,
+        'model' => true,
+        'foreign_key' => true,
+        'type' => true,
+        'active' => true,
+        'asset' => true,
     ];
 }

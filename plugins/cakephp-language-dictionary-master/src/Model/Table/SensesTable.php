@@ -1,7 +1,7 @@
 <?php
 namespace LanguageDictionary\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
@@ -12,8 +12,8 @@ use Cake\Event\Event;
 use ArrayObject;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventManager;
-use Cake\I18n\Time;
-use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
+use Cake\I18n\DateTime;
+// CakePHP5-TODO: VersionTrait removed
 
 /**
  * Senses Model
@@ -40,7 +40,7 @@ class SensesTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
@@ -48,10 +48,10 @@ class SensesTable extends Table
         $this->setDisplayField('id');
         $this->setPrimaryKey('id');
 
-    	 $this->addBehavior('Muffin/Slug.Slug', ['displayField' => ['id','entry_name']]);
+    	 // CakePHP5-TODO: Slug behavior - install muffin/slug ^4.0 // ->addBehavior('Muffin/Slug.Slug');
         $this->addBehavior('Timestamp');
-		$this->addBehavior('Josegonzalez/Version.Version');
-//		$this->addBehavior('Muffin/Trash.Trash');
+		// CakePHP5-TODO: Version behavior not yet migrated // ->addBehavior('Josegonzalez/Version.Version');
+//		// CakePHP5-TODO: Trash behavior - install muffin/trash ^4.0 // ->addBehavior('Muffin/Trash.Trash');
 
         $this->belongsTo('LexicalEntries', [
             'foreignKey' => 'lexical_entry_id',
@@ -98,7 +98,7 @@ class SensesTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -142,7 +142,7 @@ class SensesTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['lexical_entry_id'], 'LexicalEntries'));
 
@@ -151,9 +151,9 @@ class SensesTable extends Table
 	
 	
 		/**/
-	public function afterSave(Event $event, EntityInterface $entity, ArrayObject $options)
+	public function afterSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
 	{
-		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+		$entryTable = $this->getTableLocator()->get('LexicalEntries');
 		$pentry= $entryTable->find('all')->where(['id'=>$entity->lexical_entry_id])->first();
 		if($entity->isDirty('coverimg'))
 		{
@@ -177,11 +177,11 @@ class SensesTable extends Table
 		}
 		if(!EMPTY($entity->lexical_entry_id))
 		{
-			$pentry->modified = Time::now();
+			$pentry->modified = DateTime::now();
 			$pentry = $entryTable->save($pentry);
 		}
-		$categoriesTable = TableRegistry::getTableLocator()->get('LanguageDictionary.ClassificationCategories');
-		$categoriesSensesTable = TableRegistry::getTableLocator()->get('LanguageDictionary.ClassificationCategoriesSenses');
+		$categoriesTable = $this->getTableLocator()->get('LanguageDictionary.ClassificationCategories');
+		$categoriesSensesTable = $this->getTableLocator()->get('LanguageDictionary.ClassificationCategoriesSenses');
 		// string to return msg
 		$returnmsg = "";  
 		if(!EMPTY($entity->classification_categories))

@@ -14,21 +14,21 @@ class AssetTypesController extends AppController
     /**
      * Index method
      *
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      */
     public function index()
     {
         $assetTypes = $this->paginate($this->AssetTypes);
 
         $this->set(compact('assetTypes'));
-        $this->set('_serialize', ['assetTypes']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assetTypes' already set
     }
 
     /**
      * View method
      *
      * @param string|null $id Asset Type id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function view($id = null)
@@ -38,19 +38,19 @@ class AssetTypesController extends AppController
         ]);
 
         $this->set('assetType', $assetType);
-        $this->set('_serialize', ['assetType']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assetType' already set
     }
 
     /**
      * Add method
      *
-     * @return \Cake\Network\Response|null Redirects on successful add, renders view otherwise.
+     * @return \Cake\Http\Response|null Redirects on successful add, renders view otherwise.
      */
     public function add()
     {
         $assetType = $this->AssetTypes->newEntity();
         if ($this->request->is('post')) {
-            $assetType = $this->AssetTypes->patchEntity($assetType, $this->request->data);
+            $assetType = $this->AssetTypes->patchEntity($assetType, $this->request->getData());
             if ($this->AssetTypes->save($assetType)) {
                 $this->Flash->success(__('The asset type has been saved.'));
 
@@ -59,15 +59,15 @@ class AssetTypesController extends AppController
             $this->Flash->error(__('The asset type could not be saved. Please, try again.'));
         }
         $this->set(compact('assetType'));
-        $this->set('_serialize', ['assetType']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assetType' already set
     }
 
     /**
      * Edit method
      *
      * @param string|null $id Asset Type id.
-     * @return \Cake\Network\Response|null Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Network\Exception\NotFoundException When record not found.
+     * @return \Cake\Http\Response|null Redirects on successful edit, renders view otherwise.
+     * @throws \Cake\Http\Exception\NotFoundException When record not found.
      */
     public function edit($id = null)
     {
@@ -75,7 +75,7 @@ class AssetTypesController extends AppController
             'contain' => []
         ]);
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $assetType = $this->AssetTypes->patchEntity($assetType, $this->request->data);
+            $assetType = $this->AssetTypes->patchEntity($assetType, $this->request->getData());
             if ($this->AssetTypes->save($assetType)) {
                 $this->Flash->success(__('The asset type has been saved.'));
 
@@ -84,14 +84,14 @@ class AssetTypesController extends AppController
             $this->Flash->error(__('The asset type could not be saved. Please, try again.'));
         }
         $this->set(compact('assetType'));
-        $this->set('_serialize', ['assetType']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assetType' already set
     }
 
     /**
      * Delete method
      *
      * @param string|null $id Asset Type id.
-     * @return \Cake\Network\Response|null Redirects to index.
+     * @return \Cake\Http\Response|null Redirects to index.
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function delete($id = null)

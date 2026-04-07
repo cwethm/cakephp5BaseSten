@@ -145,7 +145,7 @@ public $searchFields = [
          	'LexicalEntries' => [
          	'scope'=>'lexical_entries',
             'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm','QueryStringForms'], 
-            'sortWhitelist' => [
+            'sortableFields' => [
                     'id',
                     'name',
                     'translated',
@@ -172,7 +172,7 @@ public $searchFields = [
 					// 'contain'=>'LexicalEntries'
                ]
             ]; 
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize();
         
@@ -180,16 +180,16 @@ public $searchFields = [
 		$passedArgs = $this->request->getParam('pass');
 		$this->set('passedArgs', $passedArgs);
 
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonValueSets');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonValueSets');
         $valueSets = $valueSetTable->find('all')->where(['lemon_attribute_id'=>'3']);
         
-        $this->loadComponent('Usermgmt.Search'); 
+        // CakePHP5-TODO: Usermgmt.Search not yet available - ->loadComponent('Usermgmt.Search'); 
         $this->loadComponent('Paginator');
-   		$this->loadComponent('LanguageTool');
-        $this->loadComponent('StenUiComponents.MediaFetch'); 
+   		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
+        // CakePHP5-TODO: StenUiComponents.MediaFetch not yet available 
         $dataEcclector = $this->dataEcclectors['trashed'];
 		$this->set('dataEcclector', $dataEcclector);
-        //$this->loadComponent('Security');
+        //
 //        $this->loadComponent('PlumSearch.Filter', [
 //            'parameters' => [
 //                ['name' => 'wordq', 'className' => 'Input', 'fields'=>['LexicalEntries.name', 'LexicalEntries.translated'], 'finder'=>'searchWords' ],
@@ -214,12 +214,12 @@ public $searchFields = [
 //        ]);
     }
     
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        // CakePHP5: SecurityComponent removed - $this->Security->setConfig('validatePost', false);
     }
     /**
      * Index method
@@ -236,7 +236,7 @@ public $searchFields = [
 			 $session->delete('Nav.backUrl');
 		}
     	$env = $this->request->getServerParams();
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
         $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)
@@ -281,7 +281,7 @@ public $searchFields = [
 			unset($finderoptions['return_page']);
 		}
 		$filterParams = $this->LanguageTool->arrayFlatten($finderoptions, []);
-        $lexical_entries_table = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries');
+        $lexical_entries_table = $this->getTableLocator()->get('LanguageDictionary.LexicalEntries');
         $lexical_entry = $lexical_entries_table->newEntity();
 		if(EMPTY($finderoptions['search_ai']) && !EMPTY($finderoptions['search_q']))
 		{
@@ -290,7 +290,7 @@ public $searchFields = [
 		}
 		$entryEnt = $this->LexicalEntries->newEntity(null, ['associated'=>['Assets','Sense', 'Forms']]);
         $entriesList = $this->LexicalEntries->find()->limit(10)->combine('id','name');
-		$wordListsTable = TableRegistry::getTableLocator()->get('LanguageDictionary.WordLists');
+		$wordListsTable = $this->getTableLocator()->get('LanguageDictionary.WordLists');
         $wordLists = $wordListsTable->find()->limit(10);
         $wordLists = $wordLists->select(['total_lexical_entries' => $wordLists->func()->count('LexicalEntries.id')])
 		    ->leftJoinWith('LexicalEntries')
@@ -349,7 +349,7 @@ public $searchFields = [
        // $search = new SearchForm();
 //        $dataEcclector = $dataEcclectors['trashed'];
 //		$this->set('dataEcclector', $dataEcclector);
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
 
         $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
         
@@ -380,7 +380,7 @@ public $searchFields = [
 		//$collection = new Collection($finderoptions);
 		//$result = $collection->toArray();
 		
-        $lexical_entries_table = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries');
+        $lexical_entries_table = $this->getTableLocator()->get('LanguageDictionary.LexicalEntries');
         $lexical_entry = $lexical_entries_table->newEntity();
 		if(EMPTY($finderoptions['search_ai']) && !EMPTY($finderoptions['search_q']))
 		{
@@ -389,7 +389,7 @@ public $searchFields = [
 		}
 		$entryEnt = $this->LexicalEntries->newEntity(null, ['associated'=>['Assets','Sense', 'Forms']]);
         $entriesList = $this->LexicalEntries->find()->limit(10)->combine('id','name');
-		$wordListsTable = TableRegistry::getTableLocator()->get('LanguageDictionary.WordLists');
+		$wordListsTable = $this->getTableLocator()->get('LanguageDictionary.WordLists');
         $wordLists = $wordListsTable->find('all')->limit(10);
         $wordListsList = $wordListsTable->find('all')->limit(100)->combine('id','name');
         $wordLists = $this->paginate($wordLists, ['scope'=>'word_lists']);
@@ -416,7 +416,7 @@ public $searchFields = [
         		'searchWords' => $finderoptions,
             	],
             'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm'], 
-            'sortWhitelist' => [
+            'sortableFields' => [
                     'id',
                     'name',
                     'translated',
@@ -457,7 +457,7 @@ public $searchFields = [
         		'searchWords' => $finderoptions,
             	],
                 'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm'], 
-                'sortWhitelist' => [
+                'sortableFields' => [
                         'id',
                         'name',
                         'translated',
@@ -473,7 +473,7 @@ public $searchFields = [
 		
 		$lexicalEntries = $this->paginate($entries, ['scope'=>'lexical_entries']);
 		
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
 
         $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.model_class'=>'LexicalEntries']);
 		$valueSetArray = [];
@@ -561,7 +561,7 @@ public $searchFields = [
 					]
 				])->where(['scope_id'=>$id])->limit(64);
 
-		$connected = $this->Auth->user('id'); 
+		$connected = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null; 
         $this->set(compact('lexicalEntry', 'finderoptions', 'logs', 'connected', 'tags', 'filterParams', 'refererpage'));
     }
 
@@ -607,7 +607,7 @@ public $searchFields = [
 				$this->Flash->error(__('The lexical entry could not be saved. Please, try again.'));
 			}
         }
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
         $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.model_class'=>'LexicalEntries']);
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)
@@ -631,8 +631,7 @@ public $searchFields = [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			$this->render('LanguageDictionary.LexicalEntries/ajax/add_row');
 		}
     }
@@ -693,7 +692,7 @@ public $searchFields = [
 	    // is this needed still?
 	    if(EMPTY($lexicalEntry->sense))
 	    {
-		$senseTable = TableRegistry::getTableLocator()->get('LanguageDictionary.Senses');
+		$senseTable = $this->getTableLocator()->get('LanguageDictionary.Senses');
 		$sense = $senseTable->find()
 				->where([
 				'Senses.lexical_entry_id' => $id
@@ -731,7 +730,7 @@ public $searchFields = [
 	    // is this needed still?
 	    if(EMPTY($lexicalEntry->canonical_form))
 	    {
-		$formsTable = TableRegistry::getTableLocator()->get('LanguageDictionary.Forms');
+		$formsTable = $this->getTableLocator()->get('LanguageDictionary.Forms');
 		$canonicalForm = $formsTable->find()
 				->where([
 				'Forms.lexical_entry_id' => $id,
@@ -770,7 +769,7 @@ public $searchFields = [
 	    // is this needed still?
 	    if(EMPTY($lexicalEntry->translateable_as_form))
 	    {
-		$formsTable = TableRegistry::getTableLocator()->get('LanguageDictionary.Forms');
+		$formsTable = $this->getTableLocator()->get('LanguageDictionary.Forms');
 		$translateableForm = $formsTable->find()
 				->where([
 				'Forms.lexical_entry_id' => $id,
@@ -876,7 +875,7 @@ public $searchFields = [
         $dictionaries = $this->LexicalEntries->Dictionaries->find('list', ['limit' => 200]);
         $wordLists = $this->LexicalEntries->WordLists->find('list', ['limit' => 200]);
         
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
             $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.model_class IN'=>['LexicalEntries','Forms']]);
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)
@@ -935,15 +934,14 @@ public $searchFields = [
         $queryStringForms = $this->paginate($this->LexicalEntries->QueryStringForms->find()->contain(['Languages'])->where([
             'lexical_entry_id' => $id
         ]));
-		$connected = $this->Auth->user('id'); 
+		$connected = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null; 
 		if ($this->request->is('ajax')) 
 		{
 		  $this->set([
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors', 'lexicalEntry']
-		  ]);
+			  ]);
 		}
         $this->set(compact('lexicalEntry', 'queryStringForms', 'classificationCategories', 'classificationCategoriesTree', 'printedtreetry', 'dictionaries', 'languages', 'valueSetArray', 'finderoptions', 'soundlist', 'logs', 'connected', 'tags', 'versions', 'users', 'wordLists', 'filterParams', 'refererpage'));
     }
@@ -974,7 +972,7 @@ public $searchFields = [
 		{
 	        $lexicalEntry = $this->LexicalEntries->find('comments', ['modelClass'=>'LexicalEntries'])->where(['LexicalEntries.id' => $id])->first();
 		} 
- 		$connected = $this->Auth->user('id');
+ 		$connected = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		 
 		if ($this->request->is('ajax')) 
 		{
@@ -994,7 +992,7 @@ public $searchFields = [
 	public function wordPopup($id = null)
 	{
 		//if ($this->request->is('ajax')) {
-    		$connected = $this->Auth->user('id');
+    		$connected = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			if($id == null){$id = $page = $this->request->getQuery('id'); } 
 			 $container = ['Dictionaries','Sense','Sense.ClassificationCategories', 'LinguisticDescriptions', 'LinguisticDescriptions.LemonAttributes', 'Sense.LinguisticDescriptions', 'Sense.LinguisticDescriptions.LemonAttributes', 'CanonicalForm', 'CanonicalForm.LinguisticDescriptions', 'CanonicalForm.LinguisticDescriptions.LemonAttributes','TranslateableAsForm.LinguisticDescriptions', 'TranslateableAsForm.LinguisticDescriptions.LemonAttributes', 'Forms', 'Forms.LinguisticDescriptions', 'Forms.LinguisticDescriptions.LemonAttributes', 'LemonForms', 'LemonForms.LinguisticDescriptions', 'LemonForms.LinguisticDescriptions.LemonAttributes','Sense.CoverImg','Sense.CoverImg.ImageAssets','Sense.CoverSound','Sense.CoverSound.MediaAssets','Assets','Assets.MediaAssets','Assets.ImageAssets','Images','Images.ImageAssets','Sounds','Sounds.MediaAssets', 'DefaultSentence',  'DefaultSentence.LdProperties', 'DefaultSentence.Sounds.MediaAssets', 'SampleSentences',  'SampleSentences.LdProperties', 'SampleSentences.Sounds','SampleSentences.Sounds.MediaAssets', 'Tags' ];
    	 	$word = $this->LexicalEntries->find()->where(['LexicalEntries.id' => $id])->find('comments', ['modelClass'=>'LanguageDictionary.LexicalEntries'])->contain($container)->first();  
@@ -1085,8 +1083,7 @@ public $searchFields = [
 		  'status' => $status,
 		  'message' => $msg,
 		  'errors' => $errors,
-		  '_serialize' => ['status', 'message', 'errors']
-		]); 
+		  ]); 
     }
     public function restore($id = null)
     {
@@ -1115,8 +1112,7 @@ public $searchFields = [
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-		  ]); 
+			  ]); 
     }
      
     public function emptyTrash( )
@@ -1155,8 +1151,7 @@ public $searchFields = [
 		  'status' => $status,
 		  'message' => $msg,
 		  'errors' => $errors,
-		  '_serialize' => ['status', 'message', 'errors']
-		]); 
+		  ]); 
     }
     
     
@@ -1167,7 +1162,7 @@ public $searchFields = [
 	{
 		$container = ['Assets', 'Assets.ImageAssets', 'Assets.MediaAssets', 'Assets.DocumentAssets', 'Assets.FileAssets', 'Assets.Attributions', 'Assets.Attributions.Contributors', 'LexicalEntries']; 
         $this->request->allowMethod(['post', 'ajax']);
-		$attachTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+		$attachTable = $this->getTableLocator()->get('DigitalAssetManager.Attachments');
         $attachment = $attachTable->newEntity(); 
         if ($this->request->is(['post' ]))
 		{
@@ -1198,8 +1193,7 @@ public $searchFields = [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			}
         }
 		$this->set(compact('attached'));
@@ -1278,8 +1272,7 @@ public $searchFields = [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			$this->set(compact('resultToPrint'));
 		}
 		// echo json_encode($results);exit;
@@ -1296,7 +1289,7 @@ public $searchFields = [
     public function getValueSet($lid = null, $sel=null, $hascanonical=0, $hastranslatable=0)
     {
 		$this->request->allowMethod(['get', 'ajax']); 
-		$valuesetTable = TableRegistry::getTableLocator()->get('LemonValueSets'); 
+		$valuesetTable = $this->getTableLocator()->get('LemonValueSets'); 
         if($hastranslatable==1&&$hascanonical==1)
         {
             if($hastranslatable==1&&$sel=='translateable_as')
@@ -1343,8 +1336,7 @@ public $searchFields = [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			}
 			$this->set(compact('lemonValueSets','sel', 'hascanonical'));
         } 
@@ -1357,7 +1349,7 @@ public $searchFields = [
 	{
 		$container = ['Assets', 'Assets.ImageAssets', 'Assets.MediaAssets', 'Assets.DocumentAssets', 'Assets.FileAssets', 'Assets.Attributions', 'Assets.Attributions.Contributors']; 
         $this->request->allowMethod(['post', 'ajax']);
-		$attachTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+		$attachTable = $this->getTableLocator()->get('DigitalAssetManager.Attachments');
 		$data = $this->request->getData();
 		if(!EMPTY($id))
 		{
@@ -1396,8 +1388,7 @@ public $searchFields = [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			}
 			$this->set(compact('attached'));
         }
@@ -1467,8 +1458,7 @@ public function export($id=null)
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-		  ]);
+			  ]);
 		}
 	}
 /** /
@@ -1501,8 +1491,7 @@ public function export($id=null)
 	// 			  'status' => $status,
 	// 			  'message' => $msg,
 	// 			  'errors' => $errors,
-	// 			  '_serialize' => ['status', 'message', 'errors', 'response']
-	// 		  ]); 
+	// 			  // 		  ]); 
 	// 	}
 	// 	else
 	// 	{
@@ -1552,8 +1541,7 @@ public function export($id=null)
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-		  ]);
+			  ]);
 		}
 		else
 		{
@@ -1566,7 +1554,7 @@ public function export($id=null)
 	/**/
 	public function getPatOfSpeechSet()
 	{
-		$valueSetTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LemonAttributes');
+		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
 
         $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
         

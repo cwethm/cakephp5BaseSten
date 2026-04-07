@@ -35,7 +35,7 @@ class WordsController extends AppController
      */
     public function importEntries()
     {
-		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+		$entryTable = $this->getTableLocator()->get('LexicalEntries');
         $entries = $entryTable->find('all')->select(['LexicalEntries.id']);
         $words = $this->Words->find('all')->where(['Words.id NOT IN'=>$entries])->contain(['FlexFields', 'Synonyms', 'Attachments', 'Attachments.Assets'])->limit(1500);
 		$entriesMsg = [];

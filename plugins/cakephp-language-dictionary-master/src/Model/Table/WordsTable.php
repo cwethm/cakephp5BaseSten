@@ -1,7 +1,7 @@
 <?php
 namespace LanguageDictionary\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
@@ -12,7 +12,7 @@ use Cake\Event\Event;
 use ArrayObject;
 use Cake\Datasource\EntityInterface; 
 use Cake\Event\EventManager;
-use Cake\I18n\Time;
+use Cake\I18n\DateTime;
 
 /**
  * Words Model
@@ -42,7 +42,7 @@ class WordsTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
@@ -134,7 +134,7 @@ class WordsTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -250,7 +250,7 @@ class WordsTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['dictionary_id'], 'Dictionaries'));
         $rules->add($rules->existsIn(['user_id'], 'Users'));
@@ -265,13 +265,13 @@ class WordsTable extends Table
 	/**/
 	public function importEntries($word)
 	{
-		$entryDictTable = TableRegistry::getTableLocator()->get('DictionariesLexicalEntries');
-		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
-		$formTable = TableRegistry::getTableLocator()->get('Forms');
-		$senseTable = TableRegistry::getTableLocator()->get('Senses');
-		$attachTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
-		$assTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Assets');
-		$ldTable = TableRegistry::getTableLocator()->get('LinguisticDescriptions');
+		$entryDictTable = $this->getTableLocator()->get('DictionariesLexicalEntries');
+		$entryTable = $this->getTableLocator()->get('LexicalEntries');
+		$formTable = $this->getTableLocator()->get('Forms');
+		$senseTable = $this->getTableLocator()->get('Senses');
+		$attachTable = $this->getTableLocator()->get('DigitalAssetManager.Attachments');
+		$assTable = $this->getTableLocator()->get('DigitalAssetManager.Assets');
+		$ldTable = $this->getTableLocator()->get('LinguisticDescriptions');
 		// string to return msg
 		$returnmsg = "";  
 		// main data fields for lexical_entries entity
@@ -292,12 +292,12 @@ class WordsTable extends Table
 				'slug'=>substr(Text::Slug($word->canonical_form.$word->id.'_sense'),0,142),
 				'coverimg'=>$word->coverimg,
 				'coversnd'=>$word->coversound,
-				'created'=>Time::now(), 
-				'modified'=>Time::now(),
+				'created'=>DateTime::now(), 
+				'modified'=>DateTime::now(),
 			  ];
 		$forms_data = [
-				['lexical_entry_id'=>$word->id, 'language_id'=>1, 'form_type'=>'canonical', 'written_representation'=>$word->canonical_form,'created'=>Time::now(),'modified'=>Time::now()],
-				['lexical_entry_id'=>$word->id, 'language_id'=>2, 'form_type'=>'translateable_as', 'written_representation'=>$word->translateable_as,'created'=>Time::now(),'modified'=>Time::now()]
+				['lexical_entry_id'=>$word->id, 'language_id'=>1, 'form_type'=>'canonical', 'written_representation'=>$word->canonical_form,'created'=>DateTime::now(),'modified'=>Time::now()],
+				['lexical_entry_id'=>$word->id, 'language_id'=>2, 'form_type'=>'translateable_as', 'written_representation'=>$word->translateable_as,'created'=>DateTime::now(),'modified'=>Time::now()]
 			 ];
 		foreach($word->synonyms as $synonym)
 		{
@@ -312,24 +312,24 @@ class WordsTable extends Table
 		{
 			if($ffield->flex_key=='Reference'||$ffield->flex_key=='Related Information')
 			{
-				$ldffdata = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>23, 'value'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>Time::now()];
+				$ldffdata = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>23, 'value'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>DateTime::now()];
 				$ff_data[] = $ldTable->newEntity($ldffdata );
 			}
 			if($ffield->flex_key=='Plural Form')
 			{
-				$forms_data[] =['lexical_entry_id'=>$word->id, 'language_id'=>NULL, 'form_type'=>'plural_form', 'written_representation'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>Time::now()];
+				$forms_data[] =['lexical_entry_id'=>$word->id, 'language_id'=>NULL, 'form_type'=>'plural_form', 'written_representation'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>DateTime::now()];
 			}
 			if($ffield->flex_key=='Sample Sentence')
 			{
-				$sent_data = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>22, 'value'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>Time::now(), 'assets'=>[]];
+				$sent_data = ['lexical_entry_id'=>$word->id, 'lemon_attribute_id'=>22, 'value'=>$ffield->flex_value,'created'=>$ffield->created,'modified'=>DateTime::now(), 'assets'=>[]];
 				$sentence = $ldTable->newEntity($sent_data);
 				$sentence = $ldTable->save($sentence);
 				if(!EMPTY($ffield->second_value))
 				{
-					$ass = [ 'asset_id'=>$ffield->second_value,'foreign_key'=>$sentence->id, 'model'=>'LinguisticDescriptions', 'type'=>'LDpropertyAttachments', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ] ;
+					$ass = [ 'asset_id'=>$ffield->second_value,'foreign_key'=>$sentence->id, 'model'=>'LinguisticDescriptions', 'type'=>'LDpropertyAttachments', 'active'=>1,'created'=>DateTime::now(),'modified'=>Time::now() ] ;
 					$attachEnt = $attachTable->newEntity($ass);
 					$sentence->attachments[] = $attachTable->save($attachEnt);
-					//$assent->_joinData = new Entity(['asset_id'=>$ffield->second_value, 'model'=>'LDpropertyAttachments', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ], ['markNew' => true]); 
+					//$assent->_joinData = new Entity(['asset_id'=>$ffield->second_value, 'model'=>'LDpropertyAttachments', 'active'=>1,'created'=>DateTime::now(),'modified'=>Time::now() ], ['markNew' => true]); 
 				}
 				$sentence = $ldTable->save($sentence);
 				$ff_data[] = $sentence;
@@ -356,7 +356,7 @@ class WordsTable extends Table
 		}
 		if(!EMPTY($word->coverimg))
 		{
-			$asset_data = [ 'asset_id'=>$word->coverimg,'foreign_key'=>$word->id, 'model'=>'Words', 'type'=>'WordMedia', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ] ;
+			$asset_data = [ 'asset_id'=>$word->coverimg,'foreign_key'=>$word->id, 'model'=>'Words', 'type'=>'WordMedia', 'active'=>1,'created'=>DateTime::now(),'modified'=>Time::now() ] ;
 			$attachEnt = $attachTable->newEntity($asset_data);
 			if($attachEnt = $attachTable->save($attachEnt))
 			{
@@ -365,7 +365,7 @@ class WordsTable extends Table
 		}
 		if(!EMPTY($word->coversound))
 		{
-			$asset_data = [ 'asset_id'=>$word->coversound,'foreign_key'=>$word->id, 'model'=>'Words', 'type'=>'WordMedia', 'active'=>1,'created'=>Time::now(),'modified'=>Time::now() ] ;
+			$asset_data = [ 'asset_id'=>$word->coversound,'foreign_key'=>$word->id, 'model'=>'Words', 'type'=>'WordMedia', 'active'=>1,'created'=>DateTime::now(),'modified'=>Time::now() ] ;
 			$attachEnt = $attachTable->newEntity($asset_data);
 			if($attachEnt = $attachTable->save($attachEnt))
 			{

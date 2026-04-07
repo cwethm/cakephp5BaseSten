@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 namespace DigitalAssetManager\Model\Entity;
 
 use Cake\ORM\Entity;
@@ -7,27 +9,22 @@ use Cake\ORM\Entity;
  * MetaInfo Entity
  *
  * @property int $id
+ * @property int $asset_id
+ * @property string $section
  * @property string $name
  * @property string $value
- * @property \Cake\I18n\Time $created
- * @property \Cake\I18n\Time $modified
- *
- * @property \DigitalAssetManager\Model\Entity\Asset[] $assets
+ * @property \Cake\I18n\DateTime $created
+ * @property \Cake\I18n\DateTime $modified
  */
 class MetaInfo extends Entity
 {
-
     /**
-     * Fields that can be mass assigned using newEntity() or patchEntity().
-     *
-     * Note that when '*' is set to true, this allows all unspecified fields to
-     * be mass assigned. For security purposes, it is advised to set '*' to false
-     * (or remove it), and explicitly make individual fields accessible as needed.
-     *
-     * @var array
+     * @var array<string, bool>
      */
-    protected $_accessible = [
-        '*' => true,
-        'id' => false
+    protected array $_accessible = [
+        'asset_id' => true,
+        'section' => true,
+        'name' => true,
+        'value' => true,
     ];
 }

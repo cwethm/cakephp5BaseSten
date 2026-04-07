@@ -25,7 +25,7 @@ class CollectedAssetsController extends AppController
         $collectedAssets = $this->paginate($this->CollectedAssets);
 
         $this->set(compact('collectedAssets'));
-        $this->set('_serialize', ['collectedAssets']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAssets' already set
     }
 
     /**
@@ -42,7 +42,7 @@ class CollectedAssetsController extends AppController
         ]);
 
         $this->set('collectedAsset', $collectedAsset);
-        $this->set('_serialize', ['collectedAsset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAsset' already set
     }
 
     /**
@@ -55,7 +55,7 @@ class CollectedAssetsController extends AppController
     
 		$homefolder = $this->CollectedAssets->Assets->find()
 				->where([
-				'Assets.user_id' => $this->Auth->user('id'),
+				'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 				'AND' => [
 					['Assets.asset_type_id' => 9]
 							]
@@ -64,7 +64,7 @@ class CollectedAssetsController extends AppController
 		if(EMPTY($homefolder))
 		{
 			 $newhome = $this->CollectedAssets->Assets->newEntity();
-			 $newhome->user_id = $this->Auth->user('id');
+			 $newhome->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			 $newhome->asset_type_id = 9;
 			 $newhome->name = 'Home';
 			 $newhome->description = 'Home';
@@ -72,7 +72,7 @@ class CollectedAssetsController extends AppController
 			 {
 				$homefolder = $this->CollectedAssets->Assets->find()
 						->where([
-						'Assets.user_id' => $this->Auth->user('id'),
+						'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 						'AND' => [
 							['Assets.asset_type_id' => 9]
 									]
@@ -82,7 +82,7 @@ class CollectedAssetsController extends AppController
 		} 
 		
         $collectedAsset = $this->CollectedAssets->newEntity();
-        $collectedAsset->user_id = $this->Auth->user('id');
+        $collectedAsset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
         if ($this->request->is('post')) {
             $collectedAsset = $this->CollectedAssets->patchEntity($collectedAsset, $this->request->getData());
             $collectedAsset->asset_id = $homefolder->id;
@@ -98,7 +98,7 @@ class CollectedAssetsController extends AppController
         $childAssets = $this->CollectedAssets->Assets->find('list', ['limit' => 200]);
         $users = $this->CollectedAssets->Users->find('list', ['limit' => 200]);
         $this->set(compact('collectedAsset', 'assets', 'childAssets', 'users'));
-        $this->set('_serialize', ['collectedAsset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAsset' already set
     }
     /**
      * Add method
@@ -108,9 +108,9 @@ class CollectedAssetsController extends AppController
     public function addMulti($homefolder = null, $collectiontype = "bookmark")
     {
  		 $entitiesinfo = [];
- 		 $data = $this->request->data['childid'];
- 		 $asset=$this->request->data['asset'];
- 		 $userid = $this->Auth->user('id');
+ 		 $data = $this->request->getData()['childid'];
+ 		 $asset=$this->request->getData()['asset'];
+ 		 $userid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
  		 foreach ($data as $anid)
  		 {
  		 	if(!EMPTY($anid))
@@ -138,7 +138,7 @@ class CollectedAssetsController extends AppController
         $childAssets = $this->CollectedAssets->Assets->find('list', ['limit' => 200]);
         $users = $this->CollectedAssets->Users->find('list', ['limit' => 200]);
         $this->set(compact('collectedAssets', 'assets', 'childAssets', 'users'));
-        $this->set('_serialize', ['collectedAssets']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAssets' already set
     }
 
     /**
@@ -146,7 +146,7 @@ class CollectedAssetsController extends AppController
      *
      * @param string|null $id Collected Asset id.
      * @return \Cake\Http\Response|null Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Network\Exception\NotFoundException When record not found.
+     * @throws \Cake\Http\Exception\NotFoundException When record not found.
      */
     public function edit($id = null)
     {
@@ -166,7 +166,7 @@ class CollectedAssetsController extends AppController
         $childAssets = $this->CollectedAssets->ChildAssets->find('list', ['limit' => 200]);
         $users = $this->CollectedAssets->Users->find('list', ['limit' => 200]);
         $this->set(compact('collectedAsset', 'assets', 'childAssets', 'users'));
-        $this->set('_serialize', ['collectedAsset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAsset' already set
     }
 
     /**
@@ -198,18 +198,18 @@ class CollectedAssetsController extends AppController
         $this->request->allowMethod(['post', 'delete']);
      	  if(EMPTY($user_id))
      	  {
-     	  	$user_id = $this->Auth->user('id');
+     	  	$user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
      	  }
      	  $collectedAsset = $this->CollectedAssets->newEntity();
         $collectedAsset = $this->CollectedAssets->find()
         									->where(['child_asset_id' => $id])
-        									->andWhere(['user_id' => $this->Auth->user('id')])->first();
+        									->andWhere(['user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null])->first();
         if ($this->CollectedAssets->delete($collectedAsset)) {
             $this->Flash->success(__('The collected asset has been deleted.'));
         } else {
             $this->Flash->error(__('The collected asset could not be deleted. Please, try again.'));
         }
        $this->set(compact('collectedAsset'));
-       $this->set('_serialize', ['collectedAsset']);
+       // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'collectedAsset' already set
     }
 }

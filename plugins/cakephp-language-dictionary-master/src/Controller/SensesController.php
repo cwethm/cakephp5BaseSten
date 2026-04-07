@@ -139,8 +139,7 @@ class SensesController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-				]);
+				  ]);
 			}
         }
         $this->set(compact('sense'));

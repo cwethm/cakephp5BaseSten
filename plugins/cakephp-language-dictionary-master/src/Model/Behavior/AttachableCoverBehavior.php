@@ -3,14 +3,10 @@ namespace LanguageDictionary\Model\Behavior;
 
 use ArrayObject;
 use Cake\Datasource\EntityInterface;
-use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Behavior;
-use Cake\ORM\Entity;
-use Cake\ORM\Query;
 use Cake\Utility\Text;
-use Cake\I18n\Time;
-use Cake\ORM\Table;
-use Cake\ORM\TableRegistry;
+use Cake\I18n\DateTime;
 
 class AttachableCoverBehavior extends Behavior
 {
@@ -24,7 +20,7 @@ class AttachableCoverBehavior extends Behavior
 
     public function attachCoverMedia(EntityInterface $entity, ArrayObject $options)
     {
-    	$attachmentsTable = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+    	$attachmentsTable = $this->getTableLocator()->get('DigitalAssetManager.Attachments');
         $config = $this->config();
         $defactodato = $this->_defaultConfig['defaultdata'];
         $coverassids = [];if(!EMPTY($entity->sense->coverimg))
@@ -39,7 +35,7 @@ class AttachableCoverBehavior extends Behavior
         {
 	        $thiscover = $attachmentsTable->findOrCreate( [ 'asset_id'=>$thisass, 'foreign_key'=>$entity->id, 'model'=>'Words', 'type'=>'WordMedia'],
 				function ($entity) use ($defactodato) { 
-					$sentity->created = Time::now();
+					$sentity->created = DateTime::now();
 				}, ['checkRules' => false, 'validate' => false] );
    		}
     }
