@@ -7,7 +7,7 @@ use Cake\Console\CommandCollection;
 use Cake\Core\BasePlugin;
 use Cake\Core\ContainerInterface;
 use Cake\Core\PluginApplicationInterface;
-use Cake\Http\MiddlewareQueue; 
+use Cake\Http\MiddlewareQueue;
 
 /**
  * Plugin for LemonTools
@@ -42,7 +42,7 @@ class LemonToolsPlugin extends BasePlugin
         $commands = parent::console($commands);
 
         $commands->add('import_lexinfo', \LemonTools\Command\ImportLexinfoCommand::class);
-        $commands->add('import_lemon_ontology', \LemonTools\Command\ImportLemonOntologyCommand::class);
+        // $commands->add('import_lemon_ontology', \LemonTools\Command\ImportLemonOntologyCommand::class);
         $commands->add('import_onto_lex_ontology', \LemonTools\Command\ImportOntoLexOntologyCommand::class);
 
         return $commands;
@@ -61,4 +61,3 @@ class LemonToolsPlugin extends BasePlugin
         // remove this method hook if you don't need it
     }
 }
- 
