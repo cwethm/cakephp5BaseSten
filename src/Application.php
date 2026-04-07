@@ -58,8 +58,6 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
 
         $this->addPlugin('Authentication');
         $this->addPlugin('Usermgmt');
-        // By default, does not allow fallback classes.
-        FactoryLocator::add('Table', (new TableLocator())->allowFallbackClass(false));
     }
 
     /**
@@ -128,7 +126,7 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
         return $eventManager;
     }
 
-        public function getAuthenticationService(ServerRequestInterface $request): AuthenticationServiceInterface
+    public function getAuthenticationService(ServerRequestInterface $request): AuthenticationServiceInterface
     {
         $service = new AuthenticationService();
 

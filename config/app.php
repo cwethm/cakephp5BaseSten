@@ -461,4 +461,20 @@ return [
         'errorLevel' => null,
         'fixtureStrategy' => null,
     ],
+
+    /*
+     * Icon helper configuration for dereuromark/cakephp-templating.
+     * Defines the Bootstrap Icons set used throughout templates.
+     */
+    'Icon' => [
+        'sets' => [
+            'bs' => \Templating\View\Icon\BootstrapIcon::class,
+        ],
+        'map' => [
+            'view'   => 'bs:eye',
+            'edit'   => 'bs:pencil',
+            'delete' => 'bs:trash',
+            'add'    => 'bs:plus',
+        ],
+    ],
 ];

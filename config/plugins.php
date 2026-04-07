@@ -30,7 +30,7 @@
 return [
     'BootstrapUI' => [],
     'Templating' => [],
-    'FileStorage' => ['bootstrap' => true],
+    'FileStorage' => ['bootstrap' => true, 'optional' => true],
     'DebugKit' => ['onlyDebug' => true],
     'Bake' => ['onlyCli' => true, 'optional' => true],
     'Migrations' => ['onlyCli' => true],

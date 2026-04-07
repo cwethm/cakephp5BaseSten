@@ -37,5 +37,31 @@ class AppView extends View
      */
     public function initialize(): void
     {
+        parent::initialize();
+
+        $this->loadHelper('Html', [
+            'className' => 'BootstrapUI.Html',
+        ]);
+        $this->loadHelper('Form', [
+            'className' => 'BootstrapUI.Form',
+        ]);
+        $this->loadHelper('Paginator', [
+            'className' => 'BootstrapUI.Paginator',
+        ]);
+        $this->loadHelper('Flash', [
+            'className' => 'BootstrapUI.Flash',
+        ]);
+        $this->loadHelper('ToastManager', [
+            'className' => 'LemonTools.ToastManager',
+        ]);
+        $this->loadHelper('DigitalAssetManager.Dam');
+        $this->loadHelper('LemonTools.ModalLauncher');
+        $this->loadHelper('Templating.Icon');
+
+        /* user management plugin helpers */
+        $this->loadHelper('Usermgmt.UserAuth');
+        $this->loadHelper('Usermgmt.Tinymce');
+        $this->loadHelper('Usermgmt.Ckeditor');
+        $this->loadHelper('Usermgmt.Search');
     }
 }
