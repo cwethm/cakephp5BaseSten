@@ -2,7 +2,8 @@
 namespace LanguageDictionary\Model\Entity;
 
 use Cake\ORM\Entity;
-use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
+// CakePHP5-TODO: VersionTrait removed - Josegonzalez/Version not yet migrated
+// use JosegonzalezVersionModelBehaviorVersionVersionTrait;
 
 /**
  * Sense Entity
@@ -24,7 +25,7 @@ use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
  */
 class Sense extends Entity
 {
-	use VersionTrait;
+	// CakePHP5-TODO: use VersionTrait; // removed - needs josegonzalez/version ^5.0
     /**
      * Fields that can be mass assigned using newEntity() or patchEntity().
      *

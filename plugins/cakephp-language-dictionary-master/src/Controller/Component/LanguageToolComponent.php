@@ -50,10 +50,10 @@ class LanguageToolComponent extends Component
 				if( strtolower($k) != 'formtab' && strtolower($k) != '_token' && strtolower($k) != 'actionname' && strtolower($k) != 'forms%5Bdirection%5D' && strtolower($k) != 'forms%5Bdirection%5D' && strtolower($k) != 'forms%5Bsort%5D' && strtolower($k) != '_method' && strtolower($k) != '_csrfToken') {
 					if(is_array($v)) 
 					{
-						/**/
+						
 						if(!EMPTY($v))
 						{
-							/**/
+							
 							foreach($v as $k1=>$v1) 
 							{
 								if(!EMPTY($v1)&& strtolower($k1) != '')
@@ -93,7 +93,7 @@ class LanguageToolComponent extends Component
 								}
 							}
 						}
-						/**/
+						
 					} else {
 						if(!EMPTY($v) && $k !== $v && !is_array($v))
 						{
@@ -103,7 +103,6 @@ class LanguageToolComponent extends Component
 					}
 				}
 			}
-		}
 		return $filterParams;
     }
 	public function arrayFlatten($arr,$out=[])

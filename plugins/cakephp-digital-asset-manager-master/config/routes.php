@@ -1,12 +1,15 @@
 <?php
-use Cake\Routing\RouteBuilder;
-use Cake\Routing\Router;
-use Cake\Routing\Route\DashedRoute;
+declare(strict_types=1);
 
-Router::plugin(
-    'DigitalAssetManager',
-    ['path' => '/digital-asset-manager'],
-    function (RouteBuilder $routes) {
-        $routes->fallbacks(DashedRoute::class);
-    }
-);
+use Cake\Routing\Route\DashedRoute;
+use Cake\Routing\RouteBuilder;
+
+return function (RouteBuilder $routes): void {
+    $routes->plugin(
+        'DigitalAssetManager',
+        ['path' => '/digital-asset-manager'],
+        function (RouteBuilder $builder): void {
+            $builder->fallbacks(DashedRoute::class);
+        }
+    );
+};

@@ -1,8 +1,9 @@
 <?php
+declare(strict_types=1);
+
 namespace DigitalAssetManager\Model\Entity;
 
 use Cake\ORM\Entity;
-use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
 
 /**
  * Asset Entity
@@ -17,8 +18,8 @@ use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
  * @property string $name
  * @property string $description
  * @property int $asset_type_id
- * @property \Cake\I18n\Time $created
- * @property \Cake\I18n\Time $modified
+ * @property \Cake\I18n\DateTime $created
+ * @property \Cake\I18n\DateTime $modified
  *
  * @property \DigitalAssetManager\Model\Entity\Asset $parent_asset
  * @property \DigitalAssetManager\Model\Entity\User $user
@@ -31,19 +32,27 @@ use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
  */
 class Asset extends Entity
 {
-    use VersionTrait;
-
     /**
      * Fields that can be mass assigned using newEntity() or patchEntity().
+     * CakePHP5-SECURITY: Explicit whitelist only - do NOT use '*' => true
      *
-     * Note that when '*' is set to true, this allows all unspecified fields to
-     * be mass assigned. For security purposes, it is advised to set '*' to false
-     * (or remove it), and explicitly make individual fields accessible as needed.
-     *
-     * @var array
+     * @var array<string, bool>
      */
-    protected $_accessible = [
-        '*' => true,
-        'id' => false
+    protected array $_accessible = [
+        'name' => true,
+        'description' => true,
+        'asset_type_id' => true,
+        'parent_id' => true,
+        'slug' => true,
+        'sortorder' => true,
+        'privacylevel' => true,
+        'publicklink' => true,
+        'checksum' => true,
+        // associations
+        'asset_type' => true,
+        'parent_asset' => true,
+        'child_assets' => true,
+        'meta_infos' => true,
+        'data_blobs' => true,
     ];
 }

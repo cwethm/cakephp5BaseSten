@@ -6,11 +6,13 @@
  */
 namespace DigitalAssetManager\Lib;
 
-use Burzum\FileStorage\Storage\StorageUtils;
+// CakePHP5-TODO: use Flysystem utilities instead
 use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
-use Cake\Filesystem\Folder;
-use Cake\Filesystem\File;
+// CakePHP5-TODO: use \RecursiveDirectoryIterator instead
+// use Cake\Filesystem\Folder;
+// CakePHP5-TODO: use \SplFileInfo or fopen() instead
+// use Cake\Filesystem\File;
 
 use Imagine\Gd\Imagine;
 use Imagine\Image\Box;

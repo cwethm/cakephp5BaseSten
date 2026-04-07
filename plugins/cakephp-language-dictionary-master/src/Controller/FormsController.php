@@ -19,21 +19,22 @@ use App\Form\SearchForm;
  */
 class FormsController extends AppController
 {
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize();
-        $this->loadModel('Languages'); // Load the Languages model
-        $this->loadComponent('Usermgmt.Search'); 
+        // CakePHP5: loadModel() removed - use $this->fetchTable() instead
+        // $this->Languages = $this->fetchTable('LanguageDictionary.Languages');
+        // CakePHP5-TODO: Usermgmt.Search not yet available - ->loadComponent('Usermgmt.Search'); 
         $this->loadComponent('Paginator');
-   		$this->loadComponent('LanguageTool');
-        //$this->loadComponent('Security');
+   		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
+        //
     }
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        // CakePHP5: SecurityComponent removed - $this->Security->setConfig('validatePost', false);
         
         if ($this->request->is('ajax')) {
             $this->getRequest()->getSession()->delete('_csrfToken'); // Disable CSRF for this AJAX request
@@ -114,8 +115,7 @@ class FormsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]); 
+				  ]); 
 		}
 //        $linguisticDescriptions = $this->Forms->LinguisticDescriptions->find('list', ['limit' => 200]);
 //        $lemonAttributes = $this->LinguisticDescriptions->LemonAttributes->find('list', ['limit' => 200]);
@@ -174,8 +174,7 @@ class FormsController extends AppController
               'status' => $status,
               'message' => $msg,
               'errors' => $errors,
-              '_serialize' => ['status', 'message', 'errors']
-            ]); 
+              ]); 
 			$this->viewBuilder()->disableAutoLayout();
 			$this->viewBuilder()->setClassName('Ajax'); 
             if ($this->request->is('post')) {
@@ -247,8 +246,7 @@ class FormsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors', 'response']
-			  ]); 
+				  ]); 
 		}
 		else
 		{

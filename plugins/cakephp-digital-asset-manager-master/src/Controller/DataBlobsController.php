@@ -14,7 +14,7 @@ class DataBlobsController extends AppController
     /**
      * Index method
      *
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      */
     public function index()
     {
@@ -24,14 +24,14 @@ class DataBlobsController extends AppController
         $dataBlobs = $this->paginate($this->DataBlobs);
 
         $this->set(compact('dataBlobs'));
-        $this->set('_serialize', ['dataBlobs']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'dataBlobs' already set
     }
 
     /**
      * View method
      *
      * @param string|null $id Data Blob id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function view($id = null)
@@ -41,19 +41,19 @@ class DataBlobsController extends AppController
         ]);
 
         $this->set('dataBlob', $dataBlob);
-        $this->set('_serialize', ['dataBlob']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'dataBlob' already set
     }
 
     /**
      * Add method
      *
-     * @return \Cake\Network\Response|null Redirects on successful add, renders view otherwise.
+     * @return \Cake\Http\Response|null Redirects on successful add, renders view otherwise.
      */
     public function add()
     {
         $dataBlob = $this->DataBlobs->newEntity();
         if ($this->request->is('post')) {
-            $dataBlob = $this->DataBlobs->patchEntity($dataBlob, $this->request->data);
+            $dataBlob = $this->DataBlobs->patchEntity($dataBlob, $this->request->getData());
             if ($this->DataBlobs->save($dataBlob, ['associated' => ['Assets']])) {
                 $this->Flash->success(__('The data blob has been saved.'));
 
@@ -63,15 +63,15 @@ class DataBlobsController extends AppController
         }
         $assets = $this->DataBlobs->Assets->find('list', ['limit' => 200]);
         $this->set(compact('dataBlob', 'assets'));
-        $this->set('_serialize', ['dataBlob']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'dataBlob' already set
     }
 
     /**
      * Edit method
      *
      * @param string|null $id Data Blob id.
-     * @return \Cake\Network\Response|null Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Network\Exception\NotFoundException When record not found.
+     * @return \Cake\Http\Response|null Redirects on successful edit, renders view otherwise.
+     * @throws \Cake\Http\Exception\NotFoundException When record not found.
      */
     public function edit($id = null)
     {
@@ -79,7 +79,7 @@ class DataBlobsController extends AppController
             'contain' => []
         ]);
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $dataBlob = $this->DataBlobs->patchEntity($dataBlob, $this->request->data);
+            $dataBlob = $this->DataBlobs->patchEntity($dataBlob, $this->request->getData());
             if ($this->DataBlobs->save($dataBlob)) {
                 $this->Flash->success(__('The data blob has been saved.'));
 
@@ -89,14 +89,14 @@ class DataBlobsController extends AppController
         }
         $assets = $this->DataBlobs->Assets->find('list', ['limit' => 200]);
         $this->set(compact('dataBlob', 'assets'));
-        $this->set('_serialize', ['dataBlob']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'dataBlob' already set
     }
 
     /**
      * Delete method
      *
      * @param string|null $id Data Blob id.
-     * @return \Cake\Network\Response|null Redirects to index.
+     * @return \Cake\Http\Response|null Redirects to index.
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function delete($id = null)

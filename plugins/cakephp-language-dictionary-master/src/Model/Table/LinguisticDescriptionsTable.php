@@ -1,7 +1,7 @@
 <?php
 namespace LanguageDictionary\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
@@ -12,8 +12,8 @@ use Cake\Event\Event;
 use ArrayObject;
 use Cake\Datasource\EntityInterface; 
 use Cake\Event\EventManager;
-use Cake\I18n\Time;
-use \Josegonzalez\Version\Model\Behavior\Version\VersionTrait;
+use Cake\I18n\DateTime;
+// CakePHP5-TODO: VersionTrait removed
 
 /**
  * LinguisticDescriptions Model
@@ -40,7 +40,7 @@ class LinguisticDescriptionsTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
@@ -49,8 +49,8 @@ class LinguisticDescriptionsTable extends Table
         $this->setPrimaryKey('id');
 
         $this->addBehavior('Timestamp');
-		$this->addBehavior('Josegonzalez/Version.Version');
-//		$this->addBehavior('Muffin/Trash.Trash', []);
+		// CakePHP5-TODO: Version behavior not yet migrated // ->addBehavior('Josegonzalez/Version.Version');
+//		// CakePHP5-TODO: Trash behavior - install muffin/trash ^4.0 // ->addBehavior('Muffin/Trash.Trash');
 
         $this->belongsTo('LexicalEntries', [
 //            'dependent' => true,
@@ -109,7 +109,7 @@ class LinguisticDescriptionsTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -130,7 +130,7 @@ class LinguisticDescriptionsTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['form_id'], 'Forms'));
         $rules->add($rules->existsIn(['lemon_attribute_id'], 'LemonAttributes'));
@@ -144,18 +144,18 @@ class LinguisticDescriptionsTable extends Table
 	* make sense $data['sense'] = ['slug'=> slugFunction($data['name'],$data['translated']),''=>'']
 	* if(entry_type==word){ add $data['canonical_form']=$data['name'] }
 	/**/
-	public function afterSave(Event $event, EntityInterface $entity, ArrayObject $options)
+	public function afterSave(CakeventventInterface $event, EntityInterface $entity, ArrayObject $options)
 	{
-		$formTable = TableRegistry::getTableLocator()->get('Forms');
-		$senseTable = TableRegistry::getTableLocator()->get('Senses');
-		$entryTable = TableRegistry::getTableLocator()->get('LexicalEntries');
+		$formTable = $this->getTableLocator()->get('Forms');
+		$senseTable = $this->getTableLocator()->get('Senses');
+		$entryTable = $this->getTableLocator()->get('LexicalEntries');
 		if(!EMPTY($entity->form_id))
 		{
 			$form = $formTable->get($entity->form_id);
 			if(!EMPTY($form->lexical_entry_id))
 			{
 				$entry = $entryTable->get($form->lexical_entry_id);
-				$entry->modified = Time::now();
+				$entry->modified = DateTime::now();
 				$entry = $entryTable->save($entry);
 			}
 		}
@@ -165,20 +165,20 @@ class LinguisticDescriptionsTable extends Table
 			if(!EMPTY($sense->lexical_entry_id))
 			{
 				$entry = $entryTable->get($sense->lexical_entry_id);
-				$entry->modified = Time::now();
+				$entry->modified = DateTime::now();
 				$entry = $entryTable->save($entry);
 			}
 		}
 		if(!EMPTY($entity->lexical_entry_id))
 		{
 			$entry = $entryTable->get($entity->lexical_entry_id);
-			$entry->modified = Time::now();
+			$entry->modified = DateTime::now();
 			$entry = $entryTable->save($entry);
 		}
 	}
 	
 	
-    public function findDefaultLd(Query $query, array $options)
+    public function findDefaultLd(SelectQuery $query, array $options)
     {
 		//$options['objectclass'];
 		$LDP = $this->LdProperties->find()->where(['lemon_attribute_id'=>25, 'value'=>1]);

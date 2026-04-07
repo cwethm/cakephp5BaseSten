@@ -76,8 +76,7 @@ class LanguagesController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
 			$this->render('LanguageDictionary.Languages/ajax/add');
 		} 
     }

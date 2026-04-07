@@ -5,12 +5,15 @@ use DigitalAssetManager\Controller\AppController;
 
 use Cake\View\CellTrait;
 use Cake\Event\Event;
-use Cake\Filesystem\Folder;
-use Cake\Filesystem\File;
-use Imagine\Gd\Imagine;
-use Imagine\Image\Metadata\ExifMetadataReader;
+// CakePHP5-TODO: Cake\Filesystem\Folder removed - use \RecursiveDirectoryIterator or \SplFileInfo instead
+// use Cake\Filesystem\Folder;
+// CakePHP5-TODO: Cake\Filesystem\File removed - use \SplFileInfo or \fopen instead
+// use Cake\Filesystem\File;
+// CakePHP5-TODO: Install imagine/imagine ^1.x - use Imagine\Gd\Imagine;
+// use Imagine\Gd\Imagine;
+// use Imagine\Image\Metadata\ExifMetadataReader;
 use Cake\I18n\Time;
-use Cake\Mailer\Email;
+use Cake\Mailer\Mailer; // CakePHP5: Email renamed to Mailer
 
 /**
  * Assets Controller
@@ -22,87 +25,87 @@ class AssetsController extends AppController
 
     protected $_viewtype = 'icon';
 	use CellTrait;
-    public $helpers = ['Url', 'DigitalAssetManager.Dam', 'AuthLink', 'User', 'AkkaCKEditor.CKEditor', 'Burzum/FileStorage.Image', 'Kareylo/Comments.Comment'];
+    public $helpers = ['Url'];  // CakePHP5-TODO: Re-add compatible helpers
    
- 	public function initialize()
+ 	public function initialize(): void
     {
         parent::initialize();   
-        $this->loadComponent('Cookie');
-        $this->loadComponent('Auth'); 
+        
+         
         $this->loadComponent('Paginator'); 
 
         
-    	if(!EMPTY($this->Cookie->read('viewtype') ))
+    	if(!EMPTY($this->request->getCookie('viewtype') ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	} 
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    if(!EMPTY($this->_viewtype))
 	    {
 	    	$this->set('viewtype', $this->_viewtype);
 	    }
 	     
-	     if(!EMPTY($this->Cookie->read('selectFuncNum') ))
+	     if(!EMPTY($this->request->getCookie('selectFuncNum') ))
     	{
-    		$this->_selectFuncNum = $this->Cookie->read('selectFuncNum');
+    		$this->_selectFuncNum = $this->request->getCookie('selectFuncNum');
     	} 
 	    else
     	{
-	    	$this->Cookie->write('selectFuncNum', 'none');
-    		$this->_selectFuncNum = $this->Cookie->read('selectFuncNum');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectFuncNum','none');
+    		$this->_selectFuncNum = $this->request->getCookie('selectFuncNum');
 	    }
 	    if(!EMPTY($this->_selectFuncNum))
 	    {
 	    	$this->set('selectFuncNum', $this->_selectFuncNum);
 	    }
 		
-	     if(!EMPTY($this->Cookie->read('selectfield') ))
+	     if(!EMPTY($this->request->getCookie('selectfield') ))
     	{
-    		$this->_selectfield = $this->Cookie->read('selectfield');
+    		$this->_selectfield = $this->request->getCookie('selectfield');
     	} 
 	    else
     	{
-	    	$this->Cookie->write('selectfield', 'none');
-    		$this->_selectfield = $this->Cookie->read('selectfield');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectfield','none');
+    		$this->_selectfield = $this->request->getCookie('selectfield');
 	    }
 	    if(!EMPTY($this->_selectfield))
 	    {
 	    	$this->set('selectfield', $this->_selectfield);
 	    }
 	    
-    	if(!EMPTY($this->Cookie->read('browsetype') ))
+    	if(!EMPTY($this->request->getCookie('browsetype') ))
     	{
-    		$this->_browsetype = $this->Cookie->read('browsetype');
+    		$this->_browsetype = $this->request->getCookie('browsetype');
     	} 
 	    else
     	{
-	    	$this->Cookie->write('browsetype', null);
-    		$this->_browsetype = $this->Cookie->read('browsetype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('browsetype',null);
+    		$this->_browsetype = $this->request->getCookie('browsetype');
 	    }
 	    if(!EMPTY($this->_browsetype))
 	    {
 	    	$this->set('browsetype', $this->_browsetype);
 	    }
 	    
-        $this->Auth->allow('publicview'); 
+         
 	    
     } 
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        
     }
     
     /**
      * Index method
      *
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      */
     public function index()
     {
@@ -114,7 +117,7 @@ class AssetsController extends AppController
 			$homefolder = $this->Assets->find()
 				->where (
 						[
-						'Assets.user_id' => $this->Auth->user('id'), 
+						'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null, 
 						'AND' => [
 								['Assets.asset_type_id' => '9']
 							]
@@ -128,14 +131,14 @@ class AssetsController extends AppController
 			}
 			
         $this->set(compact('assets', 'homefolder'));
-        $this->set('_serialize', ['assets']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assets' already set
     }
 
     /**
      * View method
      *
      * @param string|null $id Asset id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function view($id = null)
@@ -145,20 +148,20 @@ class AssetsController extends AppController
         ]);
 
         $this->set('asset', $asset);
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
     }
 
     /**
      * Add method
      *
-     * @return \Cake\Network\Response|null Redirects on successful add, renders view otherwise.
+     * @return \Cake\Http\Response|null Redirects on successful add, renders view otherwise.
      */
     public function add($parentid = null)
     {
         $asset = $this->Assets->newEntity();
         if ($this->request->is('post')) {
-        		$asset->user_id = $this->Auth->user('id');
-            $asset = $this->Assets->patchEntity($asset, $this->request->data);
+        		$asset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
+            $asset = $this->Assets->patchEntity($asset, $this->request->getData());
             if(!EMPTY($parentid) AND EMPTY($asset->parent_id))
             {
              	$asset->parent_id = $parentid;
@@ -192,15 +195,14 @@ class AssetsController extends AppController
         $collectedAssets = $this->Assets->CollectedAssets->find('list', ['limit' => 200]);
         $metaInfos = $this->Assets->MetaInfos->find('list', ['limit' => 200]);
         $this->set(compact('asset', 'parentAssets', 'users', 'assetTypes', 'collectedAssets', 'metaInfos'));
-        $this->set('_serialize', ['error', 'asset']);
-    }
+            }
 
     /**
      * Edit method
      *
      * @param string|null $id Asset id.
-     * @return \Cake\Network\Response|null Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Network\Exception\NotFoundException When record not found.
+     * @return \Cake\Http\Response|null Redirects on successful edit, renders view otherwise.
+     * @throws \Cake\Http\Exception\NotFoundException When record not found.
      */
     public function edit($id = null)
     {
@@ -215,7 +217,7 @@ class AssetsController extends AppController
 			
 		   $this->Assets->validator()->remove('tags');
 		   
-            $asset = $this->Assets->patchEntity($asset, $this->request->data);
+            $asset = $this->Assets->patchEntity($asset, $this->request->getData());
             if ($this->Assets->save($asset, [
             		'associated' => ['Tags']	
            	 ])) {
@@ -247,14 +249,13 @@ class AssetsController extends AppController
         $collectedAssets = $this->Assets->CollectedAssets->find('list', ['limit' => 200]);
         $metaInfos = $this->Assets->MetaInfos->find('list', ['limit' => 200]);
         $this->set(compact('asset', 'parentAssets', 'users', 'assetTypes', 'collectedAssets', 'metaInfos', 'tags'));
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 		if($this->getRequest()->is('ajax')) {
 			$this->set([
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-			]); 
+			  ]); 
 		}
     }
 
@@ -262,7 +263,7 @@ class AssetsController extends AppController
      * Delete method
      *
      * @param string|null $id Asset id.
-     * @return \Cake\Network\Response|null Redirects to index.
+     * @return \Cake\Http\Response|null Redirects to index.
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function delete($id = null)
@@ -281,7 +282,7 @@ class AssetsController extends AppController
     
     public function deleteall()
     {
-		 $data=$this->request->data['id'];
+		 $data=$this->request->getData()['id'];
 	
        $condition = array('Asset.id in' => $data, 'Asset.asset_type_id not in' => [9,10,11,12,14]);
     
@@ -303,14 +304,14 @@ class AssetsController extends AppController
 	
       $asset = $this->Assets->newEntity();
       $asset->parent_id = $containerid;
-      $asset->user_id = $this->Auth->user('id');
+      $asset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		$entity = $this->Assets->ImageAssets->newEntity();
 					
 		if ($this->request->is(['post', 'put'])) {
 		
       	$asset = $this->Assets->patchEntity(
 				$asset,
-				$this->request->data
+				$this->request->getData()
 			);         
 			
 			if ($asset = $this->Assets->save($asset)) 
@@ -320,7 +321,7 @@ class AssetsController extends AppController
 				$entity->foreign_key = $newid;
 				$entity = $this->Assets->ImageAssets->patchEntity(
 					$entity,
-					$this->request->data
+					$this->request->getData()
 				);
 				if ($this->Assets->ImageAssets->uploadImage($newid, $entity)) {
 					$this->Flash->success(__('Upload successful!'));
@@ -328,15 +329,14 @@ class AssetsController extends AppController
 		    }
 	   }
 		$this->set('ImageAssets', $entity);
-		$this->set('_serialize', ['ImageAssets'] );
-	}
+			}
 	/**/
 	
 	public function upload($containerid = null, $type = 'image') 
 	{
       $asset = $this->Assets->newEntity();
       $asset->parent_id = $containerid;
-      $asset->user_id = $this->Auth->user('id');
+      $asset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
       if($type=='file')
       {
       $entity = $this->Assets->FileAssets->newEntity();
@@ -351,7 +351,7 @@ class AssetsController extends AppController
 		
       	$asset = $this->Assets->patchEntity(
 				$asset,
-				$this->request->data
+				$this->request->getData()
 			);         
 			
 			if ($asset = $this->Assets->save($asset)) 
@@ -365,7 +365,7 @@ class AssetsController extends AppController
       {
 			$entity = $this->Assets->FileAssets->patchEntity(
 				$entity,
-				$this->request->data
+				$this->request->getData()
 			);
 			if ($this->Assets->FileAssets->uploadFile($newid, $entity)) {
 				$this->Flash->success(__('Upload successful!'));
@@ -375,7 +375,7 @@ class AssetsController extends AppController
       {
 			$entity = $this->Assets->ImageAssets->patchEntity(
 				$entity,
-				$this->request->data
+				$this->request->getData()
 			);
 			if ($this->Assets->ImageAssets->uploadImage($newid, $entity)) {
 				$this->Flash->success(__('Upload successful!'));
@@ -386,8 +386,7 @@ class AssetsController extends AppController
 		    }
 	   }
 		$this->set('FileAssets', $entity);
-		$this->set('_serialize', ['FileAssets'] );
-	}
+			}
 	public function addFolderForm($containerid = null)
 	{
         $assetTypes = $this->Assets->AssetTypes->find('list', ['limit' => 200])
@@ -401,7 +400,7 @@ class AssetsController extends AppController
   				 ]
 		     	]);
         $this->set(compact('containerid', 'assetTypes'));
-			$this->set('_serialize', ['content']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'content' already set
 	}
 	public function uploadImageForm($containerid = null)
 	{
@@ -412,7 +411,7 @@ class AssetsController extends AppController
 							['associated' => ['ImageAssets']	]			
 						);
         $this->set(compact('containerid', 'imageAsset'));
-			$this->set('_serialize', ['containerid']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'containerid' already set
 	}
 	public function uploadFileForm($containerid = null)
 	{
@@ -423,7 +422,7 @@ class AssetsController extends AppController
 							['associated' => ['FileAssets']	]			
 						);
         $this->set(compact('containerid', 'fileAsset'));
-			$this->set('_serialize', ['containerid']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'containerid' already set
 	}
 	
 	public function getPreviewPane($id = null, $assettype = null)
@@ -465,7 +464,7 @@ class AssetsController extends AppController
 			}/**/
                
         $this->set(compact('asset', 'assettype', 'fileinfo'));
-			$this->set('_serialize', ['asset']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 	
 	public function getDetailsPane($id = null, $assettype = null)
@@ -484,7 +483,7 @@ class AssetsController extends AppController
         endforeach;
         $asset->tags = implode($delimiter, $tags);
         $assetTypes = $this->Assets->AssetTypes->find('list', ['limit' => 200]);
-        $users = $this->Assets->Users->find('list', ['limit' => 200])->where(['Users.id !=' => $this->Auth->user('id')])->toArray();
+        $users = $this->Assets->Users->find('list', ['limit' => 200])->where(['Users.id !=' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null])->toArray();
          
         $fileinfo = [];
          /*
@@ -507,7 +506,7 @@ class AssetsController extends AppController
 			}/**/
         $contributors = $this->Assets->Attributions->Contributors->find('list', ['limit' => 200]);
         $this->set(compact('asset', 'assettype', 'assetTypes', 'fileinfo', 'users', 'contributors'));
-			$this->set('_serialize', ['asset']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 	
 
@@ -547,7 +546,7 @@ class AssetsController extends AppController
 			}/**/
                
         $this->set(compact('asset', 'assettype', 'fileinfo'));
-			$this->set('_serialize', ['asset']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 	
 	public function getDetailsPaneBm($id = null, $assettype = null)
@@ -566,7 +565,7 @@ class AssetsController extends AppController
         endforeach;
         $asset->tags = implode($delimiter, $tags);
         $assetTypes = $this->Assets->AssetTypes->find('list', ['limit' => 200]);
-        $users = $this->Assets->Users->find('list', ['limit' => 200])->where(['Users.id !=' => $this->Auth->user('id')])->toArray();
+        $users = $this->Assets->Users->find('list', ['limit' => 200])->where(['Users.id !=' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null])->toArray();
          
         $fileinfo = [];
          /*
@@ -588,19 +587,19 @@ class AssetsController extends AppController
 				$fileinfo = [];
 			}/**/
         $this->set(compact('asset', 'assettype', 'assetTypes', 'fileinfo', 'users'));
-			$this->set('_serialize', ['asset']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
     public function addScratch()
     {
        $asset = $this->Assets->newEntity();
-     	 $asset->user_id = $this->Auth->user('id');
-        $asset = $this->Assets->patchEntity($asset, $this->request->data, ['associated' => ['DataBlobs', 'Tags']]);
+     	 $asset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
+        $asset = $this->Assets->patchEntity($asset, $this->request->getData(), ['associated' => ['DataBlobs', 'Tags']]);
         $assblob = $this->Assets->DataBlobs->newEntity();
         if ($this->request->is('post')) {
             if ($this->Assets->save($asset, ['associated' => ['DataBlobs', 'Tags']]) ) {
             	$assblob->asset_id = $asset->id;
-            	$assblob->blob_contents = $this->request->data['DataBlobs']['blob_contents'];
-		        $assblob = $this->Assets->DataBlobs->patchEntity($assblob, $this->request->data, ['associated' => ['Assets']]);
+            	$assblob->blob_contents = $this->request->getData()['DataBlobs']['blob_contents'];
+		        $assblob = $this->Assets->DataBlobs->patchEntity($assblob, $this->request->getData(), ['associated' => ['Assets']]);
             if ($this->Assets->DataBlobs->save($assblob, ['associated' => ['Assets']]) ) {
                 $this->Flash->success(__('The data asset has been saved.'));
                 return $this->redirect(['action' => 'browse']);
@@ -614,7 +613,7 @@ class AssetsController extends AppController
             $this->Flash->error(__('The data asset could not be saved. Please, try again.'));
         }
         $this->set(compact('asset'));
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
     }
     
 		 
@@ -622,18 +621,18 @@ class AssetsController extends AppController
 	{
 		$asset = $this->Assets->newEntity();
 		$asset->parent_id = $uploadfolder;
-		$asset->user_id = $this->Auth->user('id');
-		$asset->name =  $this->request->data['file']['name'];
+		$asset->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
+		$asset->name =  $this->request->getData()['file']['name'];
 		$asset->description =  'must add more details';
-		if(preg_match('/image\//', $this->request->data['file']['type'] ))
+		if(preg_match('/image\//', $this->request->getData()['file']['type'] ))
 		{
 			$asset->asset_type_id =  6;
 		}
-		elseif(preg_match('/odt/', $this->request->data['file']['type'] ) OR preg_match('/pdf/', $this->request->data['file']['type'])OR preg_match('/docx/', $this->request->data['file']['type'])  OR preg_match('/doc/', $this->request->data['file']['type'] ))
+		elseif(preg_match('/odt/', $this->request->getData()['file']['type'] ) OR preg_match('/pdf/', $this->request->getData()['file']['type'])OR preg_match('/docx/', $this->request->getData()['file']['type'])  OR preg_match('/doc/', $this->request->getData()['file']['type'] ))
 		{
 			$asset->asset_type_id =  2;
 		}
-		elseif(preg_match('/audio\//', $this->request->data['file']['type'] ))
+		elseif(preg_match('/audio\//', $this->request->getData()['file']['type'] ))
 		{
 			$asset->asset_type_id = 4;
 		}
@@ -655,12 +654,12 @@ class AssetsController extends AppController
 			if ($this->Assets->save($asset, ['associated' => ['FileAssets', 'ImageAssets']]) ) 
 			{
 				$newid = $asset->id;
-				if(preg_match('/image\//', $this->request->data['file']['type'] ))
+				if(preg_match('/image\//', $this->request->getData()['file']['type'] ))
 				{
 					$imass = $this->Assets->ImageAssets->newEntity();
 					$imass = $this->Assets->ImageAssets->patchEntity(
 						$imass,
-						$this->request->data
+						$this->request->getData()
 					 );
 					if ($this->Assets->ImageAssets->uploadAsset($newid, $imass)) 
 					{
@@ -676,7 +675,7 @@ class AssetsController extends AppController
 					$filass = $this->Assets->FileAssets->newEntity();
 					$filass = $this->Assets->FileAssets->patchEntity(
 						$filass,
-						$this->request->data
+						$this->request->getData()
 					 );
 
 					if ($this->Assets->FileAssets->uploadAsset($newid, $filass))
@@ -701,15 +700,15 @@ class AssetsController extends AppController
 		if ($this->request->is(['post', 'put'])) {
 			$assent = $this->Assets->patchEntity(
 				$assent,
-				$this->request->data
+				$this->request->getData()
 			);
-		$assent->user_id = $this->Auth->user('id');
+		$assent->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			if($this->Assets->save($assent))
 			{
 				$newid = $assent->id;
 				$entity = $this->Assets->$model->patchEntity(
 					$entity,
-					$this->request->data
+					$this->request->getData()
 				);
 				if ($this->Assets->$model->uploadAsset($newid, $entity)) {
 					$this->Flash->set(__('Upload successful!'));
@@ -717,7 +716,7 @@ class AssetsController extends AppController
 			}
 		}
 		$this->set('Asset', $assenmulti_uploadt);
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 
 	public function uploadDirector($AssId = null, $model = 'FileAssets') 
@@ -727,7 +726,7 @@ class AssetsController extends AppController
 		{
 			$assent = $this->Assets->patchEntity(
 				$assent,
-				$this->request->data
+				$this->request->getData()
 			);
 			switch($assent->asset_type_id)
 			{
@@ -758,11 +757,11 @@ class AssetsController extends AppController
 			}
 			if(EMPTY($assent->user_id))
 			{
-				$assent->user_id = $this->Auth->user('id');
+				$assent->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			}
 			if(EMPTY($assent->name))
 			{
-				$assent->name =  $this->request->data['file']['name'];
+				$assent->name =  $this->request->getData()['file']['name'];
 			}
 			if(EMPTY($assent->description))
 			{
@@ -782,7 +781,7 @@ class AssetsController extends AppController
 				}
 				if(EMPTY($assent->user_id))
 				{
-					$collected->user_id = $this->Auth->user('id');
+					$collected->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 				}
 				else
 				{
@@ -806,7 +805,7 @@ class AssetsController extends AppController
 				$newid = $assent->id;
 				$entity = $this->Assets->$model->patchEntity(
 					$entity,
-					$this->request->data
+					$this->request->getData()
 				);
 				if ( $this->Assets->$model->uploadAsset($newid, $entity) ) 
 				{
@@ -823,7 +822,7 @@ class AssetsController extends AppController
 		}
 		
 		$this->set('Asset', $asset);
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 	
 	public function browse($id = null, $viewtype = 'icon')
@@ -832,7 +831,7 @@ class AssetsController extends AppController
 		if($viewtype == 'sm') { $asslimit = 50;}else{$asslimit = 10;}
 		$homefolder = $this->Assets->find()
 				->where([
-				'Assets.user_id' => $this->Auth->user('id'),
+				'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 				'AND' => [
 					['Assets.asset_type_id' => 9]
 							]
@@ -841,7 +840,7 @@ class AssetsController extends AppController
 		if(EMPTY($homefolder))
 		{
 			 $newhome = $this->Assets->newEntity();
-			 $newhome->user_id = $this->Auth->user('id');
+			 $newhome->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			 $newhome->asset_type_id = 9;
 			 $newhome->name = 'Home';
 			 $newhome->description = 'Home';
@@ -849,7 +848,7 @@ class AssetsController extends AppController
 			 {
 				$homefolder = $this->Assets->find()
 						->where([
-						'Assets.user_id' => $this->Auth->user('id'),
+						'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 						'AND' => [
 							['Assets.asset_type_id' => 9]
 									]
@@ -912,7 +911,7 @@ class AssetsController extends AppController
 		
 					
 		$assets = $this->paginate($assets);
-		$browsercell = $this->cell('DigitalAssetManager.BrowserList', [$asset['id'], $this->Auth->user('id')] );
+		$browsercell = $this->cell('DigitalAssetManager.BrowserList', [$asset['id'], $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null] );
 		$commontags = $this->Assets->Tags->find('list', [ 'fields' => 'label'])
 			->order(['Tags.counter' => 'DESC'])
 			->limit(144);
@@ -939,7 +938,7 @@ class AssetsController extends AppController
 		}/**/
 		$crumbs = $this->Assets->find('path', ['for' =>  $asset['id']]);
 		$this->set(compact('homefolder', 'asset', 'assets', 'viewtype', 'crumbs', 'data', 'browsercell', 'asstypes', 'ismobile', 'commontags'));
-		$this->set('_serialize', ['asset']);
+		// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 
  
@@ -948,23 +947,23 @@ class AssetsController extends AppController
 	// /**/
     public function quickSearch($viewtype = null, $folderid = null, $selectFuncNum=null)
     {
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
     		$this->_viewtype = $viewtype;
-	    	$this->Cookie->write('viewtype', $this->_viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$this->_viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
-		 $thisuserid = $this->Auth->user('id');
+		 $thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		$home = $this->Assets->find()
 				->where([
 				'Assets.user_id' => $thisuserid,
@@ -1054,22 +1053,20 @@ class AssetsController extends AppController
         
         $assets = $this->paginate($assets);		
         $this->set(compact('assets', 'folderid'));
-		//$this->set('_serialize', $assets);
     }
-    
-	
+
 	 public function pubLinkToggle($id = null)
 	 {
 	   $asset =  $this->Assets->get($id); 
      if ($this->request->is(['post', 'put'])) 
 		{
-			if(!EMPTY($this->request->data['privacylevel']))
+			if(!EMPTY($this->request->getData()['privacylevel']))
 			{
-				$asset->privacylevel = $this->request->data['privacylevel'];
+				$asset->privacylevel = $this->request->getData()['privacylevel'];
 			}
-			elseif(!EMPTY($this->request->data['publicklink']) || $this->request->data['publicklink'] == 0 )
+			elseif(!EMPTY($this->request->getData()['publicklink']) || $this->request->getData()['publicklink'] == 0 )
 			{
-				$asset->publicklink = $this->request->data['publicklink'];
+				$asset->publicklink = $this->request->getData()['publicklink'];
 			}
 			  $shared = "on";
 			if($this->Assets->save($asset))
@@ -1081,7 +1078,7 @@ class AssetsController extends AppController
 				$this->error = 'couldnt change public share status. Item is still '.$shared ;
 			}
 		}
-		$this->set('_serialize', ['asset']);
+		// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 
 	}
 	
@@ -1090,11 +1087,11 @@ class AssetsController extends AppController
 	   $asset =  $this->Assets->get($id); 
      if ($this->request->is(['post', 'put'])) 
 		{
-			$mailurl = $this->request->data['link'];
+			$mailurl = $this->request->getData()['link'];
 
-			$fromaddy = $this->Auth->user('email');
-			$toaddy = $this->request->data['sendto'];
-			$subject = $this->Auth->user('first_name').' sharing a file named: '.$asset->name ;
+			$fromaddy = $this->getRequest()->getAttribute('identity')?->email ?? '';
+			$toaddy = $this->request->getData()['sendto'];
+			$subject = $this->getRequest()->getAttribute('identity')?->first_name ?? 'Someone'.' sharing a file named: '.$asset->name ;
 			$message = "<a href='".$mailurl."'>link to shared asset</a>";
 			$email = new Email('default');
 			if(
@@ -1114,7 +1111,7 @@ class AssetsController extends AppController
 				 }
 		}
 			$this->set(compact('asset'));
-			$this->set('_serialize', ['asset']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	 }
 	 
 	 
@@ -1122,7 +1119,7 @@ class AssetsController extends AppController
      * View method
      *
      * @param string|null $id Asset id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function publicView($id = null)
@@ -1151,21 +1148,21 @@ class AssetsController extends AppController
         endforeach;
         $asset->tags = implode($delimiter, $tags);
 			$this->set(compact('asset', 'viewtype', 'homefolder'));
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
     }
 	 
     /**
      * View method
      *
      * @param string|null $id Asset id.
-     * @return \Cake\Network\Response|null
+     * @return \Cake\Http\Response|null
      * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function getwestfolders($id = null)
     {
     		$homefolder = $this->Assets->find()
 				->where([
-				'Assets.user_id' => $this->Auth->user('id'),
+				'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 				'AND' => [
 					['Assets.asset_type_id' => 9]
 							]
@@ -1174,7 +1171,7 @@ class AssetsController extends AppController
 			if(EMPTY($homefolder))
 			{
 				 $newhome = $this->Assets->newEntity();
-				 $newhome->user_id = $this->Auth->user('id');
+				 $newhome->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 				 $newhome->asset_type_id = 9;
 				 $newhome->name = 'Home';
 				 $newhome->description = 'Home';
@@ -1182,7 +1179,7 @@ class AssetsController extends AppController
 				 {
 					$homefolder = $this->Assets->find()
 							->where([
-							'Assets.user_id' => $this->Auth->user('id'),
+							'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 							'AND' => [
 								['Assets.asset_type_id' => 9]
 										]
@@ -1203,7 +1200,7 @@ class AssetsController extends AppController
 					)->toArray();
 					
 			$this->set(compact('folders', 'homefolder'));
-        $this->set('_serialize', ['folders']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'folders' already set
     }
     
    public function bookmarks($id = null, $viewtype = 'icon')
@@ -1215,7 +1212,7 @@ class AssetsController extends AppController
 		}
 		$homefolder = $this->Assets->find()
 				->where([
-				'Assets.user_id' => $this->Auth->user('id'),
+				'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 				'AND' => [
 					['Assets.asset_type_id' => 9]
 							]
@@ -1224,7 +1221,7 @@ class AssetsController extends AppController
 		if(EMPTY($homefolder))
 		{
 			 $newhome = $this->Assets->newEntity();
-			 $newhome->user_id = $this->Auth->user('id');
+			 $newhome->user_id = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 			 $newhome->asset_type_id = 9;
 			 $newhome->name = 'Home';
 			 $newhome->description = 'Home';
@@ -1232,7 +1229,7 @@ class AssetsController extends AppController
 			 {
 				$homefolder = $this->Assets->find()
 						->where([
-						'Assets.user_id' => $this->Auth->user('id'),
+						'Assets.user_id' => $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null,
 						'AND' => [
 							['Assets.asset_type_id' => 9]
 									]
@@ -1300,7 +1297,7 @@ class AssetsController extends AppController
 			
 			$this->set(compact('asset', 'assets', 'crumbs',  'viewtype', 'homefolder'));
 
-			$this->set('_serialize', ['assets']);
+			// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'assets' already set
 	}
 	
 	/* ********************************************
@@ -1316,56 +1313,56 @@ class AssetsController extends AppController
      // /**/
     public function home($id = null,  $browsetype = null, $selectfield =null, $selectFuncNum=null )
     {
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	$this->Cookie->write('viewtype', $viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
 	    }
 	    else
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }/**/
-	    if( !EMPTY($this->Cookie->read('selectfield')) AND EMPTY($selectfield) )
+	    if( !EMPTY($this->request->getCookie('selectfield')) AND EMPTY($selectfield) )
     	{
 	    	$this->Cookie->delete('selectfield');
     		$this->_selectfield = null;
     	}
     	elseif(!EMPTY($selectfield))
     	{ 
-	    	$this->Cookie->write('selectfield', $selectfield);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectfield',$selectfield);
     		$this->_selectfield = $selectfield;
 	    }
 		if(!EMPTY($this->request->getQuery('CKEditorFuncNum')))
 		{
 			$selectFuncNum = $this->request->getQuery('CKEditorFuncNum');
 		}
-	    if( !EMPTY($this->Cookie->read('selectFuncNum')) AND EMPTY($selectFuncNum) )
+	    if( !EMPTY($this->request->getCookie('selectFuncNum')) AND EMPTY($selectFuncNum) )
     	{
 	    	$this->Cookie->delete('selectFuncNum');
     		$this->_selectFuncNum = null;
     	}
     	if(!EMPTY($selectFuncNum))
     	{ 
-	    	$this->Cookie->write('selectFuncNum', $selectFuncNum);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectFuncNum',$selectFuncNum);
     		$this->_selectFuncNum = $selectFuncNum;
 	    }
 	    $this->set('selectFuncNum', $this->_selectFuncNum);
-	    if( !EMPTY($this->Cookie->read('browsetype') ) AND EMPTY($browsetype) )
+	    if( !EMPTY($this->request->getCookie('browsetype') ) AND EMPTY($browsetype) )
     	{
-    		$this->_browsetype = $this->Cookie->read('browsetype');
+    		$this->_browsetype = $this->request->getCookie('browsetype');
     	}
 	    elseif( !EMPTY($browsetype) )
     	{
-	    	$this->Cookie->write('browsetype', $browsetype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('browsetype',$browsetype);
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 	    $this->set('selectfield', $this->_selectfield);
 	    $this->set('browsetype', $this->_browsetype);
 		$this->viewBuilder()->layout('cleanbrowse');
-  		$thisuserid = $this->Auth->user('id'); 
+  		$thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null; 
 		$homefolder = $this->Assets->find()
 				->where([
 				'Assets.user_id' => $thisuserid,
@@ -1379,7 +1376,7 @@ class AssetsController extends AppController
 			 $newhome = $this->Assets->newEntity();
 			 $newhome->user_id = $thisuserid;
 			 $newhome->asset_type_id = 9;
-			 $newhome->name = $this->Auth->user('username').'\'s Home';
+			 $newhome->name = $this->getRequest()->getAttribute('identity')?->username ?? 'user'.'\'s Home';
 			 $newhome->description = 'Home';
 			 if($this->Assets->save($newhome))
 			 {
@@ -1426,22 +1423,22 @@ class AssetsController extends AppController
     // i guess there are a lot of editing tools that we could add /**/
 	public function westDiv($divtype = 'icon', $folderid = null)
 	{
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	$this->Cookie->write('viewtype', $viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
- 		$thisuserid =$this->Auth->user('id');
+ 		$thisuserid =$this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		$home = $this->Assets->find()
 				->where([
 				'Assets.user_id' => $thisuserid,
@@ -1488,8 +1485,7 @@ class AssetsController extends AppController
   		$printedtreetry = $this->Assets->printTree($folders, '');
   		$printedtreeothers = $this->Assets->printTree($others, '');
 		$this->set(compact('folders', 'printedtreetry', 'printedtreeothers', 'home', 'divtype'));
-		$this->set('_serialize', $folders);
-	}
+			}
 	
 	/* when an asset is selected, action options are displayed 
 	//	here. when no asset is selected, it provides actions
@@ -1498,21 +1494,21 @@ class AssetsController extends AppController
 	// /**/
 	public function northButtons($fileid = null, $buttontype = null)
 	{
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	$this->Cookie->write('viewtype', $viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
-		$thisuserid = $this->Auth->user('id');
+		$thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		if(EMPTY($fileid))
 		{ 
 			$homefolder = $this->Assets->find()
@@ -1558,31 +1554,30 @@ class AssetsController extends AppController
  
 		$this->viewBuilder()->layout('ajax');
 		$this->set(compact('buttontype','fileid', 'pid', 'parent'));
-		$this->set('_serialize', $fileid);
-	}
+			}
 	
 	/* this generates the list of assets for display 
 	// on the browsing area. large icons, small icons, and list are the options.
 	// /**/
     public function assetList($viewtype = null, $folderid = null, $selectFuncNum=null)
     {
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
     		$this->_viewtype = $viewtype;
-	    	$this->Cookie->write('viewtype', $this->_viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$this->_viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
-		 $thisuserid = $this->Auth->user('id');
+		 $thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		$home = $this->Assets->find()
 				->where([
 				'Assets.user_id' => $thisuserid,
@@ -1647,33 +1642,31 @@ class AssetsController extends AppController
 
         $assets = $this->paginate($assets);		
         $this->set(compact('assets', 'folderid'));
-		$this->set('_serialize', $assets);
-    }
+		    }
     
     // /* 
     //	search form
     // /**/
     public function eastSearch($viewtype = null)
     {
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	$this->Cookie->write('viewtype', $viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
         $asstypes = $this->Assets->AssetTypes->find('list');
         $this->set(compact('asstypes', 'viewtype'));
-		$this->set('_serialize', $asstypes);
-    }
+		    }
     
     /** // uploading tools
     //	drag and drop box
@@ -1682,21 +1675,21 @@ class AssetsController extends AppController
     // /**/
     public function dropDiv($id = null)
     {
-    	if(!EMPTY($this->Cookie->read('viewtype') AND EMPTY($viewtype) ))
+    	if(!EMPTY($this->request->getCookie('viewtype') AND EMPTY($viewtype) ))
     	{
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	$this->Cookie->write('viewtype', $viewtype);
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
 	    }
 	    else
     	{
-	    	$this->Cookie->write('viewtype', 'icon');
-    		$this->_viewtype = $this->Cookie->read('viewtype');
+	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
+    		$this->_viewtype = $this->request->getCookie('viewtype');
 	    }
 	    $this->set('viewtype', $this->_viewtype);
-  		$thisuserid = $this->Auth->user('id');
+  		$thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
 		$homefolder = $this->Assets->find()
 				->where([
 				'Assets.user_id' => $thisuserid,
@@ -1746,24 +1739,23 @@ class AssetsController extends AppController
 			  		)
 		->first();
         $this->set('asset', $homefolder );
-        $this->set('_serialize', $homefolder );
-         
+                 
     }
 	
 	
 	public function flexsave()
 	{
 		$this->autoRender = false; 
-		if(!EMPTY($this->request->data['id']))
+		if(!EMPTY($this->request->getData()['id']))
 		{
-			$id = $this->request->data['id'];
+			$id = $this->request->getData()['id'];
 	        $asset = $this->Assets->get($id);
 		}
 		else
 		{
 	        $asset = $this->Assets->newEntity();
 	    }
-	    $asset = $this->Assets->patchEntity($asset, $this->request->data);
+	    $asset = $this->Assets->patchEntity($asset, $this->request->getData());
 		 if ($this->Assets->save($asset))
 		 {
 			$response = $asset;
@@ -1777,8 +1769,7 @@ class AssetsController extends AppController
 		{
 			$this->viewBuilder()->layout('ajax');
 		}
-        $this->set('_serialize', $response);
-	}
+        	}
     // /* 
     //	Just the name of the Asset
     // /**/
@@ -1789,7 +1780,7 @@ class AssetsController extends AppController
         ]);
 
         $this->set('asset', $asset);
-        $this->set('_serialize', ['asset']);
+        // CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
     }
 	public function getDamThumbs($id = null, $assettype = null)
 	{
@@ -1810,7 +1801,7 @@ class AssetsController extends AppController
  		else{ $asset = []; }
  		/**/
         $this->set(compact('asset', 'assettype'));
-		$this->set('_serialize', ['asset']);
+		// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 
 	public function getDamUrls($id = null, $assettype = null)
@@ -1832,7 +1823,7 @@ class AssetsController extends AppController
  		else{ $asset = []; }
  		/**/
         $this->set(compact('asset', 'assettype'));
-		$this->set('_serialize', ['asset']);
+		// CakePHP5: JSON serialization via RequestHandlerComponent or JsonView - variable 'asset' already set
 	}
 
 }

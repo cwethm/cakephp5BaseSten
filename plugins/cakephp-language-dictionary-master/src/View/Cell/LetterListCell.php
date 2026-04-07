@@ -23,7 +23,7 @@ class LetterListCell extends Cell
      *
      * @return void
      */
-    public function initialize()
+    public function initialize(): void
     {
     }
 
@@ -34,7 +34,7 @@ class LetterListCell extends Cell
      */
     public function display()
     {
-		$entryTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries');
+		$entryTable = $this->getTableLocator()->get('LanguageDictionary.LexicalEntries');
         $distinctFirstLetters = $entryTable->find('firstLetters');
         $this->set('distinctFirstLetters', $distinctFirstLetters);
     }

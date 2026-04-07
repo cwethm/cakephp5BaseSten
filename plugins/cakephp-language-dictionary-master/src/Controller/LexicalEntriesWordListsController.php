@@ -10,8 +10,10 @@ use Cake\Utility\Hash;
 use Cake\Utility\Text;
 use Cake\I18n\Time;
 use App\Form\SearchForm;
-use Cake\Filesystem\Folder;
-use Cake\Filesystem\File;
+// CakePHP5-TODO: use \RecursiveDirectoryIterator instead
+// use Cake\Filesystem\Folder;
+// CakePHP5-TODO: use \SplFileInfo or fopen() instead
+// use Cake\Filesystem\File;
 /**
  * LexicalEntriesWordLists Controller
  *
@@ -21,12 +23,12 @@ use Cake\Filesystem\File;
  */
 class LexicalEntriesWordListsController extends AppController
 {
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
 
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        // CakePHP5: SecurityComponent removed - $this->Security->setConfig('validatePost', false);
     }
 
     /**
@@ -89,7 +91,7 @@ class LexicalEntriesWordListsController extends AppController
 		}
         $wordLists = $this->LexicalEntriesWordLists->WordLists->find('list', ['limit' => 200])->where($listid);
         $this->set(compact('lexicalEntriesWordList', 'lexicalEntries', 'wordLists'));
-		$this->set(['_serialize' => ['lexicalEntriesWordList', 'lexicalEntries', 'wordLists']]);
+		
 		if($this->getRequest()->is('ajax')) {
 			$this->viewBuilder()->setLayout('ajax');
 			$this->render('LanguageDictionary.LexicalEntriesWordLists/ajax/add_auto_complete'); 
@@ -103,7 +105,7 @@ class LexicalEntriesWordListsController extends AppController
      */
     public function addAutoComplete()
     {
-		$LexicalEntryTable = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries'); 
+		$LexicalEntryTable = $this->getTableLocator()->get('LanguageDictionary.LexicalEntries'); 
 		$formdata = $this->request->getData(); 
 		$qstr = "";
 		if(!EMPTY($formdata['search']))
@@ -127,7 +129,7 @@ class LexicalEntriesWordListsController extends AppController
 			$suggestArr[] = ['value'=>$reskey, 'text'=>$resval];
 		}
         $this->set(compact('suggestArr','lexicalEntries'));
-		$this->set(['_serialize' => ['suggestArr']]);
+		
 		if($this->getRequest()->is('ajax')) {
 			$this->viewBuilder()->setLayout('ajax');
 			$this->render('LanguageDictionary.LexicalEntriesWordLists/ajax/add_auto_complete'); 
@@ -277,8 +279,7 @@ if($this->getRequest()->is('ajax')) {
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-		  ]);
+			  ]);
 		}
 		else
 		{
@@ -325,8 +326,7 @@ if($this->getRequest()->is('ajax')) {
 			  'status' => $status,
 			  'message' => $msg,
 			  'errors' => $errors,
-			  '_serialize' => ['status', 'message', 'errors']
-		  ]);
+			  ]);
 		}
 		else
 		{

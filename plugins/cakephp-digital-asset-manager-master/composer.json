@@ -1,27 +1,23 @@
 {
-    "name": "Cweth/DigitalAssetManager",
-    "description": "DigitalAssetManager plugin for CakePHP",
+    "name": "cweth/digital-asset-manager",
+    "description": "DigitalAssetManager plugin for CakePHP 5 - STEN Indigenous Language Platform",
     "type": "cakephp-plugin",
+    "license": "MIT",
     "require": {
-        "php": ">=5.5.9",
-        "cakephp/cakephp": ">=3.3.2 <4.0.0",
-        "php-ffmpeg/php-ffmpeg": "^0.10.0",
-		  "imagine/imagine": "0.6.*"
+        "php": ">=8.2",
+        "cakephp/cakephp": "^5.0"
     },
     "require-dev": {
-        "phpunit/phpunit": "*"
+        "phpunit/phpunit": "^11.0"
     },
     "autoload": {
         "psr-4": {
-            "DigitalAssetManager\\": "src",
-            "FFMpeg\\": "./vendor/php-ffmpeg/php-ffmpeg/src",
-            "Imagine\\": "./vendor/imagine/imagine/lib"
+            "DigitalAssetManager\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "DigitalAssetManager\\Test\\": "tests",
-            "Cake\\Test\\": "./vendor/cakephp/cakephp/tests"
+            "DigitalAssetManager\\Test\\": "tests/"
         }
     }
 }

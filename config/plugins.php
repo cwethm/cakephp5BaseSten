@@ -32,5 +32,9 @@ return [
     'Bake' => ['onlyCli' => true, 'optional' => true],
     'Migrations' => ['onlyCli' => true],
 
-    // Additional plugins here
+    // STEN Platform Plugins
+    'LemonTools' => ['optional' => true, 'routes' => false],
+    'LemonInterop' => ['optional' => true, 'routes' => true],
+    'LanguageDictionary' => ['optional' => true, 'routes' => true],
+    'DigitalAssetManager' => ['optional' => true, 'routes' => true],
 ];

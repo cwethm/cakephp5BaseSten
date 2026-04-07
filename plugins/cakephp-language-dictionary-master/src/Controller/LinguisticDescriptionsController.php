@@ -19,19 +19,19 @@ use App\Form\SearchForm;
 class LinguisticDescriptionsController extends AppController
 {
 
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize();
-        $this->loadComponent('Usermgmt.Search'); 
+        // CakePHP5-TODO: Usermgmt.Search not yet available - ->loadComponent('Usermgmt.Search'); 
         $this->loadComponent('Paginator');
-   		$this->loadComponent('LanguageTool');
-        //$this->loadComponent('Security');
+   		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
+        //
     }
-    public function beforeFilter(Event $event)
+    public function beforeFilter(CakeventventInterface $event)
     {
         parent::beforeFilter($event);
-       // $this->Security->setConfig('unlockedActions', ['index']);
-        $this->Security->setConfig('validatePost', false);
+       // // CakePHP5: SecurityComponent removed - $this->Security->setConfig('unlockedActions', ['index']);
+        // CakePHP5: SecurityComponent removed - $this->Security->setConfig('validatePost', false);
     }
     /**
      * Index method
@@ -121,8 +121,7 @@ class LinguisticDescriptionsController extends AppController
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]); 
+				  ]); 
 		}
 		$soundlist = [];
 		if(!EMPTY($linguisticDescription->lexical_entry->sounds))
@@ -202,8 +201,7 @@ $linguisticDescription = $this->LinguisticDescriptions->get($id, [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors']
-			  ]);
+				  ]);
         }
 		$soundlist = [];
 		if(!EMPTY($linguisticDescription->lexical_entry->sounds))
@@ -276,8 +274,7 @@ $linguisticDescription = $this->LinguisticDescriptions->get($id, [
 				  'status' => $status,
 				  'message' => $msg,
 				  'errors' => $errors,
-				  '_serialize' => ['status', 'message', 'errors', 'response']
-			  ]); 
+				  ]); 
 		}
 		else
 		{

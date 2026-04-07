@@ -1,7 +1,7 @@
 <?php
 namespace LanguageDictionary\Model\Table;
 
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
@@ -31,7 +31,7 @@ class LdPropertiesTable extends Table
      * @param array $config The configuration for the Table.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
         parent::initialize($config);
 
@@ -40,7 +40,7 @@ class LdPropertiesTable extends Table
         $this->setPrimaryKey('id');
 
         $this->addBehavior('Timestamp');
-//		$this->addBehavior('Muffin/Trash.Trash');
+//		// CakePHP5-TODO: Trash behavior - install muffin/trash ^4.0 // ->addBehavior('Muffin/Trash.Trash');
 
         $this->belongsTo('LinguisticDescriptions', [
             'foreignKey' => 'linguistic_description_id',
@@ -60,7 +60,7 @@ class LdPropertiesTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    public function validationDefault(Validator $validator)
+    public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('id')
@@ -81,7 +81,7 @@ class LdPropertiesTable extends Table
      * @param \Cake\ORM\RulesChecker $rules The rules object to be modified.
      * @return \Cake\ORM\RulesChecker
      */
-    public function buildRules(RulesChecker $rules)
+    public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['linguistic_description_id'], 'LinguisticDescriptions'));
         $rules->add($rules->existsIn(['lemon_attribute_id'], 'LemonAttributes'));
