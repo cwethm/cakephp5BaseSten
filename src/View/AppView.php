@@ -47,7 +47,7 @@ class AppView extends View
 
         // User management plugin helpers
         if (class_exists('Usermgmt\View\Helper\UserAuthHelper')) {
-            $this->addHelper('Usermgmt.UserAuth');
+            $this->loadHelper('Usermgmt.UserAuth');
         }
     }
 }
