@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<?php echo $this->Html->charset();?>
-	<title><?php echo $this->fetch('title');?> Cakephp 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
+	<title><?php echo $this->fetch('title');?> CakePHP 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 	<script language="javascript">
