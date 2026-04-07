@@ -145,7 +145,7 @@ public $searchFields = [
          	'LexicalEntries' => [
          	'scope'=>'lexical_entries',
             'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm','QueryStringForms'], 
-            'sortWhitelist' => [
+            'sortableFields' => [
                     'id',
                     'name',
                     'translated',
@@ -416,7 +416,7 @@ public $searchFields = [
         		'searchWords' => $finderoptions,
             	],
             'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm'], 
-            'sortWhitelist' => [
+            'sortableFields' => [
                     'id',
                     'name',
                     'translated',
@@ -457,7 +457,7 @@ public $searchFields = [
         		'searchWords' => $finderoptions,
             	],
                 'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm'], 
-                'sortWhitelist' => [
+                'sortableFields' => [
                         'id',
                         'name',
                         'translated',
