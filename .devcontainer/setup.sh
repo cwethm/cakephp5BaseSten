@@ -28,6 +28,18 @@ echo "==> Ensuring test database exists"
 mysql -h"${DB_HOST:-db}" -P"${DB_PORT:-3306}" -u"${DB_USERNAME:-cake}" -p"${DB_PASSWORD:-cake}" \
   -e "CREATE DATABASE IF NOT EXISTS \`${DB_TEST_DATABASE:-cakephp_test}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
+echo "==> Importing schema into ${DB_DATABASE:-cakephp_app}"
+SCHEMA_FILE="config/schema/sten5cakephp-2.sql"
+TABLE_COUNT=$(mysql -h"${DB_HOST:-db}" -P"${DB_PORT:-3306}" -u"${DB_USERNAME:-cake}" -p"${DB_PASSWORD:-cake}" \
+  -sse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_DATABASE:-cakephp_app}';" 2>/dev/null || echo "0")
+if [ "${TABLE_COUNT}" = "0" ] && [ -f "${SCHEMA_FILE}" ]; then
+  mysql -h"${DB_HOST:-db}" -P"${DB_PORT:-3306}" -u"${DB_USERNAME:-cake}" -p"${DB_PASSWORD:-cake}" \
+    "${DB_DATABASE:-cakephp_app}" < "${SCHEMA_FILE}"
+  echo "==> Schema imported successfully"
+else
+  echo "==> Schema already present, skipping import"
+fi
+
 echo "==> Setup complete"
 echo "Run:"
 echo "  composer run serve"
