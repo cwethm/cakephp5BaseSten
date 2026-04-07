@@ -30,7 +30,8 @@
             "LemonTools\\": "plugins/cakephp-lemon-tools-main/src/",
             "LemonInterop\\": "plugins/cakephp_lemon_iterop-main/src/",
             "LanguageDictionary\\": "plugins/cakephp-language-dictionary-master/src/",
-            "DigitalAssetManager\\": "plugins/cakephp-digital-asset-manager-master/src/"
+            "DigitalAssetManager\\": "plugins/cakephp-digital-asset-manager-master/src/",
+            "Usermgmt\\": "plugins/Usermgmt/src/"
         }
     },
     "autoload-dev": {
