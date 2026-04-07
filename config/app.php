@@ -450,6 +450,18 @@ return [
     ],
 
     /**
+     * Icon configuration for Templating.Icon helper.
+     * Uses Bootstrap Icons (bi prefix) which are loaded via CDN in the layout.
+     */
+    'Icon' => [
+        'sets' => [
+            'bi' => [
+                'class' => \Templating\View\Icon\BootstrapIcon::class,
+            ],
+        ],
+    ],
+
+    /**
      * TestSuite configuration.
      *
      * ## Options
