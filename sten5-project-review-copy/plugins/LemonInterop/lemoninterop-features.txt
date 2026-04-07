@@ -1,0 +1,96 @@
+### 🍋 **LemonInterop Module – Feature Summary**
+
+The `LemonInterop` module provides the **semantic and data interop backbone** for STEN applications. It focuses on **reusable services**, **cross-paradigm data handling**, and **modular integration** of RDF, relational data, and UI configuration.
+
+---
+
+### 🔧 1. **Reusable Services**
+
+#### ✅ `OptionResolverService`
+
+* Resolves options for form fields based on:
+
+  * Static values
+  * Lexinfo categories (e.g. `number`, `person`)
+  * Generic tables (via `table`, `labelField`, `valueField`)
+* Supports constraints (`only`, `minCardinality`, `maxCardinality`)
+* Hardened to ignore invalid constraint fields by inspecting table schema
+
+#### ✅ `LemonSchemaAdapterService`
+
+* Resolves RDF class URIs to schema definitions
+* Provides introspectable `properties`, `constraints`, `source` metadata
+* Bridges RDF concepts with relational model attributes
+* Used by both `OptionResolverService` and form rendering logic
+
+#### ✅ `LexinfoOptionsService`
+
+* Specialized resolver for standardized linguistic values from `lexinfo`
+* Used internally by the `OptionResolverService`
+
+---
+
+### 🧠 2. **Schema-Mediated Interop (via `presentationConfig`)**
+
+* Supports runtime configuration of models and their semantic class mappings:
+
+  * `rdf_class`, `context_model`, `context_domain`
+  * Defines relationships between entities and RDF concepts
+* Enables mediator-driven behavior: no need to instantiate a specific module to use its semantics
+* Used by UI, backend, and validation logic
+
+---
+
+### 🧩 3. **Dynamic Option Infrastructure**
+
+* All attribute selection logic uses LemonInterop resolvers
+* Supports dynamic field population via AJAX (`OptionsController::value`)
+* Enables dependent fields like `#value` to auto-update via schema info
+
+---
+
+### 🧱 4. **Modular, Declarative Design**
+
+* No tight coupling between modules (e.g., LemonTools and LemonInterop)
+* LemonInterop exposes tools that can be used standalone or via mediator
+* Enables composition of features through introspectable services, not rigid inheritance
+
+---
+
+### 🛠️ 5. **Support for Automated UI & Form Generation**
+
+* Used by `DynamicFormHelper` and modal forms to generate:
+
+  * Field type (select, text, checkbox)
+  * Constraint-aware behavior
+  * Pre-wired AJAX dynamic option loading
+
+---
+
+### 🌐 6. **Interop Without Instantiation**
+
+* Services (like schema adapter) read `presentationConfig` from other modules
+* Can generate full UI interaction or data resolution flow without directly depending on the target module
+
+---
+
+### 📡 7. **Cross-Paradigm Support**
+
+* Abstracts over both:
+
+  * Relational DB tables (via Cake ORM)
+  * RDF classes/properties (via semantic maps and CURIEs)
+* Makes switching or combining paradigms seamless in STEN apps
+
+---
+
+### ✨ In Practice:
+
+Used in features like:
+
+* Dynamic form rendering for `lemon_attribute_id` + `#value`
+* CanonicalForm → number/person fields constrained via RDF-defined options
+* ModalController resolving class behaviors and rendering correct form widgets based only on semantic context
+
+---
+

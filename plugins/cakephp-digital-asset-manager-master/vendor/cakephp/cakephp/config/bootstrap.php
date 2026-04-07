@@ -17,7 +17,5 @@ use Cake\Routing\Router;
 
 define('TIME_START', microtime(true));
 
-require CAKE . 'basics.php';
-
 // Sets the initial router state so future reloads work.
 Router::reload();

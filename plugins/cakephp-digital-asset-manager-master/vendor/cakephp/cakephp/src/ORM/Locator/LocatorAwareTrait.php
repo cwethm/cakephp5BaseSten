@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,37 +16,28 @@
  */
 namespace Cake\ORM\Locator;
 
-use Cake\ORM\TableRegistry;
+use Cake\Datasource\FactoryLocator;
+use Cake\ORM\Table;
+use UnexpectedValueException;
 
 /**
  * Contains method for setting and accessing LocatorInterface instance
  */
 trait LocatorAwareTrait
 {
+    /**
+     * This object's default table alias.
+     *
+     * @var string|null
+     */
+    protected ?string $defaultTable = null;
 
     /**
      * Table locator instance
      *
-     * @var \Cake\ORM\Locator\LocatorInterface
+     * @var \Cake\ORM\Locator\LocatorInterface|null
      */
-    protected $_tableLocator;
-
-    /**
-     * Sets the table locator.
-     * If no parameters are passed, it will return the currently used locator.
-     *
-     * @param \Cake\ORM\Locator\LocatorInterface|null $tableLocator LocatorInterface instance.
-     * @return \Cake\ORM\Locator\LocatorInterface
-     * @deprecated 3.5.0 Use getTableLocator()/setTableLocator() instead.
-     */
-    public function tableLocator(LocatorInterface $tableLocator = null)
-    {
-        if ($tableLocator !== null) {
-            $this->setTableLocator($tableLocator);
-        }
-
-        return $this->getTableLocator();
-    }
+    protected ?LocatorInterface $_tableLocator = null;
 
     /**
      * Sets the table locator.
@@ -64,12 +57,45 @@ trait LocatorAwareTrait
      *
      * @return \Cake\ORM\Locator\LocatorInterface
      */
-    public function getTableLocator()
+    public function getTableLocator(): LocatorInterface
     {
-        if (!$this->_tableLocator) {
-            $this->_tableLocator = TableRegistry::getTableLocator();
+        if ($this->_tableLocator !== null) {
+            return $this->_tableLocator;
         }
 
-        return $this->_tableLocator;
+        $locator = FactoryLocator::get('Table');
+        assert(
+            $locator instanceof LocatorInterface,
+            '`FactoryLocator` must return an instance of Cake\ORM\LocatorInterface for type `Table`.',
+        );
+
+        return $this->_tableLocator = $locator;
+    }
+
+    /**
+     * Convenience method to get a table instance.
+     *
+     * @template T of \Cake\ORM\Table
+     * @param class-string<T>|string|null $alias The alias name you want to get. Should be in CamelCase format.
+     *  If `null` then the value of $defaultTable property is used.
+     * @param array<string, mixed> $options The options you want to build the table with.
+     *   If a table has already been loaded the registry options will be ignored.
+     * @return ($alias is class-string<T> ? T : \Cake\ORM\Table)
+     * @throws \Cake\Core\Exception\CakeException If `$alias` argument and `$defaultTable` property both are `null`.
+     * @see \Cake\ORM\TableLocator::get()
+     * @since 4.3.0
+     */
+    public function fetchTable(?string $alias = null, array $options = []): Table
+    {
+        $alias ??= $this->defaultTable;
+        if (!$alias) {
+            throw new UnexpectedValueException(
+                'You must provide an `$alias` or set the `$defaultTable` property to a non empty string.',
+            );
+        }
+
+        // phpcs:ignore
+        /** @var T */
+        return $this->getTableLocator()->get($alias, $options);
     }
 }

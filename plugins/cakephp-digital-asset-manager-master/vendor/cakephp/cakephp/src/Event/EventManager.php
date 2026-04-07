@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,7 +16,11 @@
  */
 namespace Cake\Event;
 
+use Cake\Core\Exception\CakeException;
+use Closure;
 use InvalidArgumentException;
+use ReflectionFunction;
+use function Cake\Core\deprecationWarning;
 
 /**
  * The event manager is responsible for keeping track of event listeners, passing the correct
@@ -22,50 +28,49 @@ use InvalidArgumentException;
  * can create multiple instances of this object to manage local events or keep a single instance
  * and pass it around to manage all events in your app.
  */
-class EventManager
+class EventManager implements EventManagerInterface
 {
-
     /**
      * The default priority queue value for new, attached listeners
      *
      * @var int
      */
-    public static $defaultPriority = 10;
+    public static int $defaultPriority = 10;
 
     /**
      * The globally available instance, used for dispatching events attached from any scope
      *
-     * @var \Cake\Event\EventManager
+     * @var \Cake\Event\EventManager|null
      */
-    protected static $_generalManager;
+    protected static ?EventManager $_generalManager = null;
 
     /**
      * List of listener callbacks associated to
      *
-     * @var object
+     * @var array
      */
-    protected $_listeners = [];
+    protected array $_listeners = [];
 
     /**
      * Internal flag to distinguish a common manager from the singleton
      *
      * @var bool
      */
-    protected $_isGlobal = false;
+    protected bool $_isGlobal = false;
 
     /**
      * The event list object.
      *
-     * @var \Cake\Event\EventList|null
+     * @var \Cake\Event\EventList<object>|null
      */
-    protected $_eventList;
+    protected ?EventList $_eventList = null;
 
     /**
      * Enables automatic adding of events to the event list object if it is present.
      *
-     * @param bool
+     * @var bool
      */
-    protected $_trackEvents = false;
+    protected bool $_trackEvents = false;
 
     /**
      * Returns the globally available instance of a Cake\Event\EventManager
@@ -76,119 +81,59 @@ class EventManager
      * If called with the first parameter, it will be set as the globally available instance
      *
      * @param \Cake\Event\EventManager|null $manager Event manager instance.
-     * @return static The global event manager
+     * @return \Cake\Event\EventManager The global event manager
      */
-    public static function instance($manager = null)
+    public static function instance(?EventManager $manager = null): EventManager
     {
+        if ($manager === null && static::$_generalManager) {
+            return static::$_generalManager;
+        }
+
         if ($manager instanceof EventManager) {
             static::$_generalManager = $manager;
         }
-        if (empty(static::$_generalManager)) {
-            static::$_generalManager = new static();
-        }
-
+        static::$_generalManager ??= new static();
         static::$_generalManager->_isGlobal = true;
 
         return static::$_generalManager;
     }
 
     /**
-     * Adds a new listener to an event.
-     *
-     * @param callable|\Cake\Event\EventListenerInterface $callable PHP valid callback type or instance of Cake\Event\EventListenerInterface to be called
-     * when the event named with $eventKey is triggered. If a Cake\Event\EventListenerInterface instance is passed, then the `implementedEvents`
-     * method will be called on the object to register the declared events individually as methods to be managed by this class.
-     * It is possible to define multiple event handlers per event name.
-     *
-     * @param string|null $eventKey The event unique identifier name with which the callback will be associated. If $callable
-     * is an instance of Cake\Event\EventListenerInterface this argument will be ignored
-     *
-     * @param array $options used to set the `priority` flag to the listener. In the future more options may be added.
-     * Priorities are treated as queues. Lower values are called before higher ones, and multiple attachments
-     * added to the same priority queue will be treated in the order of insertion.
-     *
-     * @return void
-     * @throws \InvalidArgumentException When event key is missing or callable is not an
-     *   instance of Cake\Event\EventListenerInterface.
-     * @deprecated 3.0.0 Use on() instead.
+     * @inheritDoc
      */
-    public function attach($callable, $eventKey = null, array $options = [])
-    {
-        if ($eventKey === null) {
-            $this->on($callable);
-
-            return;
-        }
-        if ($options) {
-            $this->on($eventKey, $options, $callable);
-
-            return;
-        }
-        $this->on($eventKey, $callable);
-    }
-
-    /**
-     * Adds a new listener to an event.
-     *
-     * A variadic interface to add listeners that emulates jQuery.on().
-     *
-     * Binding an EventListenerInterface:
-     *
-     * ```
-     * $eventManager->on($listener);
-     * ```
-     *
-     * Binding with no options:
-     *
-     * ```
-     * $eventManager->on('Model.beforeSave', $callable);
-     * ```
-     *
-     * Binding with options:
-     *
-     * ```
-     * $eventManager->on('Model.beforeSave', ['priority' => 90], $callable);
-     * ```
-     *
-     * @param string|\Cake\Event\EventListenerInterface|null $eventKey The event unique identifier name
-     * with which the callback will be associated. If $eventKey is an instance of
-     * Cake\Event\EventListenerInterface its events will be bound using the `implementedEvents` methods.
-     *
-     * @param array|callable $options Either an array of options or the callable you wish to
-     * bind to $eventKey. If an array of options, the `priority` key can be used to define the order.
-     * Priorities are treated as queues. Lower values are called before higher ones, and multiple attachments
-     * added to the same priority queue will be treated in the order of insertion.
-     *
-     * @param callable|null $callable The callable function you want invoked.
-     *
-     * @return $this
-     * @throws \InvalidArgumentException When event key is missing or callable is not an
-     *   instance of Cake\Event\EventListenerInterface.
-     */
-    public function on($eventKey = null, $options = [], $callable = null)
-    {
+    public function on(
+        EventListenerInterface|string $eventKey,
+        callable|array $options = [],
+        ?callable $callable = null,
+    ) {
         if ($eventKey instanceof EventListenerInterface) {
             $this->_attachSubscriber($eventKey);
 
             return $this;
         }
-        $argCount = func_num_args();
-        if ($argCount === 2) {
+
+        if ($callable === null && !is_callable($options)) {
+            throw new InvalidArgumentException(
+                'Second argument of `EventManager::on()` must be a callable if `$callable` is null.',
+            );
+        }
+
+        if ($callable === null) {
+            /** @var callable $options */
             $this->_listeners[$eventKey][static::$defaultPriority][] = [
-                'callable' => $options
+                'callable' => $options(...),
             ];
 
             return $this;
         }
-        if ($argCount === 3) {
-            $priority = isset($options['priority']) ? $options['priority'] : static::$defaultPriority;
-            $this->_listeners[$eventKey][$priority][] = [
-                'callable' => $callable
-            ];
 
-            return $this;
-        }
-        throw new InvalidArgumentException('Invalid arguments for EventManager::on().');
+        /** @var array $options */
+        $priority = $options['priority'] ?? static::$defaultPriority;
+        $this->_listeners[$eventKey][$priority][] = [
+            'callable' => $callable(...),
+        ];
+
+        return $this;
     }
 
     /**
@@ -198,127 +143,56 @@ class EventManager
      * @param \Cake\Event\EventListenerInterface $subscriber Event listener.
      * @return void
      */
-    protected function _attachSubscriber(EventListenerInterface $subscriber)
+    protected function _attachSubscriber(EventListenerInterface $subscriber): void
     {
-        foreach ((array)$subscriber->implementedEvents() as $eventKey => $function) {
-            $options = [];
-            $method = $function;
-            if (is_array($function) && isset($function['callable'])) {
-                list($method, $options) = $this->_extractCallable($function, $subscriber);
-            } elseif (is_array($function) && is_numeric(key($function))) {
-                foreach ($function as $f) {
-                    list($method, $options) = $this->_extractCallable($f, $subscriber);
-                    $this->on($eventKey, $options, $method);
-                }
-                continue;
+        foreach ($subscriber->implementedEvents() as $eventKey => $handlers) {
+            foreach ($this->normalizeHandlers($subscriber, $handlers) as $handler) {
+                $this->on($eventKey, $handler['settings'], $handler['callable']);
             }
-            if (is_string($method)) {
-                $method = [$subscriber, $function];
-            }
-            $this->on($eventKey, $options, $method);
         }
     }
 
     /**
-     * Auxiliary function to extract and return a PHP callback type out of the callable definition
-     * from the return value of the `implementedEvents` method on a Cake\Event\EventListenerInterface
-     *
-     * @param array $function the array taken from a handler definition for an event
-     * @param \Cake\Event\EventListenerInterface $object The handler object
-     * @return callable
+     * @inheritDoc
      */
-    protected function _extractCallable($function, $object)
-    {
-        $method = $function['callable'];
-        $options = $function;
-        unset($options['callable']);
-        if (is_string($method)) {
-            $method = [$object, $method];
-        }
-
-        return [$method, $options];
-    }
-
-    /**
-     * Removes a listener from the active listeners.
-     *
-     * @param callable|\Cake\Event\EventListenerInterface $callable any valid PHP callback type or an instance of EventListenerInterface
-     * @param string|null $eventKey The event unique identifier name with which the callback has been associated
-     * @return void
-     * @deprecated 3.0.0 Use off() instead.
-     */
-    public function detach($callable, $eventKey = null)
-    {
-        if ($eventKey === null) {
-            $this->off($callable);
-
-            return;
-        }
-        $this->off($eventKey, $callable);
-    }
-
-    /**
-     * Remove a listener from the active listeners.
-     *
-     * Remove a EventListenerInterface entirely:
-     *
-     * ```
-     * $manager->off($listener);
-     * ```
-     *
-     * Remove all listeners for a given event:
-     *
-     * ```
-     * $manager->off('My.event');
-     * ```
-     *
-     * Remove a specific listener:
-     *
-     * ```
-     * $manager->off('My.event', $callback);
-     * ```
-     *
-     * Remove a callback from all events:
-     *
-     * ```
-     * $manager->off($callback);
-     * ```
-     *
-     * @param string|\Cake\Event\EventListenerInterface $eventKey The event unique identifier name
-     *   with which the callback has been associated, or the $listener you want to remove.
-     * @param callable|null $callable The callback you want to detach.
-     * @return $this
-     */
-    public function off($eventKey, $callable = null)
-    {
+    public function off(
+        EventListenerInterface|callable|string $eventKey,
+        EventListenerInterface|callable|null $callable = null,
+    ) {
         if ($eventKey instanceof EventListenerInterface) {
             $this->_detachSubscriber($eventKey);
 
             return $this;
         }
-        if ($callable instanceof EventListenerInterface) {
-            $this->_detachSubscriber($callable, $eventKey);
 
-            return $this;
-        }
-        if ($callable === null && is_string($eventKey)) {
-            unset($this->_listeners[$eventKey]);
-
-            return $this;
-        }
-        if ($callable === null) {
+        if (!is_string($eventKey)) {
             foreach (array_keys($this->_listeners) as $name) {
                 $this->off($name, $eventKey);
             }
 
             return $this;
         }
+
+        if ($callable instanceof EventListenerInterface) {
+            $this->_detachSubscriber($callable, $eventKey);
+
+            return $this;
+        }
+
+        if ($callable === null) {
+            unset($this->_listeners[$eventKey]);
+
+            return $this;
+        }
+
         if (empty($this->_listeners[$eventKey])) {
             return $this;
         }
+
+        $callable = $callable(...);
         foreach ($this->_listeners[$eventKey] as $priority => $callables) {
             foreach ($callables as $k => $callback) {
-                if ($callback['callable'] === $callable) {
+                if ($callback['callable'] == $callable) {
                     unset($this->_listeners[$eventKey][$priority][$k]);
                     break;
                 }
@@ -335,38 +209,86 @@ class EventManager
      * @param string|null $eventKey optional event key name to unsubscribe the listener from
      * @return void
      */
-    protected function _detachSubscriber(EventListenerInterface $subscriber, $eventKey = null)
+    protected function _detachSubscriber(EventListenerInterface $subscriber, ?string $eventKey = null): void
     {
-        $events = (array)$subscriber->implementedEvents();
-        if (!empty($eventKey) && empty($events[$eventKey])) {
+        $events = $subscriber->implementedEvents();
+        if ($eventKey && empty($events[$eventKey])) {
             return;
         }
-        if (!empty($eventKey)) {
+        if ($eventKey) {
             $events = [$eventKey => $events[$eventKey]];
         }
-        foreach ($events as $key => $function) {
-            if (is_array($function)) {
-                if (is_numeric(key($function))) {
-                    foreach ($function as $handler) {
-                        $handler = isset($handler['callable']) ? $handler['callable'] : $handler;
-                        $this->off($key, [$subscriber, $handler]);
-                    }
-                    continue;
-                }
-                $function = $function['callable'];
+        foreach ($events as $key => $handlers) {
+            foreach ($this->normalizeHandlers($subscriber, $handlers) as $handler) {
+                $this->off($key, $handler['callable']);
             }
-            $this->off($key, [$subscriber, $function]);
         }
     }
 
     /**
-     * Dispatches a new event to all configured listeners
+     * Builds an array of normalized handlers.
      *
-     * @param string|\Cake\Event\Event $event the event key name or instance of Event
-     * @return \Cake\Event\Event
-     * @triggers $event
+     * A normalized handler is an array with these keys:
+     *
+     *  - `callable` - The event handler closure
+     *  - `settings` - The event handler settings
+     *
+     * @param \Cake\Event\EventListenerInterface $subscriber Event subscriber
+     * @param callable|array|string $handlers Event handlers
+     * @return array
      */
-    public function dispatch($event)
+    protected function normalizeHandlers(
+        EventListenerInterface $subscriber,
+        callable|array|string $handlers,
+    ): array {
+        // Check if an array of handlers not single handler config array
+        if (is_array($handlers) && !isset($handlers['callable'])) {
+            foreach ($handlers as &$handler) {
+                $handler = $this->normalizeHandler($subscriber, $handler);
+            }
+
+            return $handlers;
+        }
+
+        return [$this->normalizeHandler($subscriber, $handlers)];
+    }
+
+    /**
+     * Builds a single normalized handler.
+     *
+     * A normalized handler is an array with these keys:
+     *
+     *  - `callable` - The event handler closure
+     *  - `settings` - The event handler settings
+     *
+     * @param \Cake\Event\EventListenerInterface $subscriber Event subscriber
+     * @param callable|array|string $handler Event handler
+     * @return array
+     */
+    protected function normalizeHandler(
+        EventListenerInterface $subscriber,
+        callable|array|string $handler,
+    ): array {
+        $callable = $handler;
+        $settings = [];
+
+        if (is_array($handler)) {
+            $callable = $handler['callable'];
+            $settings = $handler;
+            unset($settings['callable']);
+        }
+
+        if (is_string($callable)) {
+            $callable = $subscriber->$callable(...);
+        }
+
+        return ['callable' => $callable, 'settings' => $settings];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function dispatch(EventInterface|string $event): EventInterface
     {
         if (is_string($event)) {
             $event = new Event($event);
@@ -382,7 +304,7 @@ class EventManager
             static::instance()->addEventToList($event);
         }
 
-        if (empty($listeners)) {
+        if (!$listeners) {
             return $event;
         }
 
@@ -390,13 +312,8 @@ class EventManager
             if ($event->isStopped()) {
                 break;
             }
-            $result = $this->_callListener($listener['callable'], $event);
-            if ($result === false) {
-                $event->stopPropagation();
-            }
-            if ($result !== null) {
-                $event->setResult($result);
-            }
+
+            $this->_callListener($listener['callable'], $event);
         }
 
         return $event;
@@ -405,32 +322,54 @@ class EventManager
     /**
      * Calls a listener.
      *
+     * @template TSubject of object
      * @param callable $listener The listener to trigger.
-     * @param \Cake\Event\Event $event Event instance.
-     * @return mixed The result of the $listener function.
+     * @param \Cake\Event\EventInterface<TSubject> $event Event instance.
+     * @return void
      */
-    protected function _callListener(callable $listener, Event $event)
+    protected function _callListener(callable $listener, EventInterface $event): void
     {
-        $data = $event->getData();
+        $result = $listener($event, ...array_values($event->getData()));
 
-        return $listener($event, ...array_values($data));
+        if ($result !== null) {
+            try {
+                $class = get_class($event->getSubject());
+            } catch (CakeException) {
+                $class = 'unknown subject';
+            }
+
+            if ($listener instanceof Closure) {
+                $ref = new ReflectionFunction($listener);
+                $closureClass = $ref->getClosureScopeClass();
+                $closureMethod = $ref->getName();
+                if ($closureClass && $closureClass->name && $closureMethod) {
+                    $class = $closureClass->name . '::' . $closureMethod . '()';
+                }
+            }
+
+            deprecationWarning(
+                '5.2.0',
+                'Returning a value from event listeners is deprecated. ' .
+                'Use `$event->setResult()` instead in `' . $event->getName() . '` of `' . $class . '`',
+            );
+            $event->setResult($result);
+        }
+
+        if ($event->getResult() === false) {
+            $event->stopPropagation();
+        }
     }
 
     /**
-     * Returns a list of all listeners for an eventKey in the order they should be called
-     *
-     * @param string $eventKey Event key.
-     * @return array
+     * @inheritDoc
      */
-    public function listeners($eventKey)
+    public function listeners(string $eventKey): array
     {
         $localListeners = [];
         if (!$this->_isGlobal) {
             $localListeners = $this->prioritisedListeners($eventKey);
-            $localListeners = empty($localListeners) ? [] : $localListeners;
         }
         $globalListeners = static::instance()->prioritisedListeners($eventKey);
-        $globalListeners = empty($globalListeners) ? [] : $globalListeners;
 
         $priorities = array_merge(array_keys($globalListeners), array_keys($localListeners));
         $priorities = array_unique($priorities);
@@ -455,7 +394,7 @@ class EventManager
      * @param string $eventKey Event key.
      * @return array
      */
-    public function prioritisedListeners($eventKey)
+    public function prioritisedListeners(string $eventKey): array
     {
         if (empty($this->_listeners[$eventKey])) {
             return [];
@@ -470,25 +409,24 @@ class EventManager
      * @param string $eventKeyPattern Pattern to match.
      * @return array
      */
-    public function matchingListeners($eventKeyPattern)
+    public function matchingListeners(string $eventKeyPattern): array
     {
         $matchPattern = '/' . preg_quote($eventKeyPattern, '/') . '/';
-        $matches = array_intersect_key(
+
+        return array_intersect_key(
             $this->_listeners,
             array_flip(
-                preg_grep($matchPattern, array_keys($this->_listeners), 0)
-            )
+                preg_grep($matchPattern, array_keys($this->_listeners), 0) ?: [],
+            ),
         );
-
-        return $matches;
     }
 
     /**
      * Returns the event list.
      *
-     * @return \Cake\Event\EventList
+     * @return \Cake\Event\EventList<object>|null
      */
-    public function getEventList()
+    public function getEventList(): ?EventList
     {
         return $this->_eventList;
     }
@@ -496,14 +434,13 @@ class EventManager
     /**
      * Adds an event to the list if the event list object is present.
      *
-     * @param \Cake\Event\Event $event An event to add to the list.
+     * @template TSubject of object
+     * @param \Cake\Event\EventInterface<TSubject> $event An event to add to the list.
      * @return $this
      */
-    public function addEventToList(Event $event)
+    public function addEventToList(EventInterface $event)
     {
-        if ($this->_eventList) {
-            $this->_eventList->add($event);
-        }
+        $this->_eventList?->add($event);
 
         return $this;
     }
@@ -514,9 +451,9 @@ class EventManager
      * @param bool $enabled True or false to enable / disable it.
      * @return $this
      */
-    public function trackEvents($enabled)
+    public function trackEvents(bool $enabled)
     {
-        $this->_trackEvents = (bool)$enabled;
+        $this->_trackEvents = $enabled;
 
         return $this;
     }
@@ -526,7 +463,7 @@ class EventManager
      *
      * @return bool
      */
-    public function isTrackingEvents()
+    public function isTrackingEvents(): bool
     {
         return $this->_trackEvents && $this->_eventList;
     }
@@ -534,7 +471,7 @@ class EventManager
     /**
      * Enables the listing of dispatched events.
      *
-     * @param \Cake\Event\EventList $eventList The event list object to use.
+     * @param \Cake\Event\EventList<object> $eventList The event list object to use.
      * @return $this
      */
     public function setEventList(EventList $eventList)
@@ -561,9 +498,9 @@ class EventManager
     /**
      * Debug friendly object properties.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function __debugInfo()
+    public function __debugInfo(): array
     {
         $properties = get_object_vars($this);
         $properties['_generalManager'] = '(object) EventManager';
@@ -575,11 +512,19 @@ class EventManager
             }
             $properties['_listeners'][$key] = $listenerCount . ' listener(s)';
         }
-        if ($this->_eventList) {
+        if ($this->_eventList !== null) {
             foreach ($this->_eventList as $event) {
-                $properties['_dispatchedEvents'][] = $event->getName() . ' with subject ' . get_class($event->getSubject());
+                try {
+                    $subject = $event->getSubject();
+                    $properties['_dispatchedEvents'][] = $event->getName() . ' with subject ' . $subject::class;
+                } catch (CakeException) {
+                    $properties['_dispatchedEvents'][] = $event->getName() . ' with no subject';
+                }
             }
+        } else {
+            $properties['_dispatchedEvents'] = null;
         }
+        unset($properties['_eventList']);
 
         return $properties;
     }

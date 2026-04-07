@@ -1,0 +1,10 @@
+<?= $this->Form->create($desc, [
+    'id' => 'modalForm',
+    'url' => ['action' => 'add'],
+    'class' => 'needs-validation'
+]) ?>
+<?= $this->Form->control('type') ?>
+<?= $this->Form->control('value') ?>
+<?= $this->Form->hidden('canonical_form_id', ['value' => $this->request->getQuery('canonical_form_id')]) ?>
+<button type="submit" class="btn btn-success">Save</button>
+<?= $this->Form->end() ?>

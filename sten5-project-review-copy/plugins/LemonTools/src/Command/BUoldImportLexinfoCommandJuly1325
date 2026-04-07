@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+namespace LemonTools\Command;
+
+use Cake\Console\Arguments;
+use Cake\Command\Command;
+use Cake\Console\ConsoleIo;
+use Cake\Datasource\FactoryLocator;
+use EasyRdf\Graph;
+// use EasyRdf\Namespace as EasyRdfNamespace;
+use EasyRdf\RdfNamespace;sudo chown -R www-data:www-data tmp/cache
+sudo chmod -R 775 tmp/cache
+
+
+class ImportLexinfoCommand extends Command
+{
+    protected function buildOptionParser(\Cake\Console\ConsoleOptionParser $parser): \Cake\Console\ConsoleOptionParser
+    {
+        return $parser->setDescription('Import lexinfo morphosyntactic properties and enumerated values into lemon_attributes and lexinfo_values.');
+    }
+
+    public function execute(Arguments $args, ConsoleIo $io): int
+    {
+        RdfNamespace::set('lexinfo', 'http://www.lexinfo.net/ontology/2.0/lexinfo#');
+        RdfNamespace::set('rdfs', 'http://www.w3.org/2000/01/rdf-schema#');
+        RdfNamespace::set('rdf', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#');
+
+        $graph = new Graph();
+        $graph->parseFile(WWW_ROOT . 'rdf/lexinfo.ttl', 'turtle');
+
+        $LemonAttributes = FactoryLocator::get('Table')->get('LanguageDictionary.LemonAttributes');
+        $LexinfoValues = FactoryLocator::get('Table')->get('LanguageDictionary.LexinfoValues');
+
+        $props = $graph->resourcesMatching('rdfs:subPropertyOf', $graph->resource('lexinfo:morphosyntacticProperty'));
+
+        foreach ($props as $prop) {
+            $uri = $prop->getUri();
+            $label = $prop->getLiteral('rdfs:label')?->getValue() ?? basename($uri);
+            $desc = $prop->getLiteral('rdfs:comment')?->getValue();
+            $range = $prop->getResource('rdfs:range')?->getUri();
+            $parent = $prop->getResource('rdfs:subPropertyOf')?->getUri();
+
+            $attr = $LemonAttributes->find()->where(['uri' => $uri])->first()
+                ?? $LemonAttributes->newEmptyEntity();
+
+            $attr = $LemonAttributes->patchEntity($attr, [
+                'uri' => $uri,
+                'local_name' => $label,
+                'description' => $desc,
+                'rdf_datatype' => null,
+                'range_class' => $range,
+                'parent_class' => $parent,
+                'model_class' => 'LexicalForm',
+            ]);
+            $LemonAttributes->saveOrFail($attr);
+
+            if ($range) {
+                $rangeRes = $graph->resource($range);
+
+                foreach ($graph->resourcesMatching('rdf:type', $rangeRes) as $enum) {
+                    $enumUri = $enum->getUri();
+                    $enumLabel = $enum->getLiteral('rdfs:label')?->getValue() ?? basename($enumUri);
+                    $enumDesc = $enum->getLiteral('rdfs:comment')?->getValue();
+
+                    if (!$LexinfoValues->exists(['uri' => $enumUri])) {
+                        $LexinfoValues->save($LexinfoValues->newEntity([
+                            'uri' => $enumUri,
+                            'label' => $enumLabel,
+                            'category' => $label,
+                            'description' => $enumDesc,
+                        ]));
+                    }
+                }
+            }
+
+            $io->out("✔ Imported: $label");
+        }
+
+        $io->success('Lexinfo RDF import complete.');
+        return Command::CODE_SUCCESS;
+    }
+}

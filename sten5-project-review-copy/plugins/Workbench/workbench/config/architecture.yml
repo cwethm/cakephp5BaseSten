@@ -1,0 +1,235 @@
+system:
+  id: lexicon
+  name: "Lexicon Application"
+  description: "CakePHP5 app for lexicon/attributes editing with plugin architecture."
+
+nodes:
+  # === USERS/ACTORS ===
+  - id: admin
+    type: person
+    name: "Administrator"
+    description: "System administrator managing lexicon data"
+    
+  - id: developer
+    type: person
+    name: "Developer"
+    description: "API developer accessing lexicon services"
+    
+  - id: linguist
+    type: person
+    name: "Linguist"
+    description: "Domain expert managing linguistic data"
+
+  # === PRESENTATION LAYER ===
+  - id: ui_admin
+    type: container
+    name: "Admin Web Interface"
+    description: "CakePHP admin templates and views"
+    technology: "CakePHP Templates + Bootstrap"
+    
+  - id: ui_api_docs
+    type: container
+    name: "API Documentation"
+    description: "OpenAPI/Swagger documentation"
+    technology: "Swagger UI"
+
+  # === CONTROLLER LAYER ===
+  - id: ctrl_core
+    type: container
+    name: "Core Controllers"
+    description: "Main application controllers (Pages, Errors, etc.)"
+    technology: "CakePHP Controllers"
+    
+  - id: ctrl_attributes
+    type: container
+    name: "Attribute Controllers"
+    description: "HTTP endpoints for attribute management"
+    technology: "CakePHP Controllers"
+    
+  - id: ctrl_lexicon
+    type: container
+    name: "Lexicon Controllers"
+    description: "Lexicon entry management endpoints"
+    technology: "CakePHP Controllers"
+
+  # === SERVICE LAYER ===
+  - id: svc_attributes
+    type: container
+    name: "Attribute Service"
+    description: "Business logic for attribute operations"
+    technology: "PHP Service Class"
+    
+  - id: svc_lexicon
+    type: container
+    name: "Lexicon Service"
+    description: "Lexicon management business logic"
+    technology: "PHP Service Class"
+
+  # === PLUGIN ECOSYSTEM ===
+  - id: plugin_lemoninterop
+    type: container
+    name: "Lemon Interop Plugin"
+    description: "Lemon model interoperability services"
+    technology: "CakePHP Plugin"
+    
+  - id: plugin_lemontools
+    type: container
+    name: "Lemon Tools Plugin"
+    description: "Lemon schema and compliance tools"
+    technology: "CakePHP Plugin"
+    
+  - id: plugin_langdict
+    type: container
+    name: "Language Dictionary Plugin"
+    description: "Multi-language dictionary support"
+    technology: "CakePHP Plugin"
+    
+  - id: plugin_usermgmt
+    type: container
+    name: "User Management Plugin"
+    description: "User authentication and authorization"
+    technology: "CakePHP Plugin"
+    
+  - id: plugin_workbench
+    type: container
+    name: "Workbench Plugin"
+    description: "Testing and development utilities"
+    technology: "CakePHP Plugin"
+
+  # === DATA LAYER ===
+  - id: model_attributes
+    type: container
+    name: "Attribute Models"
+    description: "Entity and Table classes for attributes"
+    technology: "CakePHP ORM"
+    
+  - id: model_lexicon
+    type: container
+    name: "Lexicon Models"
+    description: "Entity and Table classes for lexicon"
+    technology: "CakePHP ORM"
+    
+  - id: db_mysql
+    type: container
+    name: "MySQL Database"
+    description: "Primary relational data store"
+    technology: "MySQL 8.0"
+    
+  - id: cache_redis
+    type: container
+    name: "Redis Cache"
+    description: "Application caching layer"
+    technology: "Redis"
+
+  # === INFRASTRUCTURE ===
+  - id: queue_jobs
+    type: container
+    name: "Job Queue"
+    description: "Background job processing"
+    technology: "CakePHP Queue"
+    
+  - id: logger
+    type: container
+    name: "Logging System"
+    description: "Structured logging"
+    technology: "Monolog"
+
+  # === EXTERNAL SYSTEMS ===
+  - id: auth_sso
+    type: softwareSystem
+    name: "SSO Provider"
+    description: "External single sign-on service"
+    technology: "OAuth2/OpenID Connect"
+
+edges:
+  # === USER INTERACTIONS ===
+  - from: admin
+    to: ui_admin
+    label: "manages data via"
+    
+  - from: developer
+    to: ui_api_docs
+    label: "consults"
+    
+  - from: linguist
+    to: ui_admin
+    label: "edits data via"
+
+  # === UI TO CONTROLLERS ===
+  - from: ui_admin
+    to: ctrl_core
+    label: "HTTP requests"
+    
+  - from: ui_admin
+    to: ctrl_attributes
+    label: "manages attributes"
+    
+  - from: ui_admin
+    to: ctrl_lexicon
+    label: "manages lexicon"
+
+  # === CONTROLLER TO SERVICES ===
+  - from: ctrl_attributes
+    to: svc_attributes
+    label: "delegates to"
+    
+  - from: ctrl_lexicon
+    to: svc_lexicon
+    label: "delegates to"
+    
+  - from: ctrl_core
+    to: plugin_usermgmt
+    label: "authenticates via"
+
+  # === SERVICE INTEGRATIONS ===
+  - from: svc_attributes
+    to: plugin_lemoninterop
+    label: "uses"
+    
+  - from: svc_lexicon
+    to: plugin_lemontools
+    label: "validates via"
+    
+  - from: svc_lexicon
+    to: plugin_langdict
+    label: "translates via"
+
+  # === PLUGIN TO DATA ===
+  - from: plugin_lemoninterop
+    to: model_attributes
+    label: "queries"
+    
+  - from: plugin_lemontools
+    to: model_lexicon
+    label: "analyzes"
+    
+  - from: plugin_usermgmt
+    to: db_mysql
+    label: "stores users"
+
+  # === MODEL TO DATABASE ===
+  - from: model_attributes
+    to: db_mysql
+    label: "persists"
+    
+  - from: model_lexicon
+    to: db_mysql
+    label: "persists"
+
+  # === CROSS-CUTTING CONCERNS ===
+  - from: svc_attributes
+    to: cache_redis
+    label: "caches in"
+    
+  - from: ctrl_attributes
+    to: queue_jobs
+    label: "queues jobs in"
+    
+  - from: plugin_workbench
+    to: logger
+    label: "logs via"
+
+  # === EXTERNAL INTEGRATIONS ===
+  - from: plugin_usermgmt
+    to: auth_sso
+    label: "authenticates with"

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,87 +17,94 @@
 namespace Cake\Collection;
 
 use ArrayIterator;
-use InvalidArgumentException;
 use IteratorIterator;
-use LogicException;
-use Serializable;
-use Traversable;
+use SplFixedArray;
 
 /**
  * A collection is an immutable list of elements with a handful of functions to
  * iterate, group, transform and extract information from it.
+ *
+ * @template TKey
+ * @template TValue
+ * @extends \IteratorIterator<TKey, TValue, \Traversable<TKey, TValue>>
+ * @implements \Cake\Collection\CollectionInterface<TKey, TValue>
  */
-class Collection extends IteratorIterator implements CollectionInterface, Serializable
+class Collection extends IteratorIterator implements CollectionInterface
 {
-
+    /** @use \Cake\Collection\CollectionTrait<TKey, TValue> */
     use CollectionTrait;
+
+    /**
+     * Whether or not the items in this collection are an array.
+     *
+     * @var bool
+     */
+    protected bool $innerIsArray = false;
 
     /**
      * Constructor. You can provide an array or any traversable object
      *
-     * @param array|\Traversable $items Items.
+     * @param iterable<TKey, TValue> $items Items.
      * @throws \InvalidArgumentException If passed incorrect type for items.
      */
-    public function __construct($items)
+    public function __construct(iterable $items)
     {
         if (is_array($items)) {
             $items = new ArrayIterator($items);
         }
 
-        if (!($items instanceof Traversable)) {
-            $msg = 'Only an array or \Traversable is allowed for Collection';
-            throw new InvalidArgumentException($msg);
-        }
+        $this->innerIsArray = $items instanceof ArrayIterator || $items instanceof SplFixedArray;
 
         parent::__construct($items);
     }
 
     /**
-     * Returns a string representation of this object that can be used
-     * to reconstruct it
+     * Returns an array for serializing this object.
      *
-     * @return string
+     * @return array
      */
-    public function serialize()
+    public function __serialize(): array
     {
-        return serialize($this->buffered());
+        return $this->buffered()->toArray();
     }
 
     /**
-     * Unserializes the passed string and rebuilds the Collection instance
+     * Rebuilds the Collection instance.
      *
-     * @param string $collection The serialized collection
+     * @param array $data Data array.
      * @return void
      */
-    public function unserialize($collection)
+    public function __unserialize(array $data): void
     {
-        $this->__construct(unserialize($collection));
-    }
-
-    /**
-     * Throws an exception.
-     *
-     * Issuing a count on a Collection can have many side effects, some making the
-     * Collection unusable after the count operation.
-     *
-     * @return void
-     * @throws \LogicException
-     */
-    public function count()
-    {
-        throw new LogicException('You cannot issue a count on a Collection.');
+        /** @phpstan-ignore argument.type (unserialize rebuilds from array) */
+        $this->__construct($data);
     }
 
     /**
      * Returns an array that can be used to describe the internal state of this
      * object.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function __debugInfo()
+    public function __debugInfo(): array
     {
+        if ($this->innerIsArray) {
+            $index = $this->key();
+            $items = $this->toArray();
+
+            $this->rewind();
+            while ($this->key() !== $index) {
+                $this->next();
+            }
+
+            return [
+                'count' => count($items),
+                'items' => $items,
+            ];
+        }
+
         return [
-            'count' => iterator_count($this),
+            'innerIterator' => $this->unwrap(),
         ];
     }
 }

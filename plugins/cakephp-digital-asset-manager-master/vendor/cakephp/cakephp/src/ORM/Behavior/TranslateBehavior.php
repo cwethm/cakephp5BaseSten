@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,18 +17,18 @@
 namespace Cake\ORM\Behavior;
 
 use ArrayObject;
-use Cake\Collection\Collection;
-use Cake\Datasource\EntityInterface;
 use Cake\Datasource\QueryInterface;
-use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\I18n\I18n;
 use Cake\ORM\Behavior;
-use Cake\ORM\Entity;
-use Cake\ORM\Locator\LocatorAwareTrait;
+use Cake\ORM\Behavior\Translate\ShadowTableStrategy;
+use Cake\ORM\Behavior\Translate\TranslateStrategyInterface;
+use Cake\ORM\Marshaller;
 use Cake\ORM\PropertyMarshalInterface;
-use Cake\ORM\Query;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\Table;
 use Cake\Utility\Inflector;
+use function Cake\Core\namespaceSplit;
 
 /**
  * This behavior provides a way to translate dynamic data by keeping translations
@@ -42,71 +44,80 @@ use Cake\Utility\Inflector;
  */
 class TranslateBehavior extends Behavior implements PropertyMarshalInterface
 {
-
-    use LocatorAwareTrait;
-
-    /**
-     * Table instance
-     *
-     * @var \Cake\ORM\Table
-     */
-    protected $_table;
-
-    /**
-     * The locale name that will be used to override fields in the bound table
-     * from the translations table
-     *
-     * @var string
-     */
-    protected $_locale;
-
-    /**
-     * Instance of Table responsible for translating
-     *
-     * @var \Cake\ORM\Table
-     */
-    protected $_translationTable;
-
     /**
      * Default config
      *
      * These are merged with user-provided configuration when the behavior is used.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
+    protected array $_defaultConfig = [
         'implementedFinders' => ['translations' => 'findTranslations'],
         'implementedMethods' => [
-            'locale' => 'locale',
-            'translationField' => 'translationField'
+            'setLocale' => 'setLocale',
+            'getLocale' => 'getLocale',
+            'translationField' => 'translationField',
+            'getStrategy' => 'getStrategy',
         ],
         'fields' => [],
-        'translationTable' => 'I18n',
-        'defaultLocale' => '',
+        'defaultLocale' => null,
         'referenceName' => '',
         'allowEmptyTranslations' => true,
         'onlyTranslated' => false,
         'strategy' => 'subquery',
         'tableLocator' => null,
-        'validator' => false
+        'validator' => false,
+        'strategyClass' => null,
     ];
+
+    /**
+     * Default strategy class name.
+     *
+     * @var string
+     * @phpstan-var class-string<\Cake\ORM\Behavior\Translate\TranslateStrategyInterface>
+     */
+    protected static string $defaultStrategyClass = ShadowTableStrategy::class;
+
+    /**
+     * Translation strategy instance.
+     *
+     * @var \Cake\ORM\Behavior\Translate\TranslateStrategyInterface|null
+     */
+    protected ?TranslateStrategyInterface $strategy = null;
 
     /**
      * Constructor
      *
+     * ### Options
+     *
+     * - `fields`: List of fields which need to be translated. Providing this fields
+     *   list is mandatory when using `EavStrategy`. If the fields list is empty when
+     *   using `ShadowTableStrategy` then the list will be auto generated based on
+     *   shadow table schema.
+     * - `defaultLocale`: The locale which is treated as default by the behavior.
+     *   Fields values for default locale will be stored in the primary table itself
+     *   and the rest in translation table. If not explicitly set the value of
+     *   `I18n::getDefaultLocale()` will be used to get default locale.
+     *   If you do not want any default locale and want translated fields
+     *   for all locales to be stored in translation table then set this config
+     *   to empty string `''`.
+     * - `allowEmptyTranslations`: By default if a record has been translated and
+     *   stored as an empty string the translate behavior will take and use this
+     *   value to overwrite the original field value. If you don't want this behavior
+     *   then set this option to `false`.
+     * - `validator`: The validator that should be used when translation records
+     *   are created/modified. Default `null`.
+     *
      * @param \Cake\ORM\Table $table The table this behavior is attached to.
-     * @param array $config The config for this behavior.
+     * @param array<string, mixed> $config The config for this behavior.
      */
     public function __construct(Table $table, array $config = [])
     {
         $config += [
             'defaultLocale' => I18n::getDefaultLocale(),
-            'referenceName' => $this->_referenceName($table)
+            'referenceName' => $this->referenceName($table),
+            'tableLocator' => $table->associations()->getTableLocator(),
         ];
-
-        if (isset($config['tableLocator'])) {
-            $this->_tableLocator = $config['tableLocator'];
-        }
 
         parent::__construct($table, $config);
     }
@@ -114,318 +125,184 @@ class TranslateBehavior extends Behavior implements PropertyMarshalInterface
     /**
      * Initialize hook
      *
-     * @param array $config The config for this behavior.
+     * @param array<string, mixed> $config The config for this behavior.
      * @return void
      */
-    public function initialize(array $config)
+    public function initialize(array $config): void
     {
-        $this->_translationTable = $this->getTableLocator()->get($this->_config['translationTable']);
+        $this->getStrategy();
+    }
 
-        $this->setupFieldAssociations(
-            $this->_config['fields'],
-            $this->_config['translationTable'],
-            $this->_config['referenceName'],
-            $this->_config['strategy']
+    /**
+     * Set default strategy class name.
+     *
+     * @param string $class Class name.
+     * @return void
+     * @since 4.0.0
+     * @phpstan-param class-string<\Cake\ORM\Behavior\Translate\TranslateStrategyInterface> $class
+     */
+    public static function setDefaultStrategyClass(string $class): void
+    {
+        static::$defaultStrategyClass = $class;
+    }
+
+    /**
+     * Get default strategy class name.
+     *
+     * @return string
+     * @since 4.0.0
+     * @phpstan-return class-string<\Cake\ORM\Behavior\Translate\TranslateStrategyInterface>
+     */
+    public static function getDefaultStrategyClass(): string
+    {
+        return static::$defaultStrategyClass;
+    }
+
+    /**
+     * Get strategy class instance.
+     *
+     * @return \Cake\ORM\Behavior\Translate\TranslateStrategyInterface
+     * @since 4.0.0
+     */
+    public function getStrategy(): TranslateStrategyInterface
+    {
+        return $this->strategy ??= $this->createStrategy();
+    }
+
+    /**
+     * Create strategy instance.
+     *
+     * @return \Cake\ORM\Behavior\Translate\TranslateStrategyInterface
+     * @since 4.0.0
+     */
+    protected function createStrategy(): TranslateStrategyInterface
+    {
+        $config = array_diff_key(
+            $this->_config,
+            ['implementedFinders', 'implementedMethods', 'strategyClass'],
         );
+        /** @var class-string<\Cake\ORM\Behavior\Translate\TranslateStrategyInterface> $className */
+        $className = $this->getConfig('strategyClass', static::$defaultStrategyClass);
+
+        return new $className($this->_table, $config);
     }
 
     /**
-     * Creates the associations between the bound table and every field passed to
-     * this method.
+     * Set strategy class instance.
      *
-     * Additionally it creates a `i18n` HasMany association that will be
-     * used for fetching all translations for each record in the bound table
-     *
-     * @param array $fields list of fields to create associations for
-     * @param string $table the table name to use for storing each field translation
-     * @param string $model the model field value
-     * @param string $strategy the strategy used in the _i18n association
-     *
-     * @return void
+     * @param \Cake\ORM\Behavior\Translate\TranslateStrategyInterface $strategy Strategy class instance.
+     * @return $this
+     * @since 4.0.0
      */
-    public function setupFieldAssociations($fields, $table, $model, $strategy)
+    public function setStrategy(TranslateStrategyInterface $strategy)
     {
-        $targetAlias = $this->_translationTable->getAlias();
-        $alias = $this->_table->getAlias();
-        $filter = $this->_config['onlyTranslated'];
-        $tableLocator = $this->getTableLocator();
+        $this->strategy = $strategy;
 
-        foreach ($fields as $field) {
-            $name = $alias . '_' . $field . '_translation';
-
-            if (!$tableLocator->exists($name)) {
-                $fieldTable = $tableLocator->get($name, [
-                    'className' => $table,
-                    'alias' => $name,
-                    'table' => $this->_translationTable->getTable()
-                ]);
-            } else {
-                $fieldTable = $tableLocator->get($name);
-            }
-
-            $conditions = [
-                $name . '.model' => $model,
-                $name . '.field' => $field,
-            ];
-            if (!$this->_config['allowEmptyTranslations']) {
-                $conditions[$name . '.content !='] = '';
-            }
-
-            $this->_table->hasOne($name, [
-                'targetTable' => $fieldTable,
-                'foreignKey' => 'foreign_key',
-                'joinType' => $filter ? QueryInterface::JOIN_TYPE_INNER : QueryInterface::JOIN_TYPE_LEFT,
-                'conditions' => $conditions,
-                'propertyName' => $field . '_translation'
-            ]);
-        }
-
-        $conditions = ["$targetAlias.model" => $model];
-        if (!$this->_config['allowEmptyTranslations']) {
-            $conditions["$targetAlias.content !="] = '';
-        }
-
-        $this->_table->hasMany($targetAlias, [
-            'className' => $table,
-            'foreignKey' => 'foreign_key',
-            'strategy' => $strategy,
-            'conditions' => $conditions,
-            'propertyName' => '_i18n',
-            'dependent' => true
-        ]);
+        return $this;
     }
 
     /**
-     * Callback method that listens to the `beforeFind` event in the bound
-     * table. It modifies the passed query by eager loading the translated fields
-     * and adding a formatter to copy the values into the main table records.
+     * Gets the Model callbacks this behavior is interested in.
      *
-     * @param \Cake\Event\Event $event The beforeFind event that was fired.
-     * @param \Cake\ORM\Query $query Query
-     * @param \ArrayObject $options The options for the query
-     * @return void
+     * @return array<string, mixed>
      */
-    public function beforeFind(Event $event, Query $query, $options)
+    public function implementedEvents(): array
     {
-        $locale = $this->locale();
-
-        if ($locale === $this->getConfig('defaultLocale')) {
-            return;
-        }
-
-        $conditions = function ($field, $locale, $query, $select) {
-            return function ($q) use ($field, $locale, $query, $select) {
-                /* @var \Cake\Datasource\QueryInterface $q */
-                $q->where([$q->repository()->aliasField('locale') => $locale]);
-
-                /* @var \Cake\ORM\Query $query */
-                if ($query->isAutoFieldsEnabled() ||
-                    in_array($field, $select, true) ||
-                    in_array($this->_table->aliasField($field), $select, true)
-                ) {
-                    $q->select(['id', 'content']);
-                }
-
-                return $q;
-            };
-        };
-
-        $contain = [];
-        $fields = $this->_config['fields'];
-        $alias = $this->_table->getAlias();
-        $select = $query->clause('select');
-
-        $changeFilter = isset($options['filterByCurrentLocale']) &&
-            $options['filterByCurrentLocale'] !== $this->_config['onlyTranslated'];
-
-        foreach ($fields as $field) {
-            $name = $alias . '_' . $field . '_translation';
-
-            $contain[$name]['queryBuilder'] = $conditions(
-                $field,
-                $locale,
-                $query,
-                $select
-            );
-
-            if ($changeFilter) {
-                $filter = $options['filterByCurrentLocale'] ? QueryInterface::JOIN_TYPE_INNER : QueryInterface::JOIN_TYPE_LEFT;
-                $contain[$name]['joinType'] = $filter;
-            }
-        }
-
-        $query->contain($contain);
-        $query->formatResults(function ($results) use ($locale) {
-            return $this->_rowMapper($results, $locale);
-        }, $query::PREPEND);
-    }
-
-    /**
-     * Modifies the entity before it is saved so that translated fields are persisted
-     * in the database too.
-     *
-     * @param \Cake\Event\Event $event The beforeSave event that was fired
-     * @param \Cake\Datasource\EntityInterface $entity The entity that is going to be saved
-     * @param \ArrayObject $options the options passed to the save method
-     * @return void
-     */
-    public function beforeSave(Event $event, EntityInterface $entity, ArrayObject $options)
-    {
-        $locale = $entity->get('_locale') ?: $this->locale();
-        $newOptions = [$this->_translationTable->getAlias() => ['validate' => false]];
-        $options['associated'] = $newOptions + $options['associated'];
-
-        // Check early if empty translations are present in the entity.
-        // If this is the case, unset them to prevent persistence.
-        // This only applies if $this->_config['allowEmptyTranslations'] is false
-        if ($this->_config['allowEmptyTranslations'] === false) {
-            $this->_unsetEmptyFields($entity);
-        }
-
-        $this->_bundleTranslatedFields($entity);
-        $bundled = $entity->get('_i18n') ?: [];
-        $noBundled = count($bundled) === 0;
-
-        // No additional translation records need to be saved,
-        // as the entity is in the default locale.
-        if ($noBundled && $locale === $this->getConfig('defaultLocale')) {
-            return;
-        }
-
-        $values = $entity->extract($this->_config['fields'], true);
-        $fields = array_keys($values);
-        $noFields = empty($fields);
-
-        // If there are no fields and no bundled translations, or both fields
-        // in the default locale and bundled translations we can
-        // skip the remaining logic as its not necessary.
-        if ($noFields && $noBundled || ($fields && $bundled)) {
-            return;
-        }
-
-        $primaryKey = (array)$this->_table->getPrimaryKey();
-        $key = $entity->get(current($primaryKey));
-
-        // When we have no key and bundled translations, we
-        // need to mark the entity dirty so the root
-        // entity persists.
-        if ($noFields && $bundled && !$key) {
-            foreach ($this->_config['fields'] as $field) {
-                $entity->setDirty($field, true);
-            }
-
-            return;
-        }
-
-        if ($noFields) {
-            return;
-        }
-
-        $model = $this->_config['referenceName'];
-        $preexistent = $this->_translationTable->find()
-            ->select(['id', 'field'])
-            ->where([
-                'field IN' => $fields,
-                'locale' => $locale,
-                'foreign_key' => $key,
-                'model' => $model
-            ])
-            ->enableBufferedResults(false)
-            ->all()
-            ->indexBy('field');
-
-        $modified = [];
-        foreach ($preexistent as $field => $translation) {
-            $translation->set('content', $values[$field]);
-            $modified[$field] = $translation;
-        }
-
-        $new = array_diff_key($values, $modified);
-        foreach ($new as $field => $content) {
-            $new[$field] = new Entity(compact('locale', 'field', 'content', 'model'), [
-                'useSetters' => false,
-                'markNew' => true
-            ]);
-        }
-
-        $entity->set('_i18n', array_merge($bundled, array_values($modified + $new)));
-        $entity->set('_locale', $locale, ['setter' => false]);
-        $entity->setDirty('_locale', false);
-
-        foreach ($fields as $field) {
-            $entity->setDirty($field, false);
-        }
-    }
-
-    /**
-     * Unsets the temporary `_i18n` property after the entity has been saved
-     *
-     * @param \Cake\Event\Event $event The beforeSave event that was fired
-     * @param \Cake\Datasource\EntityInterface $entity The entity that is going to be saved
-     * @return void
-     */
-    public function afterSave(Event $event, EntityInterface $entity)
-    {
-        $entity->unsetProperty('_i18n');
-    }
-
-    /**
-     * Add in _translations marshalling handlers if translation marshalling is
-     * enabled. You need to specifically enable translation marshalling by adding
-     * `'translations' => true` to the options provided to `Table::newEntity()` or `Table::patchEntity()`.
-     *
-     * {@inheritDoc}
-     */
-    public function buildMarshalMap($marshaller, $map, $options)
-    {
-        if (isset($options['translations']) && !$options['translations']) {
-            return [];
-        }
-
         return [
-            '_translations' => function ($value, $entity) use ($marshaller, $options) {
-                /* @var \Cake\Datasource\EntityInterface $entity */
-                $translations = $entity->get('_translations');
-                foreach ($this->_config['fields'] as $field) {
-                    $options['validate'] = $this->_config['validator'];
-                    $errors = [];
-                    if (!is_array($value)) {
-                        return null;
-                    }
-                    foreach ($value as $language => $fields) {
-                        if (!isset($translations[$language])) {
-                            $translations[$language] = $this->_table->newEntity();
-                        }
-                        $marshaller->merge($translations[$language], $fields, $options);
-                        if ((bool)$translations[$language]->getErrors()) {
-                            $errors[$language] = $translations[$language]->getErrors();
-                        }
-                    }
-                    // Set errors into the root entity, so validation errors
-                    // match the original form data position.
-                    $entity->setErrors($errors);
-                }
-
-                return $translations;
-            }
+            'Model.beforeFind' => 'beforeFind',
+            'Model.beforeMarshal' => 'beforeMarshal',
+            'Model.beforeSave' => 'beforeSave',
+            'Model.afterSave' => 'afterSave',
         ];
     }
 
     /**
-     * Sets all future finds for the bound table to also fetch translated fields for
-     * the passed locale. If no value is passed, it returns the currently configured
-     * locale
+     * Hoist fields for the default locale under `_translations` key to the root
+     * in the data.
      *
-     * @param string|null $locale The locale to use for fetching translated records
-     * @return string
+     * This allows `_translations.{locale}.field_name` type naming even for the
+     * default locale in forms.
+     *
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event The event that was fired.
+     * @param \ArrayObject<string, mixed> $data The data being marshalled.
+     * @param \ArrayObject<string, mixed> $options The options for marshalling.
+     * @return void
      */
-    public function locale($locale = null)
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
     {
-        if ($locale === null) {
-            return $this->_locale ?: I18n::getLocale();
+        if (isset($options['translations']) && !$options['translations']) {
+            return;
         }
 
-        return $this->_locale = (string)$locale;
+        $defaultLocale = $this->getConfig('defaultLocale');
+        if (!isset($data['_translations'][$defaultLocale])) {
+            return;
+        }
+
+        foreach ($data['_translations'][$defaultLocale] as $field => $value) {
+            $data[$field] = $value;
+        }
+
+        unset($data['_translations'][$defaultLocale]);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Add in `_translations` marshaling handlers. You can disable marshaling
+     * of translations by setting `'translations' => false` in the options
+     * provided to `Table::newEntity()` or `Table::patchEntity()`.
+     *
+     * @param \Cake\ORM\Marshaller $marshaller The marshaler of the table the behavior is attached to.
+     * @param array<string, callable> $map The property map being built.
+     * @param array<string, mixed> $options The options array used in the marshaling call.
+     * @return array<string, callable> A map of `[property => callable]` of additional properties to marshal.
+     */
+    public function buildMarshalMap(Marshaller $marshaller, array $map, array $options): array
+    {
+        return $this->getStrategy()->buildMarshalMap($marshaller, $map, $options);
+    }
+
+    /**
+     * Sets the locale that should be used for all future find and save operations on
+     * the table where this behavior is attached to.
+     *
+     * When fetching records, the behavior will include the content for the locale set
+     * via this method, and likewise when saving data, it will save the data in that
+     * locale.
+     *
+     * Note that in case an entity has a `_locale` property set, that locale will win
+     * over the locale set via this method (and over the globally configured one for
+     * that matter)!
+     *
+     * @param string|null $locale The locale to use for fetching and saving records. Pass `null`
+     * in order to unset the current locale, and to make the behavior falls back to using the
+     * globally configured locale.
+     * @return $this
+     * @see \Cake\ORM\Behavior\TranslateBehavior::getLocale()
+     * @link https://book.cakephp.org/5/en/orm/behaviors/translate.html#retrieving-one-language-without-using-i18n-setlocale
+     * @link https://book.cakephp.org/5/en/orm/behaviors/translate.html#saving-in-another-language
+     */
+    public function setLocale(?string $locale)
+    {
+        $this->getStrategy()->setLocale($locale);
+
+        return $this;
+    }
+
+    /**
+     * Returns the current locale.
+     *
+     * If no locale has been explicitly set via `setLocale()`, this method will return
+     * the currently configured global locale.
+     *
+     * @return string
+     * @see \Cake\I18n\I18n::getLocale()
+     * @see \Cake\ORM\Behavior\TranslateBehavior::setLocale()
+     */
+    public function getLocale(): string
+    {
+        return $this->getStrategy()->getLocale();
     }
 
     /**
@@ -438,19 +315,9 @@ class TranslateBehavior extends Behavior implements PropertyMarshalInterface
      * @param string $field Field name to be aliased.
      * @return string
      */
-    public function translationField($field)
+    public function translationField(string $field): string
     {
-        $table = $this->_table;
-        if ($this->locale() === $this->getConfig('defaultLocale')) {
-            return $table->aliasField($field);
-        }
-        $associationName = $table->getAlias() . '_' . $field . '_translation';
-
-        if ($table->associations()->has($associationName)) {
-            return $associationName . '.content';
-        }
-
-        return $table->aliasField($field);
+        return $this->getStrategy()->translationField($field);
     }
 
     /**
@@ -464,32 +331,42 @@ class TranslateBehavior extends Behavior implements PropertyMarshalInterface
      * ### Example:
      *
      * ```
-     * $article = $articles->find('translations', ['locales' => ['eng', 'deu'])->first();
+     * $article = $articles->find('translations', locales: ['eng', 'deu'])->first();
      * $englishTranslatedFields = $article->get('_translations')['eng'];
      * ```
      *
      * If the `locales` array is not passed, it will bring all translations found
      * for each record.
      *
-     * @param \Cake\ORM\Query $query The original query to modify
-     * @param array $options Options
-     * @return \Cake\ORM\Query
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array> $query The original query to modify
+     * @param array<string> $locales A list of locales or options with the `locales` key defined
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface|array>
      */
-    public function findTranslations(Query $query, array $options)
+    public function findTranslations(SelectQuery $query, array $locales = []): SelectQuery
     {
-        $locales = isset($options['locales']) ? $options['locales'] : [];
-        $targetAlias = $this->_translationTable->getAlias();
+        $targetAlias = $this->getStrategy()->getTranslationTable()->getAlias();
 
         return $query
-            ->contain([$targetAlias => function ($query) use ($locales, $targetAlias) {
+            ->contain([$targetAlias => function (QueryInterface $query) use ($locales, $targetAlias) {
                 if ($locales) {
-                    /* @var \Cake\Datasource\QueryInterface $query */
-                    $query->where(["$targetAlias.locale IN" => $locales]);
+                    $query->where(["{$targetAlias}.locale IN" => $locales]);
                 }
 
                 return $query;
             }])
-            ->formatResults([$this, 'groupTranslations'], $query::PREPEND);
+            ->formatResults($this->getStrategy()->groupTranslations(...), SelectQuery::PREPEND);
+    }
+
+    /**
+     * Proxy method calls to strategy class instance.
+     *
+     * @param string $method Method name.
+     * @param array $args Method arguments.
+     * @return mixed
+     */
+    public function __call(string $method, array $args): mixed
+    {
+        return $this->getStrategy()->{$method}(...$args);
     }
 
     /**
@@ -503,214 +380,15 @@ class TranslateBehavior extends Behavior implements PropertyMarshalInterface
      * @param \Cake\ORM\Table $table The table class to get a reference name for.
      * @return string
      */
-    protected function _referenceName(Table $table)
+    protected function referenceName(Table $table): string
     {
-        $name = namespaceSplit(get_class($table));
+        $name = namespaceSplit($table::class);
         $name = substr(end($name), 0, -5);
-        if (empty($name)) {
+        if (!$name) {
             $name = $table->getTable() ?: $table->getAlias();
             $name = Inflector::camelize($name);
         }
 
         return $name;
-    }
-
-    /**
-     * Modifies the results from a table find in order to merge the translated fields
-     * into each entity for a given locale.
-     *
-     * @param \Cake\Datasource\ResultSetInterface $results Results to map.
-     * @param string $locale Locale string
-     * @return \Cake\Collection\CollectionInterface
-     */
-    protected function _rowMapper($results, $locale)
-    {
-        return $results->map(function ($row) use ($locale) {
-            if ($row === null) {
-                return $row;
-            }
-            $hydrated = !is_array($row);
-
-            foreach ($this->_config['fields'] as $field) {
-                $name = $field . '_translation';
-                $translation = isset($row[$name]) ? $row[$name] : null;
-
-                if ($translation === null || $translation === false) {
-                    unset($row[$name]);
-                    continue;
-                }
-
-                $content = isset($translation['content']) ? $translation['content'] : null;
-                if ($content !== null) {
-                    $row[$field] = $content;
-                }
-
-                unset($row[$name]);
-            }
-
-            $row['_locale'] = $locale;
-            if ($hydrated) {
-                /* @var \Cake\Datasource\EntityInterface $row */
-                $row->clean();
-            }
-
-            return $row;
-        });
-    }
-
-    /**
-     * Modifies the results from a table find in order to merge full translation records
-     * into each entity under the `_translations` key
-     *
-     * @param \Cake\Datasource\ResultSetInterface $results Results to modify.
-     * @return \Cake\Collection\CollectionInterface
-     */
-    public function groupTranslations($results)
-    {
-        return $results->map(function ($row) {
-            if (!$row instanceof EntityInterface) {
-                return $row;
-            }
-            $translations = (array)$row->get('_i18n');
-            if (empty($translations) && $row->get('_translations')) {
-                return $row;
-            }
-            $grouped = new Collection($translations);
-
-            $result = [];
-            foreach ($grouped->combine('field', 'content', 'locale') as $locale => $keys) {
-                $entityClass = $this->_table->getEntityClass();
-                $translation = new $entityClass($keys + ['locale' => $locale], [
-                    'markNew' => false,
-                    'useSetters' => false,
-                    'markClean' => true
-                ]);
-                $result[$locale] = $translation;
-            }
-
-            $options = ['setter' => false, 'guard' => false];
-            $row->set('_translations', $result, $options);
-            unset($row['_i18n']);
-            $row->clean();
-
-            return $row;
-        });
-    }
-
-    /**
-     * Helper method used to generated multiple translated field entities
-     * out of the data found in the `_translations` property in the passed
-     * entity. The result will be put into its `_i18n` property
-     *
-     * @param \Cake\Datasource\EntityInterface $entity Entity
-     * @return void
-     */
-    protected function _bundleTranslatedFields($entity)
-    {
-        $translations = (array)$entity->get('_translations');
-
-        if (empty($translations) && !$entity->isDirty('_translations')) {
-            return;
-        }
-
-        $fields = $this->_config['fields'];
-        $primaryKey = (array)$this->_table->getPrimaryKey();
-        $key = $entity->get(current($primaryKey));
-        $find = [];
-        $contents = [];
-
-        foreach ($translations as $lang => $translation) {
-            foreach ($fields as $field) {
-                if (!$translation->isDirty($field)) {
-                    continue;
-                }
-                $find[] = ['locale' => $lang, 'field' => $field, 'foreign_key' => $key];
-                $contents[] = new Entity(['content' => $translation->get($field)], [
-                    'useSetters' => false
-                ]);
-            }
-        }
-
-        if (empty($find)) {
-            return;
-        }
-
-        $results = $this->_findExistingTranslations($find);
-
-        foreach ($find as $i => $translation) {
-            if (!empty($results[$i])) {
-                $contents[$i]->set('id', $results[$i], ['setter' => false]);
-                $contents[$i]->isNew(false);
-            } else {
-                $translation['model'] = $this->_config['referenceName'];
-                $contents[$i]->set($translation, ['setter' => false, 'guard' => false]);
-                $contents[$i]->isNew(true);
-            }
-        }
-
-        $entity->set('_i18n', $contents);
-    }
-
-    /**
-     * Unset empty translations to avoid persistence.
-     *
-     * Should only be called if $this->_config['allowEmptyTranslations'] is false.
-     *
-     * @param \Cake\Datasource\EntityInterface $entity The entity to check for empty translations fields inside.
-     * @return void
-     */
-    protected function _unsetEmptyFields(EntityInterface $entity)
-    {
-        $translations = (array)$entity->get('_translations');
-        foreach ($translations as $locale => $translation) {
-            $fields = $translation->extract($this->_config['fields'], false);
-            foreach ($fields as $field => $value) {
-                if (strlen($value) === 0) {
-                    $translation->unsetProperty($field);
-                }
-            }
-
-            $translation = $translation->extract($this->_config['fields']);
-
-            // If now, the current locale property is empty,
-            // unset it completely.
-            if (empty(array_filter($translation))) {
-                unset($entity->get('_translations')[$locale]);
-            }
-        }
-
-        // If now, the whole _translations property is empty,
-        // unset it completely and return
-        if (empty($entity->get('_translations'))) {
-            $entity->unsetProperty('_translations');
-        }
-    }
-
-    /**
-     * Returns the ids found for each of the condition arrays passed for the translations
-     * table. Each records is indexed by the corresponding position to the conditions array
-     *
-     * @param array $ruleSet an array of arary of conditions to be used for finding each
-     * @return array
-     */
-    protected function _findExistingTranslations($ruleSet)
-    {
-        $association = $this->_table->association($this->_translationTable->getAlias());
-
-        $query = $association->find()
-            ->select(['id', 'num' => 0])
-            ->where(current($ruleSet))
-            ->enableHydration(false)
-            ->enableBufferedResults(false);
-
-        unset($ruleSet[0]);
-        foreach ($ruleSet as $i => $conditions) {
-            $q = $association->find()
-                ->select(['id', 'num' => $i])
-                ->where($conditions);
-            $query->unionAll($q);
-        }
-
-        return $query->all()->combine('num', 'id')->toArray();
     }
 }

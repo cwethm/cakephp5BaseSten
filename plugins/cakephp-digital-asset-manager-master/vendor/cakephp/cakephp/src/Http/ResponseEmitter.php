@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -13,70 +15,82 @@
  * @license       https://opensource.org/licenses/mit-license.php MIT License
  *
  * Parts of this file are derived from Zend-Diactoros
- *
  * @copyright Copyright (c) 2015-2016 Zend Technologies USA Inc. (https://www.zend.com/)
  * @license   https://github.com/zendframework/zend-diactoros/blob/master/LICENSE.md New BSD License
  */
 namespace Cake\Http;
 
-use Cake\Core\Configure;
-use Cake\Log\Log;
+use Cake\Http\Cookie\Cookie;
+use Cake\Http\Cookie\CookieInterface;
+use Laminas\Diactoros\RelativeStream;
 use Psr\Http\Message\ResponseInterface;
-use Zend\Diactoros\RelativeStream;
-use Zend\Diactoros\Response\EmitterInterface;
 
 /**
  * Emits a Response to the PHP Server API.
- *
- * This emitter offers a few changes from the emitters offered by
- * diactoros:
- *
- * - It logs headers sent using CakePHP's logging tools.
- * - Cookies are emitted using setcookie() to not conflict with ext/session
  */
-class ResponseEmitter implements EmitterInterface
+class ResponseEmitter
 {
     /**
-     * {@inheritDoc}
+     * Maximum output buffering size for each iteration.
+     *
+     * @var int
      */
-    public function emit(ResponseInterface $response, $maxBufferLength = 8192)
+    protected int $maxBufferLength;
+
+    /**
+     * Constructor
+     *
+     * @param int $maxBufferLength Maximum output buffering size for each iteration.
+     */
+    public function __construct(int $maxBufferLength = 8192)
     {
-        $file = $line = null;
+        $this->maxBufferLength = $maxBufferLength;
+    }
+
+    /**
+     * Emit a response.
+     *
+     * Emits a response, including status line, headers, and the message body,
+     * according to the environment.
+     *
+     * @param \Psr\Http\Message\ResponseInterface $response The response to emit.
+     * @return bool
+     */
+    public function emit(ResponseInterface $response): bool
+    {
+        $file = '';
+        $line = 0;
         if (headers_sent($file, $line)) {
-            $message = "Unable to emit headers. Headers sent in file=$file line=$line";
-            if (Configure::read('debug')) {
-                trigger_error($message, E_USER_WARNING);
-            } else {
-                Log::warning($message);
-            }
+            $message = "Unable to emit headers. Headers sent in file={$file} line={$line}";
+            trigger_error($message, E_USER_WARNING);
         }
 
         $this->emitStatusLine($response);
         $this->emitHeaders($response);
-        $this->flush();
 
         $range = $this->parseContentRange($response->getHeaderLine('Content-Range'));
         if (is_array($range)) {
-            $this->emitBodyRange($range, $response, $maxBufferLength);
+            $this->emitBodyRange($range, $response);
         } else {
-            $this->emitBody($response, $maxBufferLength);
+            $this->emitBody($response);
         }
 
         if (function_exists('fastcgi_finish_request')) {
             fastcgi_finish_request();
         }
+
+        return true;
     }
 
     /**
      * Emit the message body.
      *
      * @param \Psr\Http\Message\ResponseInterface $response The response to emit
-     * @param int $maxBufferLength The chunk size to emit
      * @return void
      */
-    protected function emitBody(ResponseInterface $response, $maxBufferLength)
+    protected function emitBody(ResponseInterface $response): void
     {
-        if (in_array($response->getStatusCode(), [204, 304])) {
+        if (in_array($response->getStatusCode(), [204, 304], true)) {
             return;
         }
         $body = $response->getBody();
@@ -89,7 +103,7 @@ class ResponseEmitter implements EmitterInterface
 
         $body->rewind();
         while (!$body->eof()) {
-            echo $body->read($maxBufferLength);
+            echo $body->read($this->maxBufferLength);
         }
     }
 
@@ -98,12 +112,11 @@ class ResponseEmitter implements EmitterInterface
      *
      * @param array $range The range data to emit
      * @param \Psr\Http\Message\ResponseInterface $response The response to emit
-     * @param int $maxBufferLength The chunk size to emit
      * @return void
      */
-    protected function emitBodyRange(array $range, ResponseInterface $response, $maxBufferLength)
+    protected function emitBodyRange(array $range, ResponseInterface $response): void
     {
-        list($unit, $first, $last, $length) = $range;
+        [, $first, $last] = $range;
 
         $body = $response->getBody();
 
@@ -117,14 +130,15 @@ class ResponseEmitter implements EmitterInterface
         $body = new RelativeStream($body, $first);
         $body->rewind();
         $pos = 0;
+        /** @var int $length */
         $length = $last - $first + 1;
         while (!$body->eof() && $pos < $length) {
-            if (($pos + $maxBufferLength) > $length) {
+            if ($pos + $this->maxBufferLength > $length) {
                 echo $body->read($length - $pos);
                 break;
             }
 
-            echo $body->read($maxBufferLength);
+            echo $body->read($this->maxBufferLength);
             $pos = $body->tell();
         }
     }
@@ -138,14 +152,14 @@ class ResponseEmitter implements EmitterInterface
      * @param \Psr\Http\Message\ResponseInterface $response The response to emit
      * @return void
      */
-    protected function emitStatusLine(ResponseInterface $response)
+    protected function emitStatusLine(ResponseInterface $response): void
     {
         $reasonPhrase = $response->getReasonPhrase();
         header(sprintf(
             'HTTP/%s %d%s',
             $response->getProtocolVersion(),
             $response->getStatusCode(),
-            ($reasonPhrase ? ' ' . $reasonPhrase : '')
+            ($reasonPhrase ? ' ' . $reasonPhrase : ''),
         ));
     }
 
@@ -160,11 +174,11 @@ class ResponseEmitter implements EmitterInterface
      * @param \Psr\Http\Message\ResponseInterface $response The response to emit
      * @return void
      */
-    protected function emitHeaders(ResponseInterface $response)
+    protected function emitHeaders(ResponseInterface $response): void
     {
         $cookies = [];
-        if (method_exists($response, 'getCookies')) {
-            $cookies = $response->getCookies();
+        if ($response instanceof Response) {
+            $cookies = iterator_to_array($response->getCookieCollection());
         }
 
         foreach ($response->getHeaders() as $name => $values) {
@@ -177,7 +191,7 @@ class ResponseEmitter implements EmitterInterface
                 header(sprintf(
                     '%s: %s',
                     $name,
-                    $value
+                    $value,
                 ), $first);
                 $first = false;
             }
@@ -189,85 +203,29 @@ class ResponseEmitter implements EmitterInterface
     /**
      * Emit cookies using setcookie()
      *
-     * @param array $cookies An array of Set-Cookie headers.
+     * @param array<\Cake\Http\Cookie\CookieInterface|string> $cookies An array of cookies.
      * @return void
      */
-    protected function emitCookies(array $cookies)
+    protected function emitCookies(array $cookies): void
     {
         foreach ($cookies as $cookie) {
-            if (is_array($cookie)) {
-                setcookie(
-                    $cookie['name'],
-                    $cookie['value'],
-                    $cookie['expire'],
-                    $cookie['path'],
-                    $cookie['domain'],
-                    $cookie['secure'],
-                    $cookie['httpOnly']
-                );
-                continue;
-            }
-
-            if (strpos($cookie, '";"') !== false) {
-                $cookie = str_replace('";"', '{__cookie_replace__}', $cookie);
-                $parts = str_replace('{__cookie_replace__}', '";"', explode(';', $cookie));
-            } else {
-                $parts = preg_split('/\;[ \t]*/', $cookie);
-            }
-
-            list($name, $value) = explode('=', array_shift($parts), 2);
-            $data = [
-                'name' => urldecode($name),
-                'value' => urldecode($value),
-                'expires' => 0,
-                'path' => '',
-                'domain' => '',
-                'secure' => false,
-                'httponly' => false
-            ];
-
-            foreach ($parts as $part) {
-                if (strpos($part, '=') !== false) {
-                    list($key, $value) = explode('=', $part);
-                } else {
-                    $key = $part;
-                    $value = true;
-                }
-
-                $key = strtolower($key);
-                $data[$key] = $value;
-            }
-            if (!empty($data['expires'])) {
-                $data['expires'] = strtotime($data['expires']);
-            }
-            setcookie(
-                $data['name'],
-                $data['value'],
-                $data['expires'],
-                $data['path'],
-                $data['domain'],
-                $data['secure'],
-                $data['httponly']
-            );
+            $this->setCookie($cookie);
         }
     }
 
     /**
-     * Loops through the output buffer, flushing each, before emitting
-     * the response.
+     * Helper methods to set cookie.
      *
-     * @param int|null $maxBufferLevel Flush up to this buffer level.
-     * @return void
+     * @param \Cake\Http\Cookie\CookieInterface|string $cookie Cookie.
+     * @return bool
      */
-    protected function flush($maxBufferLevel = null)
+    protected function setCookie(CookieInterface|string $cookie): bool
     {
-        if (null === $maxBufferLevel) {
-            $maxBufferLevel = ob_get_level();
+        if (is_string($cookie)) {
+            $cookie = Cookie::createFromHeaderString($cookie, ['path' => '']);
         }
 
-        while (ob_get_level() > $maxBufferLevel) {
-            ob_end_flush();
-        }
+        return setcookie($cookie->getName(), $cookie->getScalarValue(), $cookie->getOptions());
     }
 
     /**
@@ -275,10 +233,10 @@ class ResponseEmitter implements EmitterInterface
      * https://www.w3.org/Protocols/rfc2616/rfc2616-sec14.html#sec14.16
      *
      * @param string $header The Content-Range header to parse.
-     * @return false|array [unit, first, last, length]; returns false if no
+     * @return array|false [unit, first, last, length]; returns false if no
      *     content range or an invalid content range is provided
      */
-    protected function parseContentRange($header)
+    protected function parseContentRange(string $header): array|false
     {
         if (preg_match('/(?P<unit>[\w]+)\s+(?P<first>\d+)-(?P<last>\d+)\/(?P<length>\d+|\*)/', $header, $matches)) {
             return [

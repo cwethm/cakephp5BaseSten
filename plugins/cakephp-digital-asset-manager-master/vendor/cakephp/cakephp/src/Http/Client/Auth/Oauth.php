@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -13,10 +15,10 @@
  */
 namespace Cake\Http\Client\Auth;
 
-use Cake\Core\Exception\Exception;
+use Cake\Core\Exception\CakeException;
 use Cake\Http\Client\Request;
 use Cake\Utility\Security;
-use RuntimeException;
+use Psr\Http\Message\UriInterface;
 
 /**
  * Oauth 1 authentication strategy for Cake\Http\Client
@@ -25,21 +27,20 @@ use RuntimeException;
  * provider. It only handles make client requests *after* you have obtained the Oauth
  * tokens.
  *
- * Generally not directly constructed, but instead used by Cake\Http\Client
+ * Generally not directly constructed, but instead used by {@link \Cake\Http\Client}
  * when $options['auth']['type'] is 'oauth'
  */
 class Oauth
 {
-
     /**
      * Add headers for Oauth authorization.
      *
      * @param \Cake\Http\Client\Request $request The request object.
      * @param array $credentials Authentication credentials.
      * @return \Cake\Http\Client\Request The updated request.
-     * @throws \Cake\Core\Exception\Exception On invalid signature types.
+     * @throws \Cake\Core\Exception\CakeException On invalid signature types.
      */
-    public function authentication(Request $request, array $credentials)
+    public function authentication(Request $request, array $credentials): Request
     {
         if (!isset($credentials['consumerKey'])) {
             return $request;
@@ -47,13 +48,15 @@ class Oauth
         if (empty($credentials['method'])) {
             $credentials['method'] = 'hmac-sha1';
         }
+
         $credentials['method'] = strtoupper($credentials['method']);
+
         switch ($credentials['method']) {
             case 'HMAC-SHA1':
                 $hasKeys = isset(
                     $credentials['consumerSecret'],
                     $credentials['token'],
-                    $credentials['tokenSecret']
+                    $credentials['tokenSecret'],
                 );
                 if (!$hasKeys) {
                     return $request;
@@ -72,7 +75,7 @@ class Oauth
                 $hasKeys = isset(
                     $credentials['consumerSecret'],
                     $credentials['token'],
-                    $credentials['tokenSecret']
+                    $credentials['tokenSecret'],
                 );
                 if (!$hasKeys) {
                     return $request;
@@ -81,7 +84,7 @@ class Oauth
                 break;
 
             default:
-                throw new Exception(sprintf('Unknown Oauth signature method %s', $credentials['method']));
+                throw new CakeException(sprintf('Unknown Oauth signature method `%s`.', $credentials['method']));
         }
 
         return $request->withHeader('Authorization', $value);
@@ -98,7 +101,7 @@ class Oauth
      * @param array $credentials Authentication credentials.
      * @return string Authorization header.
      */
-    protected function _plaintext($request, $credentials)
+    protected function _plaintext(Request $request, array $credentials): string
     {
         $values = [
             'oauth_version' => '1.0',
@@ -127,29 +130,33 @@ class Oauth
      * @param array $credentials Authentication credentials.
      * @return string
      */
-    protected function _hmacSha1($request, $credentials)
+    protected function _hmacSha1(Request $request, array $credentials): string
     {
-        $nonce = isset($credentials['nonce']) ? $credentials['nonce'] : uniqid();
-        $timestamp = isset($credentials['timestamp']) ? $credentials['timestamp'] : time();
+        $nonce = $credentials['nonce'] ?? uniqid();
+        $timestamp = $credentials['timestamp'] ?? time();
         $values = [
             'oauth_version' => '1.0',
             'oauth_nonce' => $nonce,
             'oauth_timestamp' => $timestamp,
             'oauth_signature_method' => 'HMAC-SHA1',
             'oauth_token' => $credentials['token'],
-            'oauth_consumer_key' => $credentials['consumerKey'],
+            'oauth_consumer_key' => $this->_encode($credentials['consumerKey']),
         ];
         $baseString = $this->baseString($request, $values);
+
+        // Consumer key should only be encoded for base string calculation as
+        // auth header generation already encodes independently
+        $values['oauth_consumer_key'] = $credentials['consumerKey'];
 
         if (isset($credentials['realm'])) {
             $values['oauth_realm'] = $credentials['realm'];
         }
         $key = [$credentials['consumerSecret'], $credentials['tokenSecret']];
-        $key = array_map([$this, '_encode'], $key);
+        $key = array_map($this->_encode(...), $key);
         $key = implode('&', $key);
 
         $values['oauth_signature'] = base64_encode(
-            hash_hmac('sha1', $baseString, $key, true)
+            hash_hmac('sha1', $baseString, $key, true),
         );
 
         return $this->_buildAuth($values);
@@ -163,17 +170,15 @@ class Oauth
      * @param \Cake\Http\Client\Request $request The request object.
      * @param array $credentials Authentication credentials.
      * @return string
-     *
-     * @throws \RuntimeException
      */
-    protected function _rsaSha1($request, $credentials)
+    protected function _rsaSha1(Request $request, array $credentials): string
     {
         if (!function_exists('openssl_pkey_get_private')) {
-            throw new RuntimeException('RSA-SHA1 signature method requires the OpenSSL extension.');
+            throw new CakeException('RSA-SHA1 signature method requires the OpenSSL extension.');
         }
 
-        $nonce = isset($credentials['nonce']) ? $credentials['nonce'] : bin2hex(Security::randomBytes(16));
-        $timestamp = isset($credentials['timestamp']) ? $credentials['timestamp'] : time();
+        $nonce = $credentials['nonce'] ?? bin2hex(Security::randomBytes(16));
+        $timestamp = $credentials['timestamp'] ?? time();
         $values = [
             'oauth_version' => '1.0',
             'oauth_nonce' => $nonce,
@@ -204,7 +209,7 @@ class Oauth
         }
 
         $credentials += [
-            'privateKeyPassphrase' => null,
+            'privateKeyPassphrase' => '',
         ];
         if (is_resource($credentials['privateKeyPassphrase'])) {
             $resource = $credentials['privateKeyPassphrase'];
@@ -213,9 +218,13 @@ class Oauth
             $credentials['privateKeyPassphrase'] = $passphrase;
         }
         $privateKey = openssl_pkey_get_private($credentials['privateKey'], $credentials['privateKeyPassphrase']);
+        $this->checkSslError();
+
+        assert($privateKey !== false);
+
         $signature = '';
         openssl_sign($baseString, $signature, $privateKey);
-        openssl_free_key($privateKey);
+        $this->checkSslError();
 
         $values['oauth_signature'] = base64_encode($signature);
 
@@ -235,14 +244,14 @@ class Oauth
      * @param array $oauthValues Oauth values.
      * @return string
      */
-    public function baseString($request, $oauthValues)
+    public function baseString(Request $request, array $oauthValues): string
     {
         $parts = [
             $request->getMethod(),
             $this->_normalizedUrl($request->getUri()),
             $this->_normalizedParams($request, $oauthValues),
         ];
-        $parts = array_map([$this, '_encode'], $parts);
+        $parts = array_map($this->_encode(...), $parts);
 
         return implode('&', $parts);
     }
@@ -255,7 +264,7 @@ class Oauth
      * @param \Psr\Http\Message\UriInterface $uri Uri object to build a normalized version of.
      * @return string Normalized URL
      */
-    protected function _normalizedUrl($uri)
+    protected function _normalizedUrl(UriInterface $uri): string
     {
         $out = $uri->getScheme() . '://';
         $out .= strtolower($uri->getHost());
@@ -276,20 +285,16 @@ class Oauth
      * @param array $oauthValues Oauth values.
      * @return string sorted and normalized values
      */
-    protected function _normalizedParams($request, $oauthValues)
+    protected function _normalizedParams(Request $request, array $oauthValues): string
     {
-        $query = parse_url($request->getUri(), PHP_URL_QUERY);
-        parse_str($query, $queryArgs);
+        $query = parse_url((string)$request->getUri(), PHP_URL_QUERY);
+        parse_str((string)$query, $queryArgs);
 
         $post = [];
-        $body = $request->body();
-        if (is_string($body) && $request->getHeaderLine('content-type') === 'application/x-www-form-urlencoded') {
-            parse_str($body, $post);
+        $contentType = $request->getHeaderLine('Content-Type');
+        if ($contentType === '' || $contentType === 'application/x-www-form-urlencoded') {
+            parse_str((string)$request->getBody(), $post);
         }
-        if (is_array($body)) {
-            $post = $body;
-        }
-
         $args = array_merge($queryArgs, $oauthValues, $post);
         $pairs = $this->_normalizeData($args);
         $data = [];
@@ -309,7 +314,7 @@ class Oauth
      * @see https://tools.ietf.org/html/rfc5849#section-3.4.1.3.2
      * @return array
      */
-    protected function _normalizeData($args, $path = '')
+    protected function _normalizeData(array $args, string $path = ''): array
     {
         $data = [];
         foreach ($args as $key => $value) {
@@ -340,12 +345,12 @@ class Oauth
      * @param array $data The oauth_* values to build
      * @return string
      */
-    protected function _buildAuth($data)
+    protected function _buildAuth(array $data): string
     {
         $out = 'OAuth ';
         $params = [];
         foreach ($data as $key => $value) {
-            $params[] = $key . '="' . $this->_encode($value) . '"';
+            $params[] = $key . '="' . $this->_encode((string)$value) . '"';
         }
         $out .= implode(',', $params);
 
@@ -358,15 +363,26 @@ class Oauth
      * @param string $value Value to encode.
      * @return string
      */
-    protected function _encode($value)
+    protected function _encode(string $value): string
     {
-        return str_replace(
-            '+',
-            ' ',
-            str_replace('%7E', '~', rawurlencode($value))
-        );
+        return str_replace(['%7E', '+'], ['~', ' '], rawurlencode($value));
+    }
+
+    /**
+     * Check for SSL errors and throw an exception if found.
+     *
+     * @return void
+     * @throws \Cake\Core\Exception\CakeException When an error is found
+     */
+    protected function checkSslError(): void
+    {
+        $error = '';
+        while ($text = openssl_error_string()) {
+            $error .= $text;
+        }
+
+        if ($error !== '') {
+            throw new CakeException('openssl error: ' . $error);
+        }
     }
 }
-
-// @deprecated Add backwards compat alias.
-class_alias('Cake\Http\Client\Auth\Oauth', 'Cake\Network\Http\Auth\Oauth');

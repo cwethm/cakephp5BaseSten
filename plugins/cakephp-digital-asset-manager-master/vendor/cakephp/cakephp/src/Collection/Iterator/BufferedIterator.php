@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,67 +17,68 @@
 namespace Cake\Collection\Iterator;
 
 use Cake\Collection\Collection;
-use Countable;
-use Serializable;
 use SplDoublyLinkedList;
 
 /**
  * Creates an iterator from another iterator that will keep the results of the inner
  * iterator in memory, so that results don't have to be re-calculated.
+ *
+ * @template TKey
+ * @template TValue
+ * @extends \Cake\Collection\Collection<TKey, TValue>
  */
-class BufferedIterator extends Collection implements Countable, Serializable
+class BufferedIterator extends Collection
 {
-
     /**
      * The in-memory cache containing results from previous iterators
      *
-     * @var \SplDoublyLinkedList
+     * @var \SplDoublyLinkedList<mixed>
      */
-    protected $_buffer;
+    protected SplDoublyLinkedList $_buffer;
 
     /**
      * Points to the next record number that should be fetched
      *
      * @var int
      */
-    protected $_index = 0;
+    protected int $_index = 0;
 
     /**
      * Last record fetched from the inner iterator
      *
      * @var mixed
      */
-    protected $_current;
+    protected mixed $_current;
 
     /**
      * Last key obtained from the inner iterator
      *
      * @var mixed
      */
-    protected $_key;
+    protected mixed $_key;
 
     /**
-     * Whether or not the internal iterator's rewind method was already
+     * Whether the internal iterator's rewind method was already
      * called
      *
      * @var bool
      */
-    protected $_started = false;
+    protected bool $_started = false;
 
     /**
-     * Whether or not the internal iterator has reached its end.
+     * Whether the internal iterator has reached its end.
      *
      * @var bool
      */
-    protected $_finished = false;
+    protected bool $_finished = false;
 
     /**
      * Maintains an in-memory cache of the results yielded by the internal
      * iterator.
      *
-     * @param array|\Traversable $items The items to be filtered.
+     * @param iterable<TKey, TValue> $items The items to be filtered.
      */
-    public function __construct($items)
+    public function __construct(iterable $items)
     {
         $this->_buffer = new SplDoublyLinkedList();
         parent::__construct($items);
@@ -86,7 +89,7 @@ class BufferedIterator extends Collection implements Countable, Serializable
      *
      * @return mixed
      */
-    public function key()
+    public function key(): mixed
     {
         return $this->_key;
     }
@@ -96,7 +99,7 @@ class BufferedIterator extends Collection implements Countable, Serializable
      *
      * @return mixed
      */
-    public function current()
+    public function current(): mixed
     {
         return $this->_current;
     }
@@ -106,7 +109,7 @@ class BufferedIterator extends Collection implements Countable, Serializable
      *
      * @return void
      */
-    public function rewind()
+    public function rewind(): void
     {
         if ($this->_index === 0 && !$this->_started) {
             $this->_started = true;
@@ -119,11 +122,11 @@ class BufferedIterator extends Collection implements Countable, Serializable
     }
 
     /**
-     * Returns whether or not the iterator has more elements
+     * Returns whether the iterator has more elements
      *
      * @return bool
      */
-    public function valid()
+    public function valid(): bool
     {
         if ($this->_buffer->offsetExists($this->_index)) {
             $current = $this->_buffer->offsetGet($this->_index);
@@ -140,7 +143,7 @@ class BufferedIterator extends Collection implements Countable, Serializable
             $this->_key = parent::key();
             $this->_buffer->push([
                 'key' => $this->_key,
-                'value' => $this->_current
+                'value' => $this->_current,
             ]);
         }
 
@@ -154,21 +157,25 @@ class BufferedIterator extends Collection implements Countable, Serializable
      *
      * @return void
      */
-    public function next()
+    public function next(): void
     {
         $this->_index++;
 
+        // Don't move inner iterator if we have more buffer
+        if ($this->_buffer->offsetExists($this->_index)) {
+            return;
+        }
         if (!$this->_finished) {
             parent::next();
         }
     }
 
     /**
-     * Returns the number or items in this collection
+     * Returns the number of items in this collection.
      *
      * @return int
      */
-    public function count()
+    public function count(): int
     {
         if (!$this->_started) {
             $this->rewind();
@@ -182,30 +189,33 @@ class BufferedIterator extends Collection implements Countable, Serializable
     }
 
     /**
-     * Returns a string representation of this object that can be used
-     * to reconstruct it
+     * Magic method used for serializing the iterator instance.
      *
-     * @return string
+     * @return array
      */
-    public function serialize()
+    public function __serialize(): array
     {
         if (!$this->_finished) {
             $this->count();
         }
 
-        return serialize($this->_buffer);
+        return iterator_to_array($this->_buffer);
     }
 
     /**
-     * Unserializes the passed string and rebuilds the BufferedIterator instance
+     * Magic method used to rebuild the iterator instance.
      *
-     * @param string $buffer The serialized buffer iterator
+     * @param array $data Data array.
      * @return void
      */
-    public function unserialize($buffer)
+    public function __unserialize(array $data): void
     {
         $this->__construct([]);
-        $this->_buffer = unserialize($buffer);
+
+        foreach ($data as $value) {
+            $this->_buffer->push($value);
+        }
+
         $this->_started = true;
         $this->_finished = true;
     }

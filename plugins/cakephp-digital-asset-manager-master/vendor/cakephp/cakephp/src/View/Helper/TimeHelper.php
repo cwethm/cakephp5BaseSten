@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,31 +16,35 @@
  */
 namespace Cake\View\Helper;
 
-use Cake\I18n\Time;
+use Cake\Chronos\ChronosDate;
+use Cake\I18n\DateTime;
 use Cake\View\Helper;
 use Cake\View\StringTemplateTrait;
+use DateTimeInterface;
+use DateTimeZone;
 use Exception;
+use function Cake\Core\deprecationWarning;
 
 /**
  * Time Helper class for easy use of time data.
  *
  * Manipulation of time data.
  *
- * @link https://book.cakephp.org/3.0/en/views/helpers/time.html
+ * @link https://book.cakephp.org/5/en/views/helpers/time.html
  * @see \Cake\I18n\Time
+ * @extends \Cake\View\Helper<\Cake\View\View>
  */
 class TimeHelper extends Helper
 {
-
     use StringTemplateTrait;
 
     /**
      * Config options
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [
-        'outputTimezone' => null
+    protected array $_defaultConfig = [
+        'outputTimezone' => null,
     ];
 
     /**
@@ -46,10 +52,10 @@ class TimeHelper extends Helper
      *
      * Will use the provided timezone, or default output timezone if defined.
      *
-     * @param null|string|\DateTimeZone $timezone The override timezone if applicable.
-     * @return null|string|\DateTimeZone The chosen timezone or null.
+     * @param \DateTimeZone|string|null $timezone The override timezone if applicable.
+     * @return \DateTimeZone|string|null The chosen timezone or null.
      */
-    protected function _getTimezone($timezone)
+    protected function _getTimezone(DateTimeZone|string|null $timezone): DateTimeZone|string|null
     {
         if ($timezone) {
             return $timezone;
@@ -59,182 +65,236 @@ class TimeHelper extends Helper
     }
 
     /**
-     * Returns a UNIX timestamp, given either a UNIX timestamp or a valid strtotime() date string.
+     * Returns a DateTime object, given either a UNIX timestamp or a valid strtotime() date string.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
-     * @return \Cake\I18n\Time
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
+     * @return \Cake\I18n\DateTime
      */
-    public function fromString($dateString, $timezone = null)
-    {
-        return (new Time($dateString))->timezone($timezone);
+    public function fromString(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): DateTime {
+        $time = new DateTime($dateString);
+        if ($timezone !== null) {
+            return $time->setTimezone($timezone);
+        }
+
+        return $time;
     }
 
     /**
      * Returns a nicely formatted date string for given Datetime string.
      *
-     * @param int|string|\DateTime|null $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \DateTimeInterface|string|int|null $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @param string|null $locale Locale string.
      * @return string Formatted date string
      */
-    public function nice($dateString = null, $timezone = null, $locale = null)
-    {
+    public function nice(
+        ChronosDate|DateTimeInterface|string|int|null $dateString = null,
+        DateTimeZone|string|null $timezone = null,
+        ?string $locale = null,
+    ): string {
         $timezone = $this->_getTimezone($timezone);
 
-        return (new Time($dateString))->nice($timezone, $locale);
+        return (new DateTime($dateString))->nice($timezone, $locale);
     }
 
     /**
      * Returns true, if the given datetime string is today.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if the given datetime string is today.
      */
-    public function isToday($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isToday();
+    public function isToday(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isToday();
     }
 
     /**
      * Returns true, if the given datetime string is in the future.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if the given datetime string lies in the future.
      */
-    public function isFuture($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isFuture();
+    public function isFuture(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isFuture();
     }
 
     /**
      * Returns true, if the given datetime string is in the past.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if the given datetime string lies in the past.
      */
-    public function isPast($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isPast();
+    public function isPast(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isPast();
     }
 
     /**
      * Returns true if given datetime string is within this week.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if datetime string is within current week
      */
-    public function isThisWeek($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isThisWeek();
+    public function isThisWeek(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isThisWeek();
     }
 
     /**
      * Returns true if given datetime string is within this month
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if datetime string is within the current month
      */
-    public function isThisMonth($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isThisMonth();
+    public function isThisMonth(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isThisMonth();
     }
 
     /**
      * Returns true if given datetime string is within the current year.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if datetime string is within current year
      */
-    public function isThisYear($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isThisYear();
+    public function isThisYear(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isThisYear();
     }
 
     /**
      * Returns true if given datetime string was yesterday.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool True if datetime string was yesterday
-     *
      */
-    public function wasYesterday($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isYesterday();
+    public function wasYesterday(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isYesterday();
     }
 
     /**
      * Returns true if given datetime string is tomorrow.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
-     * @return bool True if datetime string was yesterday
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
+     * @return bool True if datetime string is tomorrow
      */
-    public function isTomorrow($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isTomorrow();
+    public function isTomorrow(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isTomorrow();
     }
 
     /**
      * Returns the quarter
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param bool $range if true returns a range in Y-m-d format
-     * @return int|array 1, 2, 3, or 4 quarter of year or array if $range true
-     * @see \Cake\I18n\Time::toQuarter()
+     * Deprecated 5.3.0 Argument $range. Use toQuarterRange() to get quarter date ranges instead of passing $range = true
+     *
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param bool $range if true returns a range in Y-m-d format. Deprecated, use toQuarterRange() instead.
+     * @return array<string>|int 1, 2, 3, or 4 quarter of year or array if $range true
+     * @see \Cake\I18n\DateTime::toQuarter()
      */
-    public function toQuarter($dateString, $range = false)
-    {
-        return (new Time($dateString))->toQuarter($range);
+    public function toQuarter(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        bool $range = false,
+    ): array|int {
+        if ($range) {
+            deprecationWarning('5.3.0', 'Use TimeHelper::toQuarterRange() instead of passing $range = true.');
+
+            return $this->toQuarterRange($dateString);
+        }
+
+        return (new DateTime($dateString))->toQuarter();
+    }
+
+    /**
+     * Returns the date range for the quarter the given date falls in.
+     *
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @return array{0: string, 1: string} Array with start and end dates in 'Y-m-d' format
+     * @see \Cake\I18n\DateTime::toQuarterRange()
+     */
+    public function toQuarterRange(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+    ): array {
+        return (new DateTime($dateString))->toQuarterRange();
     }
 
     /**
      * Returns a UNIX timestamp from a textual datetime description.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return string UNIX timestamp
      * @see \Cake\I18n\Time::toUnix()
      */
-    public function toUnix($dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->toUnixString();
+    public function toUnix(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): string {
+        return (new DateTime($dateString, $timezone))->toUnixString();
     }
 
     /**
      * Returns a date formatted for Atom RSS feeds.
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return string Formatted date string
      * @see \Cake\I18n\Time::toAtom()
      */
-    public function toAtom($dateString, $timezone = null)
-    {
+    public function toAtom(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): string {
         $timezone = $this->_getTimezone($timezone) ?: date_default_timezone_get();
 
-        return (new Time($dateString))->timezone($timezone)->toAtomString();
+        return (new DateTime($dateString))->setTimezone($timezone)->toAtomString();
     }
 
     /**
      * Formats date for RSS feeds
      *
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return string Formatted date string
      */
-    public function toRss($dateString, $timezone = null)
-    {
+    public function toRss(
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): string {
         $timezone = $this->_getTimezone($timezone) ?: date_default_timezone_get();
 
-        return (new Time($dateString))->timezone($timezone)->toRssString();
+        return (new DateTime($dateString))->setTimezone($timezone)->toRssString();
     }
 
     /**
@@ -248,21 +308,28 @@ class TimeHelper extends Helper
      *   - `class` - The class name to use, defaults to `time-ago-in-words`.
      *   - `title` - Defaults to the $dateTime input.
      *
-     * @param int|string|\DateTime|\Cake\Chronos\ChronosInterface $dateTime UNIX timestamp, strtotime() valid string or DateTime object
-     * @param array $options Default format if timestamp is used in $dateString
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateTime UNIX timestamp, strtotime() valid
+     *   string or DateTime object.
+     * @param array<string, mixed> $options Default format if timestamp is used in $dateString
      * @return string Relative time string.
      * @see \Cake\I18n\Time::timeAgoInWords()
      */
-    public function timeAgoInWords($dateTime, array $options = [])
-    {
+    public function timeAgoInWords(
+        ChronosDate|DateTimeInterface|string|int $dateTime,
+        array $options = [],
+    ): string {
         $element = null;
         $options += [
             'element' => null,
-            'timezone' => null
+            'timezone' => null,
         ];
         $options['timezone'] = $this->_getTimezone($options['timezone']);
-        if ($options['timezone']) {
-            $dateTime = $dateTime->timezone($options['timezone']);
+        if ($options['timezone'] && $dateTime instanceof DateTimeInterface) {
+            if ($dateTime instanceof DateTime) {
+                $dateTime = clone $dateTime;
+            }
+            /** @var \DateTimeImmutable|\DateTime $dateTime */
+            $dateTime = $dateTime->setTimezone($options['timezone']);
             unset($options['timezone']);
         }
 
@@ -270,7 +337,7 @@ class TimeHelper extends Helper
             $element = [
                 'tag' => 'span',
                 'class' => 'time-ago-in-words',
-                'title' => $dateTime
+                'title' => $dateTime,
             ];
 
             if (is_array($options['element'])) {
@@ -280,15 +347,15 @@ class TimeHelper extends Helper
             }
             unset($options['element']);
         }
-        $relativeDate = (new Time($dateTime))->timeAgoInWords($options);
+        $relativeDate = (new DateTime($dateTime))->timeAgoInWords($options);
 
         if ($element) {
-            $relativeDate = sprintf(
+            return sprintf(
                 '<%s%s>%s</%s>',
                 $element['tag'],
                 $this->templater()->formatAttributes($element, ['tag']),
                 $relativeDate,
-                $element['tag']
+                $element['tag'],
             );
         }
 
@@ -298,43 +365,49 @@ class TimeHelper extends Helper
     /**
      * Returns true if specified datetime was within the interval specified, else false.
      *
-     * @param string|int $timeInterval the numeric value with space then time type.
+     * @param string $timeInterval the numeric value with space then time type.
      *    Example of valid types: 6 hours, 2 days, 1 minute.
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool
      * @see \Cake\I18n\Time::wasWithinLast()
      */
-    public function wasWithinLast($timeInterval, $dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->wasWithinLast($timeInterval);
+    public function wasWithinLast(
+        string $timeInterval,
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->wasWithinLast($timeInterval);
     }
 
     /**
      * Returns true if specified datetime is within the interval specified, else false.
      *
-     * @param string|int $timeInterval the numeric value with space then time type.
+     * @param string $timeInterval the numeric value with space then time type.
      *    Example of valid types: 6 hours, 2 days, 1 minute.
-     * @param int|string|\DateTime $dateString UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int $dateString UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
      * @return bool
-     * @see \Cake\I18n\Time::wasWithinLast()
+     * @see \Cake\I18n\Time::isWithinNext()
      */
-    public function isWithinNext($timeInterval, $dateString, $timezone = null)
-    {
-        return (new Time($dateString, $timezone))->isWithinNext($timeInterval);
+    public function isWithinNext(
+        string $timeInterval,
+        ChronosDate|DateTimeInterface|string|int $dateString,
+        DateTimeZone|string|null $timezone = null,
+    ): bool {
+        return (new DateTime($dateString, $timezone))->isWithinNext($timeInterval);
     }
 
     /**
      * Returns gmt as a UNIX timestamp.
      *
-     * @param int|string|\DateTime|null $string UNIX timestamp, strtotime() valid string or DateTime object
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int|null $string UNIX timestamp, strtotime() valid string or DateTime object
      * @return string UNIX timestamp
      * @see \Cake\I18n\Time::gmt()
      */
-    public function gmt($string = null)
+    public function gmt(ChronosDate|DateTimeInterface|string|int|null $string = null): string
     {
-        return (new Time($string))->toUnixString();
+        return (new DateTime($string))->toUnixString();
     }
 
     /**
@@ -343,15 +416,21 @@ class TimeHelper extends Helper
      *
      * This method is an alias for TimeHelper::i18nFormat().
      *
-     * @param int|string|\DateTime $date UNIX timestamp, strtotime() valid string or DateTime object (or a date format string)
-     * @param int|string|null $format date format string (or a UNIX timestamp, strtotime() valid string or DateTime object)
-     * @param bool|string $invalid Default value to display on invalid dates
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
-     * @return string Formatted and translated date string
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int|null $date UNIX timestamp, strtotime() valid string
+     *   or DateTime object (or a date format string).
+     * @param array<int>|string|int|null $format date format string (or a UNIX timestamp,
+     *   `strtotime()` valid string or DateTime object).
+     * @param string|false $invalid Default value to display on invalid dates
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
+     * @return string|int|false Formatted and translated date string
      * @see \Cake\I18n\Time::i18nFormat()
      */
-    public function format($date, $format = null, $invalid = false, $timezone = null)
-    {
+    public function format(
+        ChronosDate|DateTimeInterface|string|int|null $date,
+        array|string|int|null $format = null,
+        string|false $invalid = false,
+        DateTimeZone|string|null $timezone = null,
+    ): string|int|false {
         return $this->i18nFormat($date, $format, $invalid, $timezone);
     }
 
@@ -359,25 +438,31 @@ class TimeHelper extends Helper
      * Returns a formatted date string, given either a Datetime instance,
      * UNIX timestamp or a valid strtotime() date string.
      *
-     * @param int|string|\DateTime $date UNIX timestamp, strtotime() valid string or DateTime object
-     * @param string|null $format Intl compatible format string.
-     * @param bool|string $invalid Default value to display on invalid dates
-     * @param string|\DateTimeZone|null $timezone User's timezone string or DateTimeZone object
-     * @return string Formatted and translated date string
+     * @param \Cake\Chronos\ChronosDate|\DateTimeInterface|string|int|null $date UNIX timestamp, strtotime() valid string or DateTime object
+     * @param array|string|int|null $format Intl compatible format string.
+     * @param string|false $invalid Default value to display on invalid dates
+     * @param \DateTimeZone|string|null $timezone User's timezone string or DateTimeZone object
+     * @return string|int|false Formatted and translated date string or value for `$invalid` on failure.
      * @throws \Exception When the date cannot be parsed
      * @see \Cake\I18n\Time::i18nFormat()
      */
-    public function i18nFormat($date, $format = null, $invalid = false, $timezone = null)
-    {
-        if (!isset($date)) {
+    public function i18nFormat(
+        ChronosDate|DateTimeInterface|string|int|null $date,
+        array|string|int|null $format = null,
+        string|false $invalid = false,
+        DateTimeZone|string|null $timezone = null,
+    ): string|int|false {
+        if ($date === null) {
             return $invalid;
         }
         $timezone = $this->_getTimezone($timezone);
 
         try {
-            $time = new Time($date);
+            if ($date instanceof DateTime) {
+                return $date->i18nFormat($format, $timezone);
+            }
 
-            return $time->i18nFormat($format, $timezone);
+            return (new DateTime($date))->i18nFormat($format, $timezone);
         } catch (Exception $e) {
             if ($invalid === false) {
                 throw $e;
@@ -390,9 +475,9 @@ class TimeHelper extends Helper
     /**
      * Event listeners.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function implementedEvents()
+    public function implementedEvents(): array
     {
         return [];
     }

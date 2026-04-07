@@ -1,15 +1,17 @@
 <?php
+declare(strict_types=1);
+
 /**
- * CakePHP(tm) : Rapid Development Framework (http://cakephp.org)
- * Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
+ * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
+ * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright     Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
- * @link          http://cakephp.org CakePHP(tm) Project
+ * @copyright     Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
+ * @link          https://cakephp.org CakePHP(tm) Project
  * @since         3.5.0
- * @license       http://www.opensource.org/licenses/mit-license.php MIT License
+ * @license       https://www.opensource.org/licenses/mit-license.php MIT License
  */
 namespace Cake\Http\Cookie;
 
@@ -17,32 +19,37 @@ use ArrayIterator;
 use Countable;
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
 use InvalidArgumentException;
 use IteratorAggregate;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Traversable;
+use TypeError;
+use function Cake\Core\triggerWarning;
 
 /**
  * Cookie Collection
  *
  * Provides an immutable collection of cookies objects. Adding or removing
  * to a collection returns a *new* collection that you must retain.
+ *
+ * @template-implements \IteratorAggregate<string, \Cake\Http\Cookie\CookieInterface>
  */
 class CookieCollection implements IteratorAggregate, Countable
 {
-
     /**
      * Cookie objects
      *
-     * @var \Cake\Http\Cookie\CookieInterface[]
+     * @var array<string, \Cake\Http\Cookie\CookieInterface>
      */
-    protected $cookies = [];
+    protected array $cookies = [];
 
     /**
      * Constructor
      *
-     * @param array $cookies Array of cookie objects
+     * @param array<\Cake\Http\Cookie\CookieInterface> $cookies Array of cookie objects
      */
     public function __construct(array $cookies = [])
     {
@@ -55,12 +62,20 @@ class CookieCollection implements IteratorAggregate, Countable
     /**
      * Create a Cookie Collection from an array of Set-Cookie Headers
      *
-     * @param array $header The array of set-cookie header values.
+     * @param array<string> $header The array of set-cookie header values.
+     * @param array<string, mixed> $defaults The defaults attributes.
      * @return static
      */
-    public static function createFromHeader(array $header)
+    public static function createFromHeader(array $header, array $defaults = []): static
     {
-        $cookies = static::parseSetCookieHeader($header);
+        $cookies = [];
+        foreach ($header as $value) {
+            try {
+                $cookies[] = Cookie::createFromHeaderString($value, $defaults);
+            } catch (Exception | TypeError) {
+                // Don't blow up on invalid cookies
+            }
+        }
 
         return new static($cookies);
     }
@@ -71,12 +86,12 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param \Psr\Http\Message\ServerRequestInterface $request The request to extract cookie data from
      * @return static
      */
-    public static function createFromServerRequest(ServerRequestInterface $request)
+    public static function createFromServerRequest(ServerRequestInterface $request): static
     {
         $data = $request->getCookieParams();
         $cookies = [];
         foreach ($data as $name => $value) {
-            $cookies[] = new Cookie($name, $value);
+            $cookies[] = new Cookie((string)$name, $value);
         }
 
         return new static($cookies);
@@ -87,7 +102,7 @@ class CookieCollection implements IteratorAggregate, Countable
      *
      * @return int
      */
-    public function count()
+    public function count(): int
     {
         return count($this->cookies);
     }
@@ -102,7 +117,7 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param \Cake\Http\Cookie\CookieInterface $cookie Cookie instance to add.
      * @return static
      */
-    public function add(CookieInterface $cookie)
+    public function add(CookieInterface $cookie): static
     {
         $new = clone $this;
         $new->cookies[$cookie->getId()] = $cookie;
@@ -114,9 +129,43 @@ class CookieCollection implements IteratorAggregate, Countable
      * Get the first cookie by name.
      *
      * @param string $name The name of the cookie.
+     * @return \Cake\Http\Cookie\CookieInterface
+     * @throws \InvalidArgumentException If cookie not found.
+     */
+    public function get(string $name): CookieInterface
+    {
+        $cookie = $this->__get($name);
+
+        if ($cookie === null) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Cookie `%s` not found. Use `has()` to check first for existence.',
+                    $name,
+                ),
+            );
+        }
+
+        return $cookie;
+    }
+
+    /**
+     * Check if a cookie with the given name exists
+     *
+     * @param string $name The cookie name to check.
+     * @return bool True if the cookie exists, otherwise false.
+     */
+    public function has(string $name): bool
+    {
+        return $this->__get($name) !== null;
+    }
+
+    /**
+     * Get the first cookie by name if cookie with provided name exists
+     *
+     * @param string $name The name of the cookie.
      * @return \Cake\Http\Cookie\CookieInterface|null
      */
-    public function get($name)
+    public function __get(string $name): ?CookieInterface
     {
         $key = mb_strtolower($name);
         foreach ($this->cookies as $cookie) {
@@ -134,16 +183,9 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param string $name The cookie name to check.
      * @return bool True if the cookie exists, otherwise false.
      */
-    public function has($name)
+    public function __isset(string $name): bool
     {
-        $key = mb_strtolower($name);
-        foreach ($this->cookies as $cookie) {
-            if (mb_strtolower($cookie->getName()) === $key) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->__get($name) !== null;
     }
 
     /**
@@ -154,7 +196,7 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param string $name The name of the cookie to remove.
      * @return static
      */
-    public function remove($name)
+    public function remove(string $name): static
     {
         $new = clone $this;
         $key = mb_strtolower($name);
@@ -170,11 +212,11 @@ class CookieCollection implements IteratorAggregate, Countable
     /**
      * Checks if only valid cookie objects are in the array
      *
-     * @param array $cookies Array of cookie objects
+     * @param array<\Cake\Http\Cookie\CookieInterface> $cookies Array of cookie objects
      * @return void
      * @throws \InvalidArgumentException
      */
-    protected function checkCookies(array $cookies)
+    protected function checkCookies(array $cookies): void
     {
         foreach ($cookies as $index => $cookie) {
             if (!$cookie instanceof CookieInterface) {
@@ -182,9 +224,9 @@ class CookieCollection implements IteratorAggregate, Countable
                     sprintf(
                         'Expected `%s[]` as $cookies but instead got `%s` at index %d',
                         static::class,
-                        is_object($cookie) ? get_class($cookie) : gettype($cookie),
-                        $index
-                    )
+                        get_debug_type($cookie),
+                        $index,
+                    ),
                 );
             }
         }
@@ -193,9 +235,9 @@ class CookieCollection implements IteratorAggregate, Countable
     /**
      * Gets the iterator
      *
-     * @return \ArrayIterator
+     * @return \Traversable<string, \Cake\Http\Cookie\CookieInterface>
      */
-    public function getIterator()
+    public function getIterator(): Traversable
     {
         return new ArrayIterator($this->cookies);
     }
@@ -212,20 +254,29 @@ class CookieCollection implements IteratorAggregate, Countable
      *   is useful when you have cookie data from outside the collection you want to send.
      * @return \Psr\Http\Message\RequestInterface An updated request.
      */
-    public function addToRequest(RequestInterface $request, array $extraCookies = [])
+    public function addToRequest(RequestInterface $request, array $extraCookies = []): RequestInterface
     {
         $uri = $request->getUri();
         $cookies = $this->findMatchingCookies(
             $uri->getScheme(),
             $uri->getHost(),
-            $uri->getPath() ?: '/'
+            $uri->getPath() ?: '/',
         );
-        $cookies = array_merge($cookies, $extraCookies);
+        $cookies = $extraCookies + $cookies;
         $cookiePairs = [];
         foreach ($cookies as $key => $value) {
-            $cookiePairs[] = sprintf("%s=%s", rawurlencode($key), rawurlencode($value));
+            $cookie = sprintf('%s=%s', rawurlencode((string)$key), rawurlencode($value));
+            $size = strlen($cookie);
+            if ($size > 4096) {
+                triggerWarning(sprintf(
+                    'The cookie `%s` exceeds the recommended maximum cookie length of 4096 bytes.',
+                    $key,
+                ));
+            }
+            $cookiePairs[] = $cookie;
         }
-        if (empty($cookiePairs)) {
+
+        if (!$cookiePairs) {
             return $request;
         }
 
@@ -238,9 +289,9 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param string $scheme The http scheme to match
      * @param string $host The host to match.
      * @param string $path The path to match
-     * @return array An array of cookie name/value pairs
+     * @return array<string, mixed> An array of cookie name/value pairs
      */
-    protected function findMatchingCookies($scheme, $host, $path)
+    protected function findMatchingCookies(string $scheme, string $host, string $path): array
     {
         $out = [];
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -248,11 +299,11 @@ class CookieCollection implements IteratorAggregate, Countable
             if ($scheme === 'http' && $cookie->isSecure()) {
                 continue;
             }
-            if (strpos($path, $cookie->getPath()) !== 0) {
+            if (!str_starts_with($path, $cookie->getPath())) {
                 continue;
             }
             $domain = $cookie->getDomain();
-            $leadingDot = substr($domain, 0, 1) === '.';
+            $leadingDot = str_starts_with($domain, '.');
             if ($leadingDot) {
                 $domain = ltrim($domain, '.');
             }
@@ -279,14 +330,16 @@ class CookieCollection implements IteratorAggregate, Countable
      * @param \Psr\Http\Message\RequestInterface $request Request to get cookie context from.
      * @return static
      */
-    public function addFromResponse(ResponseInterface $response, RequestInterface $request)
+    public function addFromResponse(ResponseInterface $response, RequestInterface $request): static
     {
         $uri = $request->getUri();
         $host = $uri->getHost();
         $path = $uri->getPath() ?: '/';
 
-        $cookies = static::parseSetCookieHeader($response->getHeader('Set-Cookie'));
-        $cookies = $this->setRequestDefaults($cookies, $host, $path);
+        $cookies = static::createFromHeader(
+            $response->getHeader('Set-Cookie'),
+            ['domain' => $host, 'path' => $path],
+        );
         $new = clone $this;
         foreach ($cookies as $cookie) {
             $new->cookies[$cookie->getId()] = $cookie;
@@ -297,107 +350,24 @@ class CookieCollection implements IteratorAggregate, Countable
     }
 
     /**
-     * Apply path and host to the set of cookies if they are not set.
-     *
-     * @param array $cookies An array of cookies to update.
-     * @param string $host The host to set.
-     * @param string $path The path to set.
-     * @return array An array of updated cookies.
-     */
-    protected function setRequestDefaults(array $cookies, $host, $path)
-    {
-        $out = [];
-        foreach ($cookies as $name => $cookie) {
-            if (!$cookie->getDomain()) {
-                $cookie = $cookie->withDomain($host);
-            }
-            if (!$cookie->getPath()) {
-                $cookie = $cookie->withPath($path);
-            }
-            $out[] = $cookie;
-        }
-
-        return $out;
-    }
-
-    /**
-     * Parse Set-Cookie headers into array
-     *
-     * @param array $values List of Set-Cookie Header values.
-     * @return \Cake\Http\Cookie\Cookie[] An array of cookie objects
-     */
-    protected static function parseSetCookieHeader($values)
-    {
-        $cookies = [];
-        foreach ($values as $value) {
-            $value = rtrim($value, ';');
-            $parts = preg_split('/\;[ \t]*/', $value);
-
-            $name = false;
-            $cookie = [
-                'value' => '',
-                'path' => '',
-                'domain' => '',
-                'secure' => false,
-                'httponly' => false,
-                'expires' => null,
-                'max-age' => null
-            ];
-            foreach ($parts as $i => $part) {
-                if (strpos($part, '=') !== false) {
-                    list($key, $value) = explode('=', $part, 2);
-                } else {
-                    $key = $part;
-                    $value = true;
-                }
-                if ($i === 0) {
-                    $name = $key;
-                    $cookie['value'] = urldecode($value);
-                    continue;
-                }
-                $key = strtolower($key);
-                if (array_key_exists($key, $cookie) && !strlen($cookie[$key])) {
-                    $cookie[$key] = $value;
-                }
-            }
-            $expires = null;
-            if ($cookie['max-age'] !== null) {
-                $expires = new DateTimeImmutable('@' . (time() + $cookie['max-age']));
-            } elseif ($cookie['expires']) {
-                $expires = new DateTimeImmutable('@' . strtotime($cookie['expires']));
-            }
-
-            $cookies[] = new Cookie(
-                $name,
-                $cookie['value'],
-                $expires,
-                $cookie['path'],
-                $cookie['domain'],
-                $cookie['secure'],
-                $cookie['httponly']
-            );
-        }
-
-        return $cookies;
-    }
-
-    /**
      * Remove expired cookies from the collection.
      *
      * @param string $host The host to check for expired cookies on.
      * @param string $path The path to check for expired cookies on.
      * @return void
      */
-    protected function removeExpiredCookies($host, $path)
+    protected function removeExpiredCookies(string $host, string $path): void
     {
         $time = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $hostPattern = '/' . preg_quote($host, '/') . '$/';
 
         foreach ($this->cookies as $i => $cookie) {
-            $expired = $cookie->isExpired($time);
-            $pathMatches = strpos($path, $cookie->getPath()) === 0;
+            if (!$cookie->isExpired($time)) {
+                continue;
+            }
+            $pathMatches = str_starts_with($path, $cookie->getPath());
             $hostMatches = preg_match($hostPattern, $cookie->getDomain());
-            if ($pathMatches && $hostMatches && $expired) {
+            if ($pathMatches && $hostMatches) {
                 unset($this->cookies[$i]);
             }
         }

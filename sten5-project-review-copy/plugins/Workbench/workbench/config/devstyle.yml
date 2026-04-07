@@ -1,0 +1,12 @@
+name: "CakePHP5 Modular Minimalism"
+principles:
+  - "Thin controllers, logic in Services"
+  - "Prefer Cake conventions (Tables/Entities/Behaviors/Cells/Components)"
+  - "Bootstrap5 + data-attribute configs"
+  - "jQuery global delegation, minimal custom JS"
+testing_policy:
+  - "Every proposal must include at least 1 Postman scenario"
+  - "UI flows get Cypress smoke tests"
+layering:
+  allowed_layers: [ui, controller, service, domain, data, infra]
+access_levels: [public, internal, admin, system]

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -17,14 +19,18 @@ namespace Cake\Collection\Iterator;
 use ArrayIterator;
 use Cake\Collection\Collection;
 use Cake\Collection\CollectionInterface;
+use Iterator;
+use Traversable;
 
 /**
  * Creates an iterator from another iterator that will modify each of the values
  * by converting them using a callback function.
+ *
+ * @template TKey
+ * @extends \Cake\Collection\Collection<TKey, mixed>
  */
 class ReplaceIterator extends Collection
 {
-
     /**
      * The callback function to be used to transform values
      *
@@ -35,9 +41,9 @@ class ReplaceIterator extends Collection
     /**
      * A reference to the internal iterator this object is wrapping.
      *
-     * @var \Iterator
+     * @var \Traversable
      */
-    protected $_innerIterator;
+    protected Traversable $_innerIterator;
 
     /**
      * Creates an iterator from another iterator that will modify each of the values
@@ -47,10 +53,10 @@ class ReplaceIterator extends Collection
      * in the current iteration, the key of the element and the passed $items iterator
      * as arguments, in that order.
      *
-     * @param array|\Traversable $items The items to be filtered.
+     * @param iterable<TKey, mixed> $items The items to be filtered.
      * @param callable $callback Callback.
      */
-    public function __construct($items, callable $callback)
+    public function __construct(iterable $items, callable $callback)
     {
         $this->_callback = $callback;
         parent::__construct($items);
@@ -63,22 +69,15 @@ class ReplaceIterator extends Collection
      *
      * @return mixed
      */
-    public function current()
+    public function current(): mixed
     {
-        $callback = $this->_callback;
-
-        return $callback(parent::current(), $this->key(), $this->_innerIterator);
+        return ($this->_callback)(parent::current(), $this->key(), $this->_innerIterator);
     }
 
     /**
-     * {@inheritDoc}
-     *
-     * We perform here some strictness analysis so that the
-     * iterator logic is bypassed entirely.
-     *
-     * @return \Iterator
+     * @inheritDoc
      */
-    public function unwrap()
+    public function unwrap(): Iterator
     {
         $iterator = $this->_innerIterator;
 
@@ -86,7 +85,7 @@ class ReplaceIterator extends Collection
             $iterator = $iterator->unwrap();
         }
 
-        if (!$iterator instanceof ArrayIterator) {
+        if ($iterator::class !== ArrayIterator::class) {
             return $this;
         }
 

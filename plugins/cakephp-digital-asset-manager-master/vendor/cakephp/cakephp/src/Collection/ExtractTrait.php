@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,7 +16,8 @@
  */
 namespace Cake\Collection;
 
-use Traversable;
+use ArrayAccess;
+use Closure;
 
 /**
  * Provides utility protected methods for extracting a property or column
@@ -22,32 +25,33 @@ use Traversable;
  */
 trait ExtractTrait
 {
-
     /**
      * Returns a callable that can be used to extract a property or column from
      * an array or object based on a dot separated path.
      *
-     * @param string|callable $callback A dot separated path of column to follow
+     * @param callable|string $path A dot separated path of column to follow
      * so that the final one can be returned or a callable that will take care
      * of doing that.
-     * @return callable
+     * @return \Closure
      */
-    protected function _propertyExtractor($callback)
+    protected function _propertyExtractor(callable|string $path): Closure
     {
-        if (!is_string($callback)) {
-            return $callback;
+        if (!is_string($path)) {
+            return $path(...);
         }
 
-        $path = explode('.', $callback);
+        $parts = explode('.', $path);
 
-        if (strpos($callback, '{*}') !== false) {
-            return function ($element) use ($path) {
-                return $this->_extract($element, $path);
-            };
+        if (str_contains($path, '{*}')) {
+            return fn($element) => $this->_extract($element, $parts);
         }
 
-        return function ($element) use ($path) {
-            return $this->_simpleExtract($element, $path);
+        return function ($element) use ($parts) {
+            if (!is_array($element) && !$element instanceof ArrayAccess) {
+                return null;
+            }
+
+            return $this->_simpleExtract($element, $parts);
         };
     }
 
@@ -56,28 +60,30 @@ trait ExtractTrait
      * by iterating over the column names contained in $path.
      * It will return arrays for elements in represented with `{*}`
      *
-     * @param array|\ArrayAccess $data Data.
-     * @param array $path Path to extract from.
+     * @param \ArrayAccess<string|int, mixed>|array $data Data.
+     * @param array<string> $parts Path to extract from.
      * @return mixed
      */
-    protected function _extract($data, $path)
+    protected function _extract(ArrayAccess|array $data, array $parts): mixed
     {
         $value = null;
         $collectionTransform = false;
 
-        foreach ($path as $i => $column) {
+        foreach ($parts as $i => $column) {
             if ($column === '{*}') {
                 $collectionTransform = true;
                 continue;
             }
 
-            if ($collectionTransform &&
-                !($data instanceof Traversable || is_array($data))) {
+            if (
+                $collectionTransform &&
+                !is_iterable($data)
+            ) {
                 return null;
             }
 
             if ($collectionTransform) {
-                $rest = implode('.', array_slice($path, $i));
+                $rest = implode('.', array_slice($parts, $i));
 
                 return (new Collection($data))->extract($rest);
             }
@@ -97,14 +103,14 @@ trait ExtractTrait
      * Returns a column from $data that can be extracted
      * by iterating over the column names contained in $path
      *
-     * @param array|\ArrayAccess $data Data.
-     * @param array $path Path to extract from.
+     * @param \ArrayAccess<string|int, mixed>|array $data Data.
+     * @param array<string> $parts Path to extract from.
      * @return mixed
      */
-    protected function _simpleExtract($data, $path)
+    protected function _simpleExtract(ArrayAccess|array $data, array $parts): mixed
     {
         $value = null;
-        foreach ($path as $column) {
+        foreach ($parts as $column) {
             if (!isset($data[$column])) {
                 return null;
             }
@@ -116,20 +122,20 @@ trait ExtractTrait
     }
 
     /**
-     * Returns a callable that receives a value and will return whether or not
+     * Returns a callable that receives a value and will return whether
      * it matches certain condition.
      *
      * @param array $conditions A key-value list of conditions to match where the
      * key is the property path to get from the current item and the value is the
      * value to be compared the item with.
-     * @return callable
+     * @return \Closure
      */
-    protected function _createMatcherFilter(array $conditions)
+    protected function _createMatcherFilter(array $conditions): Closure
     {
         $matchers = [];
         foreach ($conditions as $property => $value) {
             $extractor = $this->_propertyExtractor($property);
-            $matchers[] = function ($v) use ($extractor, $value) {
+            $matchers[] = function ($v) use ($extractor, $value): bool {
                 return $extractor($v) == $value;
             };
         }

@@ -37,5 +37,4 @@ return [
     'LemonInterop' => ['optional' => true, 'routes' => true],
     'LanguageDictionary' => ['optional' => true, 'routes' => true],
     'DigitalAssetManager' => ['optional' => true, 'routes' => true],
-    'Usermgmt' => ['optional' => true, 'routes' => true],
 ];

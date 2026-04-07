@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types = 1);
 /*
  * This file is part of PharIo\Version.
  *
@@ -7,16 +7,15 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
-
 namespace PharIo\Version;
 
 use PHPUnit\Framework\TestCase;
 
 /**
- * @covers PharIo\Version\OrVersionConstraintGroup
+ * @covers \PharIo\Version\OrVersionConstraintGroup
  */
 class OrVersionConstraintGroupTest extends TestCase {
-    public function testReturnsTrueIfOneConstraintReturnsFalse() {
+    public function testReturnsTrueIfOneConstraintReturnsFalse(): void {
         $firstConstraint  = $this->createMock(VersionConstraint::class);
         $secondConstraint = $this->createMock(VersionConstraint::class);
 
@@ -33,7 +32,7 @@ class OrVersionConstraintGroupTest extends TestCase {
         $this->assertTrue($group->complies(new Version('1.0.0')));
     }
 
-    public function testReturnsTrueIfAllConstraintsReturnsTrue() {
+    public function testReturnsTrueIfAllConstraintsReturnsTrue(): void {
         $firstConstraint  = $this->createMock(VersionConstraint::class);
         $secondConstraint = $this->createMock(VersionConstraint::class);
 
@@ -46,7 +45,7 @@ class OrVersionConstraintGroupTest extends TestCase {
         $this->assertTrue($group->complies(new Version('1.0.0')));
     }
 
-    public function testReturnsFalseIfAllConstraintsReturnsFalse() {
+    public function testReturnsFalseIfAllConstraintsReturnsFalse(): void {
         $firstConstraint  = $this->createMock(VersionConstraint::class);
         $secondConstraint = $this->createMock(VersionConstraint::class);
 

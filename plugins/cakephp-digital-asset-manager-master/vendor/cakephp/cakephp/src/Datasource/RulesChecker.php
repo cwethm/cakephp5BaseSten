@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -14,6 +16,7 @@
  */
 namespace Cake\Datasource;
 
+use Cake\Core\Exception\CakeException;
 use InvalidArgumentException;
 
 /**
@@ -27,8 +30,8 @@ use InvalidArgumentException;
  *
  * ### Adding rules
  *
- * Rules must be callable objects that return true/false depending on whether or
- * not the rule has been satisfied. You can use RulesChecker::add(), RulesChecker::addCreate(),
+ * Rules must be callable objects that return true/false depending on whether
+ * the rule has been satisfied. You can use RulesChecker::add(), RulesChecker::addCreate(),
  * RulesChecker::addUpdate() and RulesChecker::addDelete to add rules to a checker.
  *
  * ### Running checks
@@ -44,77 +47,77 @@ class RulesChecker
      *
      * @var string
      */
-    const CREATE = 'create';
+    public const CREATE = 'create';
 
     /**
      * Indicates that the checking rules to apply are those used for updating entities
      *
      * @var string
      */
-    const UPDATE = 'update';
+    public const UPDATE = 'update';
 
     /**
      * Indicates that the checking rules to apply are those used for deleting entities
      *
      * @var string
      */
-    const DELETE = 'delete';
+    public const DELETE = 'delete';
 
     /**
      * The list of rules to be checked on both create and update operations
      *
-     * @var callable[]
+     * @var array<\Cake\Datasource\RuleInvoker>
      */
-    protected $_rules = [];
+    protected array $_rules = [];
 
     /**
      * The list of rules to check during create operations
      *
-     * @var callable[]
+     * @var array<\Cake\Datasource\RuleInvoker>
      */
-    protected $_createRules = [];
+    protected array $_createRules = [];
 
     /**
      * The list of rules to check during update operations
      *
-     * @var callable[]
+     * @var array<\Cake\Datasource\RuleInvoker>
      */
-    protected $_updateRules = [];
+    protected array $_updateRules = [];
 
     /**
      * The list of rules to check during delete operations
      *
-     * @var callable[]
+     * @var array<\Cake\Datasource\RuleInvoker>
      */
-    protected $_deleteRules = [];
+    protected array $_deleteRules = [];
 
     /**
      * List of options to pass to every callable rule
      *
      * @var array
      */
-    protected $_options = [];
+    protected array $_options = [];
 
     /**
-     * Whether or not to use I18n functions for translating default error messages
+     * Whether to use I18n functions for translating default error messages
      *
      * @var bool
      */
-    protected $_useI18n = false;
+    protected bool $_useI18n = false;
 
     /**
      * Constructor. Takes the options to be passed to all rules.
      *
-     * @param array $options The options to pass to every rule
+     * @param array<string, mixed> $options The options to pass to every rule
      */
     public function __construct(array $options = [])
     {
         $this->_options = $options;
-        $this->_useI18n = function_exists('__d');
+        $this->_useI18n = function_exists('\Cake\I18n\__d');
     }
 
     /**
-     * Adds a rule that will be applied to the entity both on create and update
+     * Adds a rule that will be applied to the entity on create, update and delete
      * operations.
      *
      * ### Options
@@ -127,14 +130,34 @@ class RulesChecker
      *
      * @param callable $rule A callable function or object that will return whether
      * the entity is valid or not.
-     * @param string|null $name The alias for a rule.
-     * @param array $options List of extra options to pass to the rule callable as
+     * @param array|string|null $name The alias for a rule, or an array of options.
+     * @param array<string, mixed> $options List of extra options to pass to the rule callable as
      * second argument.
      * @return $this
+     * @throws \Cake\Core\Exception\CakeException If a rule with the same name already exists
      */
-    public function add(callable $rule, $name = null, array $options = [])
+    public function add(callable $rule, array|string|null $name = null, array $options = [])
     {
-        $this->_rules[] = $this->_addError($rule, $name, $options);
+        if (is_string($name)) {
+            $this->checkName($name, $this->_rules);
+            $this->_rules[$name] = $this->_addError($rule, $name, $options);
+        } else {
+            $this->_rules[] = $this->_addError($rule, $name, $options);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Removes a rule from the set.
+     *
+     * @param string $name The name of the rule to remove.
+     * @return $this
+     * @since 5.1.0
+     */
+    public function remove(string $name)
+    {
+        unset($this->_rules[$name]);
 
         return $this;
     }
@@ -152,14 +175,34 @@ class RulesChecker
      *
      * @param callable $rule A callable function or object that will return whether
      * the entity is valid or not.
-     * @param string|null $name The alias for a rule.
-     * @param array $options List of extra options to pass to the rule callable as
+     * @param array|string|null $name The alias for a rule or an array of options.
+     * @param array<string, mixed> $options List of extra options to pass to the rule callable as
      * second argument.
      * @return $this
+     * @throws \Cake\Core\Exception\CakeException If a rule with the same name already exists
      */
-    public function addCreate(callable $rule, $name = null, array $options = [])
+    public function addCreate(callable $rule, array|string|null $name = null, array $options = [])
     {
-        $this->_createRules[] = $this->_addError($rule, $name, $options);
+        if (is_string($name)) {
+            $this->checkName($name, $this->_createRules);
+            $this->_createRules[$name] = $this->_addError($rule, $name, $options);
+        } else {
+            $this->_createRules[] = $this->_addError($rule, $name, $options);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Removes a rule from the create set.
+     *
+     * @param string $name The name of the rule to remove.
+     * @return $this
+     * @since 5.1.0
+     */
+    public function removeCreate(string $name)
+    {
+        unset($this->_createRules[$name]);
 
         return $this;
     }
@@ -177,14 +220,34 @@ class RulesChecker
      *
      * @param callable $rule A callable function or object that will return whether
      * the entity is valid or not.
-     * @param string|null $name The alias for a rule.
-     * @param array $options List of extra options to pass to the rule callable as
+     * @param array|string|null $name The alias for a rule, or an array of options.
+     * @param array<string, mixed> $options List of extra options to pass to the rule callable as
      * second argument.
      * @return $this
+     * @throws \Cake\Core\Exception\CakeException If a rule with the same name already exists
      */
-    public function addUpdate(callable $rule, $name = null, array $options = [])
+    public function addUpdate(callable $rule, array|string|null $name = null, array $options = [])
     {
-        $this->_updateRules[] = $this->_addError($rule, $name, $options);
+        if (is_string($name)) {
+            $this->checkName($name, $this->_updateRules);
+            $this->_updateRules[$name] = $this->_addError($rule, $name, $options);
+        } else {
+            $this->_updateRules[] = $this->_addError($rule, $name, $options);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Removes a rule from the update set.
+     *
+     * @param string $name The name of the rule to remove.
+     * @return $this
+     * @since 5.1.0
+     */
+    public function removeUpdate(string $name)
+    {
+        unset($this->_updateRules[$name]);
 
         return $this;
     }
@@ -202,14 +265,34 @@ class RulesChecker
      *
      * @param callable $rule A callable function or object that will return whether
      * the entity is valid or not.
-     * @param string|null $name The alias for a rule.
-     * @param array $options List of extra options to pass to the rule callable as
+     * @param array|string|null $name The alias for a rule, or an array of options.
+     * @param array<string, mixed> $options List of extra options to pass to the rule callable as
      * second argument.
      * @return $this
+     * @throws \Cake\Core\Exception\CakeException If a rule with the same name already exists
      */
-    public function addDelete(callable $rule, $name = null, array $options = [])
+    public function addDelete(callable $rule, array|string|null $name = null, array $options = [])
     {
-        $this->_deleteRules[] = $this->_addError($rule, $name, $options);
+        if (is_string($name)) {
+            $this->checkName($name, $this->_deleteRules);
+            $this->_deleteRules[$name] = $this->_addError($rule, $name, $options);
+        } else {
+            $this->_deleteRules[] = $this->_addError($rule, $name, $options);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Removes a rule from the delete set.
+     *
+     * @param string $name The name of the rule to remove.
+     * @return $this
+     * @since 5.1.0
+     */
+    public function removeDelete(string $name)
+    {
+        unset($this->_deleteRules[$name]);
 
         return $this;
     }
@@ -221,25 +304,18 @@ class RulesChecker
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to check for validity.
      * @param string $mode Either 'create, 'update' or 'delete'.
-     * @param array $options Extra options to pass to checker functions.
+     * @param array<string, mixed> $options Extra options to pass to checker functions.
      * @return bool
      * @throws \InvalidArgumentException if an invalid mode is passed.
      */
-    public function check(EntityInterface $entity, $mode, array $options = [])
+    public function check(EntityInterface $entity, string $mode, array $options = []): bool
     {
-        if ($mode === self::CREATE) {
-            return $this->checkCreate($entity, $options);
-        }
-
-        if ($mode === self::UPDATE) {
-            return $this->checkUpdate($entity, $options);
-        }
-
-        if ($mode === self::DELETE) {
-            return $this->checkDelete($entity, $options);
-        }
-
-        throw new InvalidArgumentException('Wrong checking mode: ' . $mode);
+        return match ($mode) {
+            self::CREATE => $this->checkCreate($entity, $options),
+            self::UPDATE => $this->checkUpdate($entity, $options),
+            self::DELETE => $this->checkDelete($entity, $options),
+            default => throw new InvalidArgumentException('Wrong checking mode: ' . $mode),
+        };
     }
 
     /**
@@ -247,12 +323,16 @@ class RulesChecker
      * of them pass. The rules selected will be only those specified to be run on 'create'
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to check for validity.
-     * @param array $options Extra options to pass to checker functions.
+     * @param array<string, mixed> $options Extra options to pass to checker functions.
      * @return bool
      */
-    public function checkCreate(EntityInterface $entity, array $options = [])
+    public function checkCreate(EntityInterface $entity, array $options = []): bool
     {
-        return $this->_checkRules($entity, $options, array_merge($this->_rules, $this->_createRules));
+        return $this->_checkRules(
+            $entity,
+            $options,
+            array_merge(array_values($this->_rules), array_values($this->_createRules)),
+        );
     }
 
     /**
@@ -260,12 +340,16 @@ class RulesChecker
      * of them pass. The rules selected will be only those specified to be run on 'update'
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to check for validity.
-     * @param array $options Extra options to pass to checker functions.
+     * @param array<string, mixed> $options Extra options to pass to checker functions.
      * @return bool
      */
-    public function checkUpdate(EntityInterface $entity, array $options = [])
+    public function checkUpdate(EntityInterface $entity, array $options = []): bool
     {
-        return $this->_checkRules($entity, $options, array_merge($this->_rules, $this->_updateRules));
+        return $this->_checkRules(
+            $entity,
+            $options,
+            array_merge(array_values($this->_rules), array_values($this->_updateRules)),
+        );
     }
 
     /**
@@ -273,10 +357,10 @@ class RulesChecker
      * of them pass. The rules selected will be only those specified to be run on 'delete'
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to check for validity.
-     * @param array $options Extra options to pass to checker functions.
+     * @param array<string, mixed> $options Extra options to pass to checker functions.
      * @return bool
      */
-    public function checkDelete(EntityInterface $entity, array $options = [])
+    public function checkDelete(EntityInterface $entity, array $options = []): bool
     {
         return $this->_checkRules($entity, $options, $this->_deleteRules);
     }
@@ -286,11 +370,11 @@ class RulesChecker
      * iterates an array containing the rules to be checked and checks them all.
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity to check for validity.
-     * @param array $options Extra options to pass to checker functions.
-     * @param array $rules The list of rules that must be checked.
+     * @param array<string, mixed> $options Extra options to pass to checker functions.
+     * @param array<\Cake\Datasource\RuleInvoker> $rules The list of rules that must be checked.
      * @return bool
      */
-    protected function _checkRules(EntityInterface $entity, array $options = [], array $rules = [])
+    protected function _checkRules(EntityInterface $entity, array $options = [], array $rules = []): bool
     {
         $success = true;
         $options += $this->_options;
@@ -306,11 +390,11 @@ class RulesChecker
      * property in the entity is marked as invalid.
      *
      * @param callable $rule The rule to decorate
-     * @param string $name The alias for a rule.
-     * @param array $options The options containing the error message and field.
-     * @return callable
+     * @param array|string|null $name The alias for a rule or an array of options
+     * @param array<string, mixed> $options The options containing the error message and field.
+     * @return \Cake\Datasource\RuleInvoker
      */
-    protected function _addError($rule, $name, $options)
+    protected function _addError(callable $rule, array|string|null $name = null, array $options = []): RuleInvoker
     {
         if (is_array($name)) {
             $options = $name;
@@ -324,5 +408,20 @@ class RulesChecker
         }
 
         return $rule;
+    }
+
+    /**
+     * Checks that a rule with the same name doesn't already exist
+     *
+     * @param string $name The name to check
+     * @param array<\Cake\Datasource\RuleInvoker> $rules The rules array to check
+     * @return void
+     * @throws \Cake\Core\Exception\CakeException
+     */
+    protected function checkName(string $name, array $rules): void
+    {
+        if (array_key_exists($name, $rules)) {
+            throw new CakeException('A rule with the same name already exists');
+        }
     }
 }

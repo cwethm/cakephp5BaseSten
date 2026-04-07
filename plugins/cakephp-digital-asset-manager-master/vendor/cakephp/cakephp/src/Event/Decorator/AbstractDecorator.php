@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -19,26 +21,25 @@ namespace Cake\Event\Decorator;
  */
 abstract class AbstractDecorator
 {
-
     /**
      * Callable
      *
      * @var callable
      */
-    protected $_callable;
+    protected mixed $_callable;
 
     /**
      * Decorator options
      *
      * @var array
      */
-    protected $_options = [];
+    protected array $_options = [];
 
     /**
      * Constructor.
      *
      * @param callable $callable Callable.
-     * @param array $options Decorator options.
+     * @param array<string, mixed> $options Decorator options.
      */
     public function __construct(callable $callable, array $options = [])
     {
@@ -50,11 +51,12 @@ abstract class AbstractDecorator
      * Invoke
      *
      * @link https://secure.php.net/manual/en/language.oop5.magic.php#object.invoke
+     * @param mixed ...$args Arguments for the callable.
      * @return mixed
      */
-    public function __invoke()
+    public function __invoke(mixed ...$args): mixed
     {
-        return $this->_call(func_get_args());
+        return $this->_call($args);
     }
 
     /**
@@ -63,7 +65,7 @@ abstract class AbstractDecorator
      * @param array $args Arguments for the callable.
      * @return mixed
      */
-    protected function _call($args)
+    protected function _call(array $args): mixed
     {
         $callable = $this->_callable;
 

@@ -1,13 +1,14 @@
 # CakePHP Chronos
 
-[![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.txt)
-[![Build Status](https://img.shields.io/travis/cakephp/chronos/master.svg?style=flat-square)](https://travis-ci.org/cakephp/chronos)
-[![Coverage Status](https://img.shields.io/coveralls/cakephp/chronos/master.svg?style=flat-square)](https://coveralls.io/r/cakephp/chronos?branch=master)
-[![Total Downloads](https://img.shields.io/packagist/dt/cakephp/chronos.svg?style=flat-square)](https://packagist.org/packages/cakephp/chronos)
+![Build Status](https://github.com/cakephp/chronos/actions/workflows/ci.yml/badge.svg?branch=master)
+[![Latest Stable Version](https://img.shields.io/github/v/release/cakephp/chronos?sort=semver&style=flat-square)](https://packagist.org/packages/cakephp/chronos)
+[![Total Downloads](https://img.shields.io/packagist/dt/cakephp/chronos?style=flat-square)](https://packagist.org/packages/cakephp/chronos/stats)
+[![Code Coverage](https://img.shields.io/coveralls/cakephp/chronos/master.svg?style=flat-square)](https://coveralls.io/r/cakephp/chronos?branch=master)
+[![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE)
 
-Chronos aims to be a drop-in replacement for `nesbot/carbon`. It focuses on providing
-immutable date/datetime objects. Immutable objects help ensure that datetime objects
-aren't accidentally modified keeping data more predictable.
+Chronos focuses on providing immutable date/datetime objects.
+Immutable objects help ensure that datetime objects aren't accidentally
+ modified, keeping data more predictable.
 
 # Installation
 
@@ -17,7 +18,9 @@ Installing with composer:
 $ composer require cakephp/chronos
 ```
 
-You can then use Chronos:
+For details on the (minimum/maximum) PHP version see [version map](https://github.com/cakephp/chronos/wiki#version-map).
+
+# Usage
 
 ```php
 <?php
@@ -30,49 +33,10 @@ printf("Now: %s", Chronos::now());
 
 # Differences with nesbot/carbon
 
-The biggest and main difference is that `Chronos` extends `DateTimeImmutable` instead of `DateTime`.
-Immutability for date values has proven to be a great way of avoiding bugs and reduce the amount of code,
-since developers don't have to manually copy the instance every time they need a change.
+Chronos was originally compatible with Carbon but has diverged and no longer
+extends the PHP DateTime and DateTimeImmutable classes.
 
-Another important feature it offers is the `Date` class, which is used for representing dates without time (calendar dates).
-Any time method called on this type of object is basically a no-op.
-
-A minor but still noticeable difference is that `Chronos` has no external dependencies, it is completely standalone.
-
-Finally, Chronos is faster than Carbon as it has been optimized for the creation of hundreds of instances with minimal
-overhead.
-
-Chronos also strives for HHVM compatibility, this library can be used safely with HHVM 3.11.
-
-# Migrating from Carbon
-
-
-First add `cakephp/chronos` to your `composer.json`:
-
-```shell
-php composer.phar require cakephp/chronos
-```
-
-By default Chronos includes a compatibility script that creates aliases for the
-relevant Carbon classes.  This will let most applications upgrade with very
-little effort. If you'd like to permanently update your code, you will
-need to update imports and typehints. Assuming `src` contains the files you
-want to migrate, we could use the following to update files:
-
-```
-# Replace imports
-find ./src -type f -exec sed -i '' 's/use Carbon\\CarbonInterval/use Cake\\Chronos\\ChronosInterval/g' {} \;
-find ./src -type f -exec sed -i '' 's/use Carbon\\Carbon/use Cake\\Chronos\\Chronos/g' {} \;
-
-# Replace typehints and extensions
-find ./src -type f -exec sed -i '' 's/CarbonInterval/ChronosInterval/g' {} \;
-find ./src -type f -exec sed -i '' 's/Carbon/Chronos/g' {} \;
-```
-
-At this point your code should mostly work as it did before. The biggest
-difference is that Chronos instances are immutable.
-
-## Immutable Object Changes
+# Immutable Object Changes
 
 Immutable objects have a number of advantages:
 
@@ -92,42 +56,18 @@ $date = new Chronos('2015-10-21 16:29:00');
 $date = $date->modify('+2 hours');
 ```
 
-## Getting Mutable Objects
-
-In the case that you need a mutable instance you can get one:
-
-```php
-$time = new Chronos('2015-10-21 16:29:00');
-$mutable = $time->toMutable();
-
-$date = new Date('2015-10-21');
-$mutable = $date->toMutable();
-```
-
-## Converting Mutable Objects into Immutable ones.
-
-If you have a mutable object and want an immutable variant you can do the following:
-
-```php
-$time = new MutableDateTime('2015-10-21 16:29:00');
-$fixed = $time->toImmutable();
-
-$date = new MutableDate('2015-10-21');
-$fixed = $date->toImmutable();
-```
-
 # Calendar Dates
 
-PHP only offers datetime objects as part of the native extensions. Chronos
-adds a number of conveniences to the traditional DateTime object and introduces
-a `Date` object. `Date` instances offer compatibility with the `ChronosInterface`, but
-have their time & timezone frozen to `00:00:00 UTC`. This makes them ideal when working with
+PHP only offers datetime objects as part of the native extensions. Chronos adds
+a number of conveniences to the traditional DateTime object and introduces
+a `ChronosDate` object. `ChronosDate` instances their time frozen to `00:00:00` and the timezone
+set to the server default timezone. This makes them ideal when working with
 calendar dates as the time components will always match.
 
 ```php
-use Cake\Chronos\Date;
+use Cake\Chronos\ChronosDate;
 
-$today = new Date();
+$today = new ChronosDate();
 echo $today;
 // Outputs '2015-10-21'
 
@@ -135,13 +75,70 @@ echo $today->modify('+3 hours');
 // Outputs '2015-10-21'
 ```
 
-Like instances of `Chronos`, `Date` objects are also *immutable*. The `MutableDate` class provides
-a mutable variant of `Date`.
+Like instances of `Chronos`, `ChronosDate` objects are also *immutable*.
+
+# Time-only Values
+
+When you need to work with just times (without dates), use `ChronosTime`:
+
+```php
+use Cake\Chronos\ChronosTime;
+
+$time = new ChronosTime('14:30:00');
+echo $time->format('g:i A'); // 2:30 PM
+
+// Create from components
+$time = ChronosTime::create(14, 30, 0);
+
+// Arithmetic
+$later = $time->addHours(2)->addMinutes(15);
+```
+
+`ChronosTime` is useful for recurring schedules, business hours, or any scenario
+where the date is irrelevant.
+
+# Testing with Chronos
+
+Chronos provides `setTestNow()` to freeze time during testing:
+
+```php
+use Cake\Chronos\Chronos;
+
+// Freeze time for predictable tests
+Chronos::setTestNow('2024-01-15 10:00:00');
+
+$now = Chronos::now(); // Always 2024-01-15 10:00:00
+
+// Reset to real time
+Chronos::setTestNow(null);
+```
+
+# PSR-20 Clock Interface
+
+For dependency injection, use `ClockFactory` which implements PSR-20:
+
+```php
+use Cake\Chronos\ClockFactory;
+
+$clock = new ClockFactory('UTC');
+$now = $clock->now(); // Returns Chronos instance
+
+// In your service
+class OrderService
+{
+    public function __construct(private ClockInterface $clock) {}
+
+    public function createOrder(): Order
+    {
+        return new Order(createdAt: $this->clock->now());
+    }
+}
+```
 
 # Documentation
 
-A more descriptive documentation can be found at [book.cakephp.org/3.0/en/chronos.html](http://book.cakephp.org/3.0/en/chronos.html).
+A more descriptive documentation can be found at [book.cakephp.org/chronos/3/](https://book.cakephp.org/chronos/3/).
 
 # API Documentation
 
-API documentation can be found on [api.cakephp.org/chronos](http://api.cakephp.org/chronos).
+API documentation can be found on [api.cakephp.org/chronos](https://api.cakephp.org/chronos).

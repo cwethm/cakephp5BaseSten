@@ -1,0 +1,196 @@
+<?php
+declare(strict_types=1);
+
+namespace {{namespace}};
+
+use Cake\TestSuite\TestCase;
+use {{target_namespace}}\{{target_class}};
+
+/**
+ * {{class_prefix}}ColumnRenderTest
+ *
+ * Tests column rendering behavior of {{target_class}} UI primitive.
+ * Ensures columns render correctly with proper formatting and data.
+ */
+class {{class_prefix}}ColumnRenderTest extends TestCase
+{
+    /**
+     * Test that {{target_class}} renders basic columns correctly.
+     */
+    public function testBasicColumnRendering(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'name' => ['title' => 'Name'],
+                'email' => ['title' => 'Email'],
+            ],
+            'data' => [
+                ['id' => 1, 'name' => 'John Doe', 'email' => 'john@example.com'],
+                ['id' => 2, 'name' => 'Jane Smith', 'email' => 'jane@example.com'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Column headers should be present
+        $this->assertStringContainsString('ID', $result);
+        $this->assertStringContainsString('Name', $result);
+        $this->assertStringContainsString('Email', $result);
+        
+        // Assert - Data should be present
+        $this->assertStringContainsString('John Doe', $result);
+        $this->assertStringContainsString('jane@example.com', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles empty column definitions.
+     */
+    public function testEmptyColumns(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [],
+            'data' => [],
+        ];
+
+        // Act & Assert
+        $this->assertNotEmpty($helper->render($data));
+        $this->assertIsString($helper->render($data));
+    }
+
+    /**
+     * Test that {{target_class}} renders custom column formatters.
+     */
+    public function testCustomColumnFormatters(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'status' => [
+                    'title' => 'Status',
+                    'formatter' => 'badge',
+                ],
+                'created' => [
+                    'title' => 'Created',
+                    'formatter' => 'date',
+                ],
+            ],
+            'data' => [
+                ['status' => 'active', 'created' => '2024-01-15'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Formatted content should be present
+        $this->assertStringContainsString('active', $result);
+        $this->assertStringContainsString('2024-01-15', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles missing column data gracefully.
+     */
+    public function testMissingColumnData(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID'],
+                'name' => ['title' => 'Name'],
+                'missing' => ['title' => 'Missing'],
+            ],
+            'data' => [
+                ['id' => 1, 'name' => 'John Doe'], // missing column not present
+            ],
+        ];
+
+        // Act & Assert
+        $this->assertNotEmpty($helper->render($data));
+        $this->assertIsString($helper->render($data));
+    }
+
+    /**
+     * Test that {{target_class}} respects column visibility settings.
+     */
+    public function testColumnVisibility(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'id' => ['title' => 'ID', 'visible' => true],
+                'name' => ['title' => 'Name', 'visible' => true],
+                'hidden' => ['title' => 'Hidden', 'visible' => false],
+            ],
+            'data' => [
+                ['id' => 1, 'name' => 'John', 'hidden' => 'secret'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Visible columns should be present, hidden should not
+        $this->assertStringContainsString('ID', $result);
+        $this->assertStringContainsString('Name', $result);
+        $this->assertStringNotContainsString('Hidden', $result);
+        $this->assertStringNotContainsString('secret', $result);
+    }
+
+    /**
+     * Test that {{target_class}} escapes column content properly.
+     */
+    public function testColumnContentEscaping(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'name' => ['title' => 'Name'],
+            ],
+            'data' => [
+                ['name' => '<script>alert("xss")</script>'],
+            ],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Script tag should be escaped
+        $this->assertStringNotContainsString('<script>', $result);
+        $this->assertStringContainsString('&lt;script&gt;', $result);
+    }
+
+    /**
+     * Test that {{target_class}} handles column sorting indicators.
+     */
+    public function testColumnSortingIndicators(): void
+    {
+        // Arrange
+        $helper = new {{target_class}}();
+        $data = [
+            'columns' => [
+                'name' => ['title' => 'Name', 'sortable' => true],
+                'email' => ['title' => 'Email', 'sortable' => false],
+            ],
+            'data' => [
+                ['name' => 'John', 'email' => 'john@example.com'],
+            ],
+            'sort' => ['field' => 'name', 'direction' => 'asc'],
+        ];
+
+        // Act
+        $result = $helper->render($data);
+
+        // Assert - Sorting indicators should be present for sortable columns
+        $this->assertStringContainsString('sort', strtolower($result));
+    }
+}

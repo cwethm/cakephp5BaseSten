@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
  * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
@@ -15,8 +17,7 @@
 namespace Cake\Database\Schema;
 
 use Cake\Database\Connection;
-use Cake\Database\Exception;
-use Cake\Database\Type;
+use Cake\Database\Exception\DatabaseException;
 
 /**
  * Represents a single table in a database schema.
@@ -31,95 +32,94 @@ use Cake\Database\Type;
  */
 class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
 {
-
     /**
      * The name of the table
      *
      * @var string
      */
-    protected $_table;
+    protected string $_table;
 
     /**
      * Columns in the table.
      *
-     * @var array
+     * @var array<string, \Cake\Database\Schema\Column>
      */
-    protected $_columns = [];
+    protected array $_columns = [];
 
     /**
      * A map with columns to types
      *
-     * @var array
+     * @var array<string, string>
      */
-    protected $_typeMap = [];
+    protected array $_typeMap = [];
 
     /**
      * Indexes in the table.
      *
-     * @var array
+     * @var array<string, \Cake\Database\Schema\Index>
      */
-    protected $_indexes = [];
+    protected array $_indexes = [];
 
     /**
      * Constraints in the table.
      *
-     * @var array
+     * @var array<string, \Cake\Database\Schema\Constraint>
      */
-    protected $_constraints = [];
+    protected array $_constraints = [];
 
     /**
      * Options for the table.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_options = [];
+    protected array $_options = [];
 
     /**
-     * Whether or not the table is temporary
+     * Whether the table is temporary
      *
      * @var bool
      */
-    protected $_temporary = false;
+    protected bool $_temporary = false;
 
     /**
      * Column length when using a `tiny` column type
      *
      * @var int
      */
-    const LENGTH_TINY = 255;
+    public const LENGTH_TINY = 255;
 
     /**
      * Column length when using a `medium` column type
      *
      * @var int
      */
-    const LENGTH_MEDIUM = 16777215;
+    public const LENGTH_MEDIUM = 16777215;
 
     /**
      * Column length when using a `long` column type
      *
      * @var int
      */
-    const LENGTH_LONG = 4294967295;
+    public const LENGTH_LONG = 4294967295;
 
     /**
      * Valid column length that can be used with text type columns
      *
-     * @var array
+     * @var array<string, int>
      */
-    public static $columnLengths = [
+    public static array $columnLengths = [
         'tiny' => self::LENGTH_TINY,
         'medium' => self::LENGTH_MEDIUM,
-        'long' => self::LENGTH_LONG
+        'long' => self::LENGTH_LONG,
     ];
 
     /**
      * The valid keys that can be used in a column
      * definition.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected static $_columnKeys = [
+    protected static array $_columnKeys = [
         'type' => null,
         'baseType' => null,
         'length' => null,
@@ -132,29 +132,38 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     /**
      * Additional type specific properties.
      *
-     * @var array
+     * @var array<string, array<string, mixed>>
      */
-    protected static $_columnExtras = [
+    protected static array $_columnExtras = [
         'string' => [
-            'fixed' => null,
+            'collate' => null,
+        ],
+        'char' => [
             'collate' => null,
         ],
         'text' => [
             'collate' => null,
         ],
+        'uuid' => [
+            'collate' => null,
+        ],
         'tinyinteger' => [
             'unsigned' => null,
+            'autoIncrement' => null,
         ],
         'smallinteger' => [
             'unsigned' => null,
+            'autoIncrement' => null,
         ],
         'integer' => [
             'unsigned' => null,
             'autoIncrement' => null,
+            'generated' => null,
         ],
         'biginteger' => [
             'unsigned' => null,
             'autoIncrement' => null,
+            'generated' => null,
         ],
         'decimal' => [
             'unsigned' => null,
@@ -162,29 +171,63 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         'float' => [
             'unsigned' => null,
         ],
+        'geometry' => [
+            'srid' => null,
+        ],
+        'point' => [
+            'srid' => null,
+        ],
+        'linestring' => [
+            'srid' => null,
+        ],
+        'polygon' => [
+            'srid' => null,
+        ],
+        'datetime' => [
+            'onUpdate' => null,
+        ],
+        'datetimefractional' => [
+            'onUpdate' => null,
+        ],
+        'timestamp' => [
+            'onUpdate' => null,
+        ],
+        'timestampfractional' => [
+            'onUpdate' => null,
+        ],
+        'timestamptimezone' => [
+            'onUpdate' => null,
+        ],
+        'binary' => [
+            'fixed' => null,
+        ],
     ];
 
     /**
      * The valid keys that can be used in an index
      * definition.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected static $_indexKeys = [
+    protected static array $_indexKeys = [
         'type' => null,
         'columns' => [],
         'length' => [],
         'references' => [],
+        'include' => null,
         'update' => 'restrict',
         'delete' => 'restrict',
+        'constraint' => null,
+        'deferrable' => null,
+        'expression' => null,
     ];
 
     /**
      * Names of the valid index types.
      *
-     * @var array
+     * @var array<string>
      */
-    protected static $_validIndexTypes = [
+    protected static array $_validIndexTypes = [
         self::INDEX_INDEX,
         self::INDEX_FULLTEXT,
     ];
@@ -192,20 +235,21 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     /**
      * Names of the valid constraint types.
      *
-     * @var array
+     * @var array<string>
      */
-    protected static $_validConstraintTypes = [
+    protected static array $_validConstraintTypes = [
         self::CONSTRAINT_PRIMARY,
         self::CONSTRAINT_UNIQUE,
         self::CONSTRAINT_FOREIGN,
+        self::CONSTRAINT_CHECK,
     ];
 
     /**
      * Names of the valid foreign key actions.
      *
-     * @var array
+     * @var array<string>
      */
-    protected static $_validForeignKeyActions = [
+    protected static array $_validForeignKeyActions = [
         self::ACTION_CASCADE,
         self::ACTION_SET_NULL,
         self::ACTION_SET_DEFAULT,
@@ -218,78 +262,85 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
      *
      * @var string
      */
-    const CONSTRAINT_PRIMARY = 'primary';
+    public const CONSTRAINT_PRIMARY = 'primary';
 
     /**
      * Unique constraint type
      *
      * @var string
      */
-    const CONSTRAINT_UNIQUE = 'unique';
+    public const CONSTRAINT_UNIQUE = 'unique';
 
     /**
      * Foreign constraint type
      *
      * @var string
      */
-    const CONSTRAINT_FOREIGN = 'foreign';
+    public const CONSTRAINT_FOREIGN = 'foreign';
+
+    /**
+     * check constraint type
+     *
+     * @var string
+     */
+    public const CONSTRAINT_CHECK = 'check';
 
     /**
      * Index - index type
      *
      * @var string
      */
-    const INDEX_INDEX = 'index';
+    public const INDEX_INDEX = Index ::INDEX;
 
     /**
      * Fulltext index type
      *
      * @var string
      */
-    const INDEX_FULLTEXT = 'fulltext';
+    public const INDEX_FULLTEXT = Index::FULLTEXT;
 
     /**
      * Foreign key cascade action
      *
      * @var string
      */
-    const ACTION_CASCADE = 'cascade';
+    public const ACTION_CASCADE = ForeignKey::CASCADE;
 
     /**
      * Foreign key set null action
      *
      * @var string
      */
-    const ACTION_SET_NULL = 'setNull';
+    public const ACTION_SET_NULL = ForeignKey::SET_NULL;
 
     /**
      * Foreign key no action
      *
      * @var string
      */
-    const ACTION_NO_ACTION = 'noAction';
+    public const ACTION_NO_ACTION = ForeignKey::NO_ACTION;
 
     /**
      * Foreign key restrict action
      *
      * @var string
      */
-    const ACTION_RESTRICT = 'restrict';
+    public const ACTION_RESTRICT = ForeignKey::RESTRICT;
 
     /**
      * Foreign key restrict default
      *
      * @var string
      */
-    const ACTION_SET_DEFAULT = 'setDefault';
+    public const ACTION_SET_DEFAULT = ForeignKey::SET_DEFAULT;
 
     /**
      * Constructor.
      *
      * @param string $table The table name.
-     * @param array $columns The list of columns for the schema.
+     * @param array<string, array|string> $columns The list of columns for the schema.
      */
-    public function __construct($table, array $columns = [])
+    public function __construct(string $table, array $columns = [])
     {
         $this->_table = $table;
         foreach ($columns as $field => $definition) {
@@ -298,17 +349,17 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function name()
+    public function name(): string
     {
         return $this->_table;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function addColumn($name, $attrs)
+    public function addColumn(string $name, array|string $attrs)
     {
         if (is_string($attrs)) {
             $attrs = ['type' => $attrs];
@@ -317,17 +368,44 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         if (isset(static::$_columnExtras[$attrs['type']])) {
             $valid += static::$_columnExtras[$attrs['type']];
         }
+
         $attrs = array_intersect_key($attrs, $valid);
-        $this->_columns[$name] = $attrs + $valid;
-        $this->_typeMap[$name] = $this->_columns[$name]['type'];
+        $attrs['name'] = $name;
+        foreach (array_keys($attrs) as $key) {
+            $value = $attrs[$key];
+            if ($value === null) {
+                unset($attrs[$key]);
+                continue;
+            }
+            if ($key === 'autoIncrement') {
+                $attrs['identity'] = $value;
+                unset($attrs[$key]);
+                continue;
+            }
+            $attrs[$key] = $value;
+        }
+
+        // Cast numeric values that may come as floats from database drivers.
+        // PHP 8.4 is stricter about implicit float-to-int conversions.
+        // Known to affect SQLite on Windows x86.
+        foreach (['length', 'precision', 'srid'] as $key) {
+            if (isset($attrs[$key])) {
+                $attrs[$key] = (int)$attrs[$key];
+            }
+        }
+
+        $column = new Column(...$attrs);
+
+        $this->_columns[$name] = $column;
+        $this->_typeMap[$name] = $column->getType();
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function removeColumn($name)
+    public function removeColumn(string $name)
     {
         unset($this->_columns[$name], $this->_typeMap[$name]);
 
@@ -335,230 +413,267 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function columns()
+    public function columns(): array
     {
         return array_keys($this->_columns);
     }
 
     /**
-     * Get column data in the table.
-     *
-     * @param string $name The column name.
-     * @return array|null Column data or null.
-     * @deprecated 3.5.0 Use getColumn() instead.
+     * @inheritDoc
      */
-    public function column($name)
-    {
-        return $this->getColumn($name);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function getColumn($name)
+    public function getColumn(string $name): ?array
     {
         if (!isset($this->_columns[$name])) {
             return null;
         }
         $column = $this->_columns[$name];
-        unset($column['baseType']);
+        $attrs = $column->toArray();
+
+        $expected = static::$_columnKeys;
+        if (isset(static::$_columnExtras[$attrs['type']])) {
+            $expected += static::$_columnExtras[$attrs['type']];
+        }
+        // Remove any attributes that weren't in the allow list.
+        // This is to provide backwards compatible keys
+        $remove = array_diff(array_keys($attrs), array_keys($expected));
+        foreach ($remove as $key) {
+            unset($attrs[$key]);
+        }
+
+        if (isset($attrs['baseType']) && $attrs['baseType'] === $attrs['type']) {
+            unset($attrs['baseType']);
+        }
+
+        return $attrs;
+    }
+
+    /**
+     * Get a column object for a given column name.
+     *
+     * Will raise an exception if the column does not exist.
+     *
+     * @param string $name The name of the column to get.
+     * @return \Cake\Database\Schema\Column
+     */
+    public function column(string $name): Column
+    {
+        $column = $this->_columns[$name] ?? null;
+        if ($column === null) {
+            $message = sprintf(
+                'Table `%s` does not contain a column named `%s`.',
+                $this->_table,
+                $name,
+            );
+            throw new DatabaseException($message);
+        }
 
         return $column;
     }
 
     /**
-     * Sets the type of a column, or returns its current type
-     * if none is passed.
-     *
-     * @param string $name The column to get the type of.
-     * @param string|null $type The type to set the column to.
-     * @return string|null Either the column type or null.
-     * @deprecated 3.5.0 Use setColumnType()/getColumnType() instead.
+     * @inheritDoc
      */
-    public function columnType($name, $type = null)
-    {
-        if ($type !== null) {
-            $this->setColumnType($name, $type);
-        }
-
-        return $this->getColumnType($name);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function getColumnType($name)
+    public function getColumnType(string $name): ?string
     {
         if (!isset($this->_columns[$name])) {
             return null;
         }
 
-        return $this->_columns[$name]['type'];
+        return $this->_columns[$name]->getType();
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function setColumnType($name, $type)
+    public function setColumnType(string $name, string $type)
     {
         if (!isset($this->_columns[$name])) {
-            return $this;
+            $message = sprintf(
+                'Column `%s` of table `%s`: The column type `%s` can only be set if the column already exists;',
+                $name,
+                $this->_table,
+                $type,
+            );
+            $message .= ' can be checked using `hasColumn()`.';
+
+            throw new DatabaseException($message);
         }
 
-        $this->_columns[$name]['type'] = $type;
+        $this->_columns[$name]
+            ->setType($type)
+            ->setBaseType(null);
         $this->_typeMap[$name] = $type;
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function hasColumn($name)
+    public function hasColumn(string $name): bool
     {
         return isset($this->_columns[$name]);
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function baseColumnType($column)
+    public function baseColumnType(string $column): ?string
     {
-        if (isset($this->_columns[$column]['baseType'])) {
-            return $this->_columns[$column]['baseType'];
-        }
-
-        $type = $this->getColumnType($column);
-
-        if ($type === null) {
+        if (!isset($this->_columns[$column])) {
             return null;
         }
 
-        if (Type::map($type)) {
-            $type = Type::build($type)->getBaseType();
-        }
-
-        return $this->_columns[$column]['baseType'] = $type;
+        return $this->_columns[$column]->getBaseType();
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function typeMap()
+    public function typeMap(): array
     {
         return $this->_typeMap;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isNullable($name)
+    public function isNullable(string $name): bool
     {
         if (!isset($this->_columns[$name])) {
             return true;
         }
 
-        return ($this->_columns[$name]['null'] === true);
+        return $this->_columns[$name]->getNull() === true;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function defaultValues()
+    public function defaultValues(): array
     {
         $defaults = [];
-        foreach ($this->_columns as $name => $data) {
-            if (!array_key_exists('default', $data)) {
+        foreach ($this->_columns as $column) {
+            $default = $column->getDefault();
+            if ($default === null && $column->getNull() !== true && $column->getName()) {
                 continue;
             }
-            if ($data['default'] === null && $data['null'] !== true) {
-                continue;
-            }
-            $defaults[$name] = $data['default'];
+            $defaults[$column->getName()] = $default;
         }
 
         return $defaults;
     }
 
     /**
-     * {@inheritDoc}
-     * @throws \Cake\Database\Exception
+     * @inheritDoc
      */
-    public function addIndex($name, $attrs)
+    public function addIndex(string $name, array|string $attrs)
     {
         if (is_string($attrs)) {
             $attrs = ['type' => $attrs];
         }
         $attrs = array_intersect_key($attrs, static::$_indexKeys);
         $attrs += static::$_indexKeys;
-        unset($attrs['references'], $attrs['update'], $attrs['delete']);
+        unset(
+            $attrs['references'],
+            $attrs['update'],
+            $attrs['delete'],
+            $attrs['constraint'],
+            $attrs['deferrable'],
+            $attrs['expression'],
+        );
 
         if (!in_array($attrs['type'], static::$_validIndexTypes, true)) {
-            throw new Exception(sprintf('Invalid index type "%s" in index "%s" in table "%s".', $attrs['type'], $name, $this->_table));
-        }
-        if (empty($attrs['columns'])) {
-            throw new Exception(sprintf('Index "%s" in table "%s" must have at least one column.', $name, $this->_table));
+            throw new DatabaseException(sprintf(
+                'Invalid index type `%s` in index `%s` in table `%s`.',
+                $attrs['type'],
+                $name,
+                $this->_table,
+            ));
         }
         $attrs['columns'] = (array)$attrs['columns'];
         foreach ($attrs['columns'] as $field) {
             if (empty($this->_columns[$field])) {
                 $msg = sprintf(
-                    'Columns used in index "%s" in table "%s" must be added to the Table schema first. ' .
-                    'The column "%s" was not found.',
+                    'Columns used in index `%s` in table `%s` must be added to the Table schema first. ' .
+                    'The column `%s` was not found.',
                     $name,
                     $this->_table,
-                    $field
+                    $field,
                 );
-                throw new Exception($msg);
+                throw new DatabaseException($msg);
             }
         }
-        $this->_indexes[$name] = $attrs;
+        $attrs['name'] = $name;
+
+        $this->_indexes[$name] = new Index(...$attrs);
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function indexes()
+    public function indexes(): array
     {
         return array_keys($this->_indexes);
     }
 
     /**
-     * Read information about an index based on name.
-     *
-     * @param string $name The name of the index.
-     * @return array|null Array of index data, or null
-     * @deprecated 3.5.0 Use getIndex() instead.
+     * @inheritDoc
      */
-    public function index($name)
-    {
-        return $this->getIndex($name);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function getIndex($name)
+    public function getIndex(string $name): ?array
     {
         if (!isset($this->_indexes[$name])) {
             return null;
         }
+        $index = $this->_indexes[$name];
+        $attrs = $index->toArray();
 
-        return $this->_indexes[$name];
+        $optional = ['order', 'include', 'where'];
+        foreach ($optional as $key) {
+            if ($attrs[$key] === null) {
+                unset($attrs[$key]);
+            }
+        }
+        unset($attrs['name']);
+
+        return $attrs;
     }
 
     /**
-     * {@inheritDoc}
+     * Get a index object for a given index name.
+     *
+     * Will raise an exception if no index can be found.
+     *
+     * @param string $name The name of the index to get.
+     * @return \Cake\Database\Schema\Index
      */
-    public function primaryKey()
+    public function index(string $name): Index
     {
-        foreach ($this->_constraints as $name => $data) {
-            if ($data['type'] === static::CONSTRAINT_PRIMARY) {
-                return $data['columns'];
+        $index = $this->_indexes[$name] ?? null;
+        if ($index === null) {
+            $message = sprintf(
+                'Table `%s` does not contain a index named `%s`.',
+                $this->_table,
+                $name,
+            );
+            throw new DatabaseException($message);
+        }
+
+        return $index;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getPrimaryKey(): array
+    {
+        foreach ($this->_constraints as $data) {
+            if ($data->getType() === static::CONSTRAINT_PRIMARY) {
+                return (array)$data->getColumns();
             }
         }
 
@@ -566,66 +681,108 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     }
 
     /**
-     * {@inheritDoc}
-     * @throws \Cake\Database\Exception
+     * @inheritDoc
      */
-    public function addConstraint($name, $attrs)
+    public function addConstraint(string $name, array|string $attrs)
     {
         if (is_string($attrs)) {
             $attrs = ['type' => $attrs];
         }
         $attrs = array_intersect_key($attrs, static::$_indexKeys);
         $attrs += static::$_indexKeys;
+        if ($attrs['constraint'] === null) {
+            unset($attrs['constraint']);
+        }
+
         if (!in_array($attrs['type'], static::$_validConstraintTypes, true)) {
-            throw new Exception(sprintf('Invalid constraint type "%s" in table "%s".', $attrs['type'], $this->_table));
+            throw new DatabaseException(sprintf(
+                'Invalid constraint type `%s` in table `%s`.',
+                $attrs['type'],
+                $this->_table,
+            ));
         }
-        if (empty($attrs['columns'])) {
-            throw new Exception(sprintf('Constraints in table "%s" must have at least one column.', $this->_table));
-        }
-        $attrs['columns'] = (array)$attrs['columns'];
-        foreach ($attrs['columns'] as $field) {
-            if (empty($this->_columns[$field])) {
-                $msg = sprintf(
-                    'Columns used in constraints must be added to the Table schema first. ' .
-                    'The column "%s" was not found in table "%s".',
-                    $field,
-                    $this->_table
-                );
-                throw new Exception($msg);
+        if ($attrs['type'] !== TableSchema::CONSTRAINT_CHECK) {
+            if (empty($attrs['columns'])) {
+                throw new DatabaseException(sprintf(
+                    'Constraints in table `%s` must have at least one column.',
+                    $this->_table,
+                ));
+            }
+            $attrs['columns'] = (array)$attrs['columns'];
+            foreach ($attrs['columns'] as $field) {
+                if (empty($this->_columns[$field])) {
+                    $msg = sprintf(
+                        'Columns used in constraints must be added to the Table schema first. ' .
+                        'The column `%s` was not found in table `%s`.',
+                        $field,
+                        $this->_table,
+                    );
+                    throw new DatabaseException($msg);
+                }
             }
         }
 
-        if ($attrs['type'] === static::CONSTRAINT_FOREIGN) {
+        $attrs['name'] = $attrs['constraint'] ?? $name;
+        unset($attrs['constraint'], $attrs['include']);
+
+        $type = $attrs['type'] ?? null;
+        if ($type === static::CONSTRAINT_FOREIGN) {
             $attrs = $this->_checkForeignKey($attrs);
+        } elseif ($type === static::CONSTRAINT_PRIMARY) {
+            $attrs = [
+                'type' => $type,
+                'name' => $attrs['name'],
+                'columns' => $attrs['columns'],
+            ];
+        } elseif ($type === static::CONSTRAINT_CHECK) {
+            $attrs = [
+                'name' => $attrs['name'],
+                'expression' => $attrs['expression'],
+            ];
+        } elseif ($type === static::CONSTRAINT_UNIQUE) {
+            $attrs = [
+                'name' => $attrs['name'],
+                'columns' => $attrs['columns'],
+                'length' => $attrs['length'],
+            ];
+        }
+        if ($type === static::CONSTRAINT_FOREIGN) {
+            $constraint = $this->_constraints[$name] ?? null;
+            if ($constraint instanceof ForeignKey) {
+                // Update an existing foreign key constraint.
+                // This is backwards compatible with the incremental
+                // build API that I would like to deprecate.
+                $constraint->setColumns(array_unique(array_merge(
+                    (array)$constraint->getColumns(),
+                    $attrs['columns'],
+                )));
 
-            if (isset($this->_constraints[$name])) {
-                $this->_constraints[$name]['columns'] = array_unique(array_merge(
-                    $this->_constraints[$name]['columns'],
-                    $attrs['columns']
-                ));
-
-                if (isset($this->_constraints[$name]['references'])) {
-                    $this->_constraints[$name]['references'][1] = array_unique(array_merge(
-                        (array)$this->_constraints[$name]['references'][1],
-                        [$attrs['references'][1]]
-                    ));
+                if ($constraint->getReferencedTable()) {
+                    $constraint->setColumns(array_unique(array_merge(
+                        (array)$constraint->getReferencedColumns(),
+                        [$attrs['references'][1]],
+                    )));
                 }
 
                 return $this;
             }
-        } else {
-            unset($attrs['references'], $attrs['update'], $attrs['delete']);
         }
 
-        $this->_constraints[$name] = $attrs;
+        $this->_constraints[$name] = match ($type) {
+            static::CONSTRAINT_UNIQUE => new UniqueKey(...$attrs),
+            static::CONSTRAINT_FOREIGN => new ForeignKey(...$attrs),
+            static::CONSTRAINT_PRIMARY => new Constraint(...$attrs),
+            static::CONSTRAINT_CHECK => new CheckConstraint(...$attrs),
+            default => new Constraint(...$attrs),
+        };
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function dropConstraint($name)
+    public function dropConstraint(string $name)
     {
         if (isset($this->_constraints[$name])) {
             unset($this->_constraints[$name]);
@@ -635,14 +792,14 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     }
 
     /**
-     * Check whether or not a table has an autoIncrement column defined.
+     * Check whether a table has an autoIncrement column defined.
      *
      * @return bool
      */
-    public function hasAutoincrement()
+    public function hasAutoincrement(): bool
     {
         foreach ($this->_columns as $column) {
-            if (isset($column['autoIncrement']) && $column['autoIncrement']) {
+            if ($column->getIdentity()) {
                 return true;
             }
         }
@@ -653,135 +810,146 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     /**
      * Helper method to check/validate foreign keys.
      *
-     * @param array $attrs Attributes to set.
-     * @return array
-     * @throws \Cake\Database\Exception When foreign key definition is not valid.
+     * @param array<string, mixed> $attrs Attributes to set.
+     * @return array<string, mixed>
+     * @throws \Cake\Database\Exception\DatabaseException When foreign key definition is not valid.
      */
-    protected function _checkForeignKey($attrs)
+    protected function _checkForeignKey(array $attrs): array
     {
         if (count($attrs['references']) < 2) {
-            throw new Exception('References must contain a table and column.');
+            throw new DatabaseException('References must contain a table and column.');
         }
         if (!in_array($attrs['update'], static::$_validForeignKeyActions)) {
-            throw new Exception(sprintf('Update action is invalid. Must be one of %s', implode(',', static::$_validForeignKeyActions)));
+            throw new DatabaseException(sprintf(
+                'Update action is invalid. Must be one of %s',
+                implode(',', static::$_validForeignKeyActions),
+            ));
         }
         if (!in_array($attrs['delete'], static::$_validForeignKeyActions)) {
-            throw new Exception(sprintf('Delete action is invalid. Must be one of %s', implode(',', static::$_validForeignKeyActions)));
+            throw new DatabaseException(sprintf(
+                'Delete action is invalid. Must be one of %s',
+                implode(',', static::$_validForeignKeyActions),
+            ));
         }
+
+        // Map the backwards compatible attributes in. Need to check for existing instance.
+        $attrs['referencedTable'] = $attrs['references'][0];
+        $attrs['referencedColumns'] = (array)$attrs['references'][1];
+        unset($attrs['type'], $attrs['references'], $attrs['length'], $attrs['expression']);
 
         return $attrs;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function constraints()
+    public function constraints(): array
     {
         return array_keys($this->_constraints);
     }
 
     /**
-     * Read information about a constraint based on name.
-     *
-     * @param string $name The name of the constraint.
-     * @return array|null Array of constraint data, or null
-     * @deprecated 3.5.0 Use getConstraint() instead.
+     * @inheritDoc
      */
-    public function constraint($name)
+    public function getConstraint(string $name): ?array
     {
-        return $this->getConstraint($name);
+        $constraint = $this->_constraints[$name] ?? null;
+        if ($constraint === null) {
+            return null;
+        }
+
+        $data = $constraint->toArray();
+        if ($constraint instanceof ForeignKey) {
+            $data['references'] = [
+                $constraint->getReferencedTable(),
+                $constraint->getReferencedColumns(),
+            ];
+            // If there is only one referenced column, we return it as a string.
+            // TODO this should be deprecated, but I don't know how to warn about it.
+            if (count($data['references'][1]) === 1) {
+                $data['references'][1] = $data['references'][1][0];
+            }
+            unset($data['referencedTable'], $data['referencedColumns']);
+        }
+        if ($constraint->getType() === static::CONSTRAINT_PRIMARY && $name === 'primary') {
+            $alias = $constraint->getName();
+            if ($alias !== 'primary') {
+                $data['constraint'] = $alias;
+            }
+        }
+        unset($data['name']);
+
+        return $data;
     }
 
     /**
-     * {@inheritDoc}
+     * Get a constraint object for a given constraint name.
+     *
+     * Constraints have a few subtypes such as foreign keys and primary keys.
+     * You can either use `instanceof` or getType() to check for subclass types.
+     *
+     * @param string $name The name of the constraint to get.
+     * @return \Cake\Database\Schema\Constraint A constraint object.
      */
-    public function getConstraint($name)
+    public function constraint(string $name): Constraint
     {
         if (!isset($this->_constraints[$name])) {
-            return null;
+            $message = sprintf(
+                'Table `%s` does not contain a constraint named `%s`.',
+                $this->_table,
+                $name,
+            );
+            throw new DatabaseException($message);
         }
 
         return $this->_constraints[$name];
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function setOptions($options)
+    public function setOptions(array $options)
     {
-        $this->_options = array_merge($this->_options, $options);
+        $this->_options = $options + $this->_options;
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function getOptions()
+    public function getOptions(): array
     {
         return $this->_options;
     }
 
     /**
-     * Get/set the options for a table.
-     *
-     * Table options allow you to set platform specific table level options.
-     * For example the engine type in MySQL.
-     *
-     * @deprecated 3.4.0 Use setOptions()/getOptions() instead.
-     * @param array|null $options The options to set, or null to read options.
-     * @return $this|array Either the TableSchema instance, or an array of options when reading.
+     * @inheritDoc
      */
-    public function options($options = null)
+    public function setTemporary(bool $temporary)
     {
-        if ($options !== null) {
-            return $this->setOptions($options);
-        }
-
-        return $this->getOptions();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function setTemporary($temporary)
-    {
-        $this->_temporary = (bool)$temporary;
+        $this->_temporary = $temporary;
 
         return $this;
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function isTemporary()
+    public function isTemporary(): bool
     {
         return $this->_temporary;
     }
 
     /**
-     * Get/Set whether the table is temporary in the database
-     *
-     * @deprecated 3.4.0 Use setTemporary()/isTemporary() instead.
-     * @param bool|null $temporary whether or not the table is to be temporary
-     * @return $this|bool Either the TableSchema instance, the current temporary setting
+     * @inheritDoc
      */
-    public function temporary($temporary = null)
+    public function createSql(Connection $connection): array
     {
-        if ($temporary !== null) {
-            return $this->setTemporary($temporary);
-        }
-
-        return $this->isTemporary();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function createSql(Connection $connection)
-    {
-        $dialect = $connection->getDriver()->schemaDialect();
-        $columns = $constraints = $indexes = [];
+        $dialect = $connection->getWriteDriver()->schemaDialect();
+        $columns = [];
+        $constraints = [];
+        $indexes = [];
         foreach (array_keys($this->_columns) as $name) {
             $columns[] = $dialect->columnSql($this, $name);
         }
@@ -796,51 +964,98 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function dropSql(Connection $connection)
+    public function dropSql(Connection $connection): array
     {
-        $dialect = $connection->getDriver()->schemaDialect();
+        $dialect = $connection->getWriteDriver()->schemaDialect();
 
         return $dialect->dropTableSql($this);
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function truncateSql(Connection $connection)
+    public function truncateSql(Connection $connection): array
     {
-        $dialect = $connection->getDriver()->schemaDialect();
+        $dialect = $connection->getWriteDriver()->schemaDialect();
 
         return $dialect->truncateTableSql($this);
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function addConstraintSql(Connection $connection)
+    public function addConstraintSql(Connection $connection): array
     {
-        $dialect = $connection->getDriver()->schemaDialect();
+        $dialect = $connection->getWriteDriver()->schemaDialect();
 
         return $dialect->addConstraintSql($this);
     }
 
     /**
-     * {@inheritDoc}
+     * @inheritDoc
      */
-    public function dropConstraintSql(Connection $connection)
+    public function dropConstraintSql(Connection $connection): array
     {
-        $dialect = $connection->getDriver()->schemaDialect();
+        $dialect = $connection->getWriteDriver()->schemaDialect();
 
         return $dialect->dropConstraintSql($this);
     }
 
     /**
+     * Custom unserialization that handles compatibility
+     * with older CakePHP versions.
+     *
+     * Previously the `_columns`, `_indexes`, and `_constraints`
+     * attributes contained array data. As of 5.3, those attributes
+     * contain arrays of objects.
+     *
+     * @param array<string, mixed> $data The serialized data.
+     * @return void
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->_table = $data["\0*\0_table"] ?? '';
+
+        $columns = $data["\0*\0_columns"] ?? [];
+        foreach ($columns as $name => $column) {
+            $name = (string)$name;
+            if (is_array($column)) {
+                $this->addColumn($name, $column);
+            } else {
+                $this->_columns[$name] = $column;
+            }
+        }
+        $indexes = $data["\0*\0_indexes"] ?? [];
+        foreach ($indexes as $name => $index) {
+            $name = (string)$name;
+            if (is_array($index)) {
+                $this->addIndex($name, $index);
+            } else {
+                $this->_indexes[$name] = $index;
+            }
+        }
+        $constraints = $data["\0*\0_constraints"] ?? [];
+        foreach ($constraints as $name => $constraint) {
+            $name = (string)$name;
+            if (is_array($constraint)) {
+                $this->addConstraint($name, $constraint);
+            } else {
+                $this->_constraints[$name] = $constraint;
+            }
+        }
+        $this->_options = $data["\0*\0_options"] ?? [];
+        $this->_typeMap = $data["\0*\0_typeMap"] ?? [];
+        $this->_temporary = $data["\0*\0_temporary"] ?? false;
+    }
+
+    /**
      * Returns an array of the table schema.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function __debugInfo()
+    public function __debugInfo(): array
     {
         return [
             'table' => $this->_table,
@@ -853,6 +1068,3 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         ];
     }
 }
-
-// @deprecated Add backwards compat alias.
-class_alias('Cake\Database\Schema\TableSchema', 'Cake\Database\Schema\Table');

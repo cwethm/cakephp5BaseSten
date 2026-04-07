@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crowhollow.team/schemas/workbench/summary/v1.json",
+  "title": "Workbench Test Run Summary (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "run", "environment", "plan", "results", "failures", "notes"],
+  "properties": {
+    "schema": {
+      "const": "https://crowhollow.team/schemas/workbench/summary/v1.json"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "started_at", "ended_at", "duration_ms", "exit_code", "status", "trigger"],
+      "properties": {
+        "run_id": { "type": "string", "minLength": 1 },
+        "started_at": { "type": "string", "format": "date-time" },
+        "ended_at": { "type": "string", "format": "date-time" },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "exit_code": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "enum": ["green", "failed", "error", "skipped"] },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoked_by", "command", "cwd", "git"],
+          "properties": {
+            "invoked_by": { "type": "string", "enum": ["cli", "ci", "other"] },
+            "command": { "type": "string", "minLength": 1 },
+            "cwd": { "type": "string", "minLength": 1 },
+            "git": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["repo_root", "branch", "commit", "dirty"],
+              "properties": {
+                "repo_root": { "type": "string", "minLength": 1 },
+                "branch": { "type": "string", "minLength": 1 },
+                "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{7,40}$" },
+                "dirty": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app", "paths"],
+      "properties": {
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "cake_version", "php_version", "debug", "base_url"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "cake_version": { "type": "string" },
+            "php_version": { "type": "string" },
+            "debug": { "type": "boolean" },
+            "base_url": { "type": ["string", "null"] }
+          }
+        },
+        "paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workbench_root", "report_dir", "artifact_dir", "log_dir"],
+          "properties": {
+            "workbench_root": { "type": "string", "minLength": 1 },
+            "report_dir": { "type": "string", "minLength": 1 },
+            "artifact_dir": { "type": "string", "minLength": 1 },
+            "log_dir": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suites_requested", "suites_executed", "suites_skipped"],
+      "properties": {
+        "suites_requested": { "type": "array", "items": { "$ref": "#/$defs/suiteName" }, "minItems": 1, "uniqueItems": true },
+        "suites_executed": { "type": "array", "items": { "$ref": "#/$defs/suiteName" }, "uniqueItems": true },
+        "suites_skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["suite", "reason", "message"],
+            "properties": {
+              "suite": { "$ref": "#/$defs/suiteName" },
+              "reason": { "type": "string", "enum": ["missing_dependency", "disabled", "config_missing", "unsupported"] },
+              "message": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totals", "by_suite"],
+      "properties": {
+        "totals": { "$ref": "#/$defs/totals" },
+        "by_suite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "phpunit": { "$ref": "#/$defs/suiteResult" },
+            "newman": { "$ref": "#/$defs/suiteResult" },
+            "cypress": { "$ref": "#/$defs/suiteResult" },
+            "other": { "$ref": "#/$defs/suiteResult" }
+          }
+        }
+      }
+    },
+    "failures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "file"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "file": { "type": "string", "minLength": 1 }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["level", "code", "message"],
+        "properties": {
+          "level": { "type": "string", "enum": ["info", "warning", "error"] },
+          "code": { "type": "string", "minLength": 1 },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "suiteName": { "type": "string", "enum": ["phpunit", "newman", "cypress", "other"] },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tests", "assertions", "passed", "failed", "errors", "skipped", "warnings"],
+      "properties": {
+        "tests": { "type": "integer", "minimum": 0 },
+        "assertions": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "suiteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "tests", "passed", "failed", "errors", "skipped", "duration_ms", "reports"],
+      "properties": {
+        "status": { "type": "string", "enum": ["green", "failed", "error", "skipped"] },
+        "tests": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "reports": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["junit_xml", "raw_text", "raw_json"],
+          "properties": {
+            "junit_xml": { "type": ["string", "null"], "minLength": 1 },
+            "raw_text": { "type": ["string", "null"], "minLength": 1 },
+            "raw_json": { "type": ["string", "null"], "minLength": 1 }
+          }
+        }
+      }
+    }
+  }
+}
