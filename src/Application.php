@@ -1,26 +1,12 @@
 <?php
 declare(strict_types=1);
 
-/**
- * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
- * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
- *
- * Licensed under The MIT License
- * For full copyright and license information, please see the LICENSE.txt
- * Redistributions of files must retain the above copyright notice.
- *
- * @copyright Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
- * @link      https://cakephp.org CakePHP(tm) Project
- * @since     3.3.0
- * @license   https://opensource.org/licenses/mit-license.php MIT License
- */
 namespace App;
 
 use Cake\Core\Configure;
 use Cake\Core\ContainerInterface;
 use Cake\Datasource\FactoryLocator;
 use Cake\Error\Middleware\ErrorHandlerMiddleware;
-use Cake\Event\EventManagerInterface;
 use Cake\Http\BaseApplication;
 use Cake\Http\Middleware\BodyParserMiddleware;
 use Cake\Http\Middleware\CsrfProtectionMiddleware;
@@ -31,9 +17,12 @@ use Cake\Routing\Middleware\RoutingMiddleware;
 use Authentication\AuthenticationService;
 use Authentication\AuthenticationServiceInterface;
 use Authentication\AuthenticationServiceProviderInterface;
+use Authentication\Identifier\AbstractIdentifier;
+use Authentication\Identifier\IdentifierInterface;
 use Authentication\Middleware\AuthenticationMiddleware;
 use Cake\Routing\Router;
 use Psr\Http\Message\ServerRequestInterface;
+
 /**
  * Application setup class.
  *
@@ -54,12 +43,14 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
         // Call parent to load bootstrap from files.
         parent::bootstrap();
 
-        FactoryLocator::add('Table', (new TableLocator())->allowFallbackClass(false));
+        if (PHP_SAPI !== 'cli') {
+            FactoryLocator::add(
+                'Table',
+                (new TableLocator())->allowFallbackClass(false)
+            );
+        }
 
-        $this->addPlugin('Authentication');
-        $this->addPlugin('Usermgmt');
-        // By default, does not allow fallback classes.
-        FactoryLocator::add('Table', (new TableLocator())->allowFallbackClass(false));
+		$this->addPlugin('Authentication');
     }
 
     /**
@@ -91,7 +82,8 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
             // https://book.cakephp.org/5/en/controllers/middleware.html#body-parser-middleware
             ->add(new BodyParserMiddleware())
 
-            ->add(new AuthenticationMiddleware($this))
+			// ->add(new AuthenticationMiddleware($this))
+
             // Cross Site Request Forgery (CSRF) Protection Middleware
             // https://book.cakephp.org/5/en/security/csrf.html#cross-site-request-forgery-csrf-middleware
             ->add(new CsrfProtectionMiddleware([
@@ -110,40 +102,32 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
      */
     public function services(ContainerInterface $container): void
     {
-        // Allow your Tables to be dependency injected
-        //$container->delegate(new \Cake\ORM\Locator\TableContainer());
     }
 
-    /**
-     * Register custom event listeners here
-     *
-     * @param \Cake\Event\EventManagerInterface $eventManager
-     * @return \Cake\Event\EventManagerInterface
-     * @link https://book.cakephp.org/5/en/core-libraries/events.html#registering-listeners
-     */
-    public function events(EventManagerInterface $eventManager): EventManagerInterface
-    {
-        // $eventManager->on(new SomeCustomListenerClass());
+	/**
+	 * Returns a service provider instance.
+	 *
+	 * @param \Psr\Http\Message\ServerRequestInterface $request Request
+	 * @return \Authentication\AuthenticationServiceInterface
+	 */
+	public function getAuthenticationService(ServerRequestInterface $request): AuthenticationServiceInterface
+	{
+		$service = new AuthenticationService();
 
-        return $eventManager;
-    }
+		// Define where users should be redirected to when they are not authenticated
+		$service->setConfig([
+			'unauthenticatedRedirect' => Router::url([
+					'prefix' => false,
+					'plugin' => 'Usermgmt',
+					'controller' => 'Users',
+					'action' => 'login',
+			]),
+			'queryParam' => 'redirect',
+		]);
 
-        public function getAuthenticationService(ServerRequestInterface $request): AuthenticationServiceInterface
-    {
-        $service = new AuthenticationService();
+		// Load the authenticators. Session should be first.
+		$service->loadAuthenticator('Authentication.Session');
 
-        $service->setConfig([
-            'unauthenticatedRedirect' => Router::url([
-                'prefix' => false,
-                'plugin' => 'Usermgmt',
-                'controller' => 'Users',
-                'action' => 'login',
-            ]),
-            'queryParam' => 'redirect',
-        ]);
-
-        $service->loadAuthenticator('Authentication.Session');
-
-        return $service;
-    }
+		return $service;
+	}
 }

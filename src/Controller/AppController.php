@@ -1,52 +1,61 @@
 <?php
-declare(strict_types=1);
+	declare(strict_types=1);
 
-/**
- * CakePHP(tm) : Rapid Development Framework (https://cakephp.org)
- * Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
- *
- * Licensed under The MIT License
- * For full copyright and license information, please see the LICENSE.txt
- * Redistributions of files must retain the above copyright notice.
- *
- * @copyright Copyright (c) Cake Software Foundation, Inc. (https://cakefoundation.org)
- * @link      https://cakephp.org CakePHP(tm) Project
- * @since     0.2.9
- * @license   https://opensource.org/licenses/mit-license.php MIT License
- */
-namespace App\Controller;
+	namespace App\Controller;
 
-use Cake\Controller\Controller;
+	use Cake\Controller\Controller;
+	use Cake\Event\EventInterface;
+	use Cake\Core\Configure;
+	use Cake\Http\Exception\BadRequestException;
+	use Cake\Datasource\Paging\PaginatedInterface;
+	use Cake\Datasource\QueryInterface;
+	use Cake\Datasource\RepositoryInterface;
 
-/**
- * Application Controller
- *
- * Add your application-wide methods in the class below, your controllers
- * will inherit them.
- *
- * @link https://book.cakephp.org/5/en/controllers.html#the-app-controller
- */
-class AppController extends Controller
-{
-    /**
-     * Initialization hook method.
-     *
-     * Use this method to add common initialization code like loading components.
-     *
-     * e.g. `$this->loadComponent('FormProtection');`
-     *
-     * @return void
-     */
-    public function initialize(): void
-    {
-        parent::initialize();
+	class AppController extends Controller {
+	    /**
+	     * Initialization hook method.
+	     *
+	     * Use this method to add common initialization code like loading components.
+	     *
+	     * e.g. `$this->loadComponent('FormProtection');`
+	     *
+	     * @return void
+	     */
+	    public function initialize(): void {
+	        parent::initialize();
 
-        $this->loadComponent('Flash');
+			$this->loadComponent('Flash');
 
-        /*
-         * Enable the following component for recommended CakePHP form protection settings.
-         * see https://book.cakephp.org/5/en/controllers/components/form-protection.html
-         */
-        //$this->loadComponent('FormProtection');
-    }
-}
+			/* if you do want to use CakePHP Authentication plugin, install CakePHP Authentication plugin and uncomment following line.*/
+			//$this->loadComponent('Authentication.Authentication');
+
+			$this->loadComponent('Usermgmt.UserAuth');
+			$this->loadComponent('FormProtection');
+
+			$this->FormProtection->setConfig('validationFailureCallback', function (BadRequestException $exception) {
+				if(Configure::read('debug')) {
+					throw $exception;
+				} else {
+					$currentUrl = $this->getRequest()->getRequestTarget();
+					$this->Flash->error(__('The request has been black-holed'));
+
+					return $this->redirect($currentUrl);
+				}
+			});
+	    }
+
+		/* Override functions */
+		public function paginate(RepositoryInterface|QueryInterface|string|null $object = null, array $settings = []): PaginatedInterface {
+			$sessionKey = sprintf('UserAuth.Search.%s.%s', $this->getRequest()->getParam('controller'), $this->getRequest()->getParam('action'));
+
+			if($this->getRequest()->getSession()->check($sessionKey)) {
+				$persistedData = $this->getRequest()->getSession()->read($sessionKey);
+
+				if(!empty($persistedData['page_limit'])) {
+					$this->paginate['limit'] = $persistedData['page_limit'];
+				}
+			}
+
+			return parent::paginate($object, $settings);
+		}
+	}

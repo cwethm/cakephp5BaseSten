@@ -35,7 +35,7 @@ return [
     'Bake' => ['onlyCli' => true, 'optional' => true],
     'Migrations' => ['onlyCli' => true],
     // load user management plugin
-    // 'Usermgmt' => ['routes' => true],
+    'Usermgmt' => ['routes' => true],
 
     // STEN Platform Plugins
     'LemonTools' => ['optional' => true, 'routes' => false],
