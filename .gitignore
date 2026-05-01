@@ -75,9 +75,6 @@ yarn-error.log
 /webroot/uploads/
 /webroot/img/uploads/
 /files/*
-/plugins/LanguageDictionary/*
-/plugins/DigitalAssetManager/*
-/plugins/LemonTools/*
 .env
 config/app_local.php
 app/Config/database.php
@@ -136,3 +133,4 @@ nbproject/*
 yarn-debug.log
 yarn-error.log
 
+composer.lock
