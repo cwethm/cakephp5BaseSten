@@ -36,9 +36,10 @@ class PagesControllerTest extends TestCase
     public function testDisplay()
     {
         Configure::write('debug', true);
+        $this->session(['Auth' => ['id' => 1, 'username' => 'testuser', 'user_group_id' => 1]]);
         $this->get('/pages/home');
         $this->assertResponseOk();
-        $this->assertResponseContains('CakePHP');
+        $this->assertResponseContains('CAS-STEN');
         $this->assertResponseContains('<html>');
     }
 
@@ -104,7 +105,9 @@ class PagesControllerTest extends TestCase
      */
     public function testCsrfAppliedOk()
     {
+        $this->session(['Auth' => ['id' => 1, 'username' => 'testuser', 'user_group_id' => 1]]);
         $this->enableCsrfToken();
+        $this->enableSecurityToken();
         $this->post('/pages/home', ['hello' => 'world']);
 
         $this->assertThat(403, $this->logicalNot(new StatusCode($this->_response)));

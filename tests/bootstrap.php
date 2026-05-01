@@ -18,6 +18,7 @@ declare(strict_types=1);
 use Cake\Chronos\Chronos;
 use Cake\Core\Configure;
 use Cake\TestSuite\ConnectionHelper;
+use Cake\TestSuite\Fixture\SchemaLoader;
 use Migrations\TestSuite\Migrator;
 
 /**
@@ -58,3 +59,6 @@ ConnectionHelper::addTestAliases();
 // (new SchemaLoader())->loadSqlFiles('./tests/schema.sql', 'test');
 
 (new Migrator())->run();
+
+// Load Usermgmt plugin schema (user_settings, login_tokens, etc.) into test DB.
+(new SchemaLoader())->loadSqlFiles(dirname(__DIR__) . '/plugins/Usermgmt/usermgmt-5.0.1.sql', 'test');

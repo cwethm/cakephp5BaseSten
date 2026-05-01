@@ -35,7 +35,8 @@
         "xdebug.php-debug",
         "editorconfig.editorconfig",
         "eamodio.gitlens",
-        "ms-azuretools.vscode-docker"
+        "ms-azuretools.vscode-docker",
+        "GitHub.copilot-chat"
       ],
       "settings": {
         "php.validate.executablePath": "/usr/local/bin/php",
