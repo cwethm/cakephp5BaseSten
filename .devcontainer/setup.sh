@@ -10,7 +10,7 @@ if [ ! -f composer.json ]; then
 fi
 
 echo "==> Installing Composer dependencies"
-composer install
+composer install --no-interaction
 
 echo "==> Preparing writable directories"
 mkdir -p logs tmp tmp/cache/models tmp/cache/persistent tmp/cache/views tmp/sessions
