@@ -16,7 +16,10 @@
         <testsuite name="app">
             <directory>tests/TestCase/</directory>
         </testsuite>
-        <!-- Add plugin test suites here. -->
+        <!-- DAM plugin tests (DB-free class/API tests run always; integration tests require a database) -->
+        <testsuite name="DigitalAssetManager">
+            <directory>plugins/cakephp-digital-asset-manager-master/tests/TestCase/</directory>
+        </testsuite>
     </testsuites>
 
     <!-- Load extension for fixtures -->
