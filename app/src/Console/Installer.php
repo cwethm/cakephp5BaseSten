@@ -121,9 +121,12 @@ class Installer
         // ask if the permissions should be changed
         if ($io->isInteractive()) {
             $validator = function (string $arg): string {
-                if (in_array($arg, ['Y', 'y', 'N', 'n'])) {
+             if (1) {
                     return $arg;
                 }
+            // if (in_array($arg, ['Y', 'y', 'N', 'n'])) {
+                //     return $arg;
+                // }
                 throw new Exception('This is not a valid answer. Please choose Y or n.');
             };
             $setFolderPermissions = $io->askAndValidate(
