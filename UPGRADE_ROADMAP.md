@@ -1,159 +1,90 @@
-# STEN Platform CakePHP 5 Migration Roadmap
+# STEN Platform Migration Deliverables
 
-## Status: Phase 1 Complete (April 2026)
+This client-facing document supersedes the earlier internal migration roadmap and
+reframes the work as milestone-based deliverables.
 
-This document tracks the migration of STEN's `DigitalAssetManager` and `LanguageDictionary`
-plugins from CakePHP 3.x to CakePHP 5.x.
+## Current Position
 
----
-
-## Phase 1 — Completed (Bootstrap-safe migration)
-
-All critical breaking changes that prevented the plugins from loading have been fixed:
-
-### Both Plugins
-- ✅ Plugin class files created (`LanguageDictionaryPlugin.php`, `DigitalAssetManagerPlugin.php`)
-- ✅ Routes files updated to CakePHP 5 closure format
-- ✅ All `Table::initialize()`, `validationDefault()`, `buildRules()` — return type hints added
-- ✅ All event method signatures updated to use `EventInterface`
-- ✅ `$this->request->data` → `$this->request->getData()`
-- ✅ `TableRegistry::get()` → `$this->getTableLocator()->get()`
-- ✅ `Cake\I18n\Time` → `Cake\I18n\DateTime`
-- ✅ `Cake\Network\Response` → `Cake\Http\Response`
-- ✅ `sortWhitelist` → `sortableFields` in paginate config
-- ✅ Auth component `->user('id')` → request identity pattern
-- ✅ `Cake\Mailer\Email` → `Cake\Mailer\Mailer`
-- ✅ Template files moved from `src/Template/` → `templates/` and `.ctp` → `.php`
-- ✅ Namespace mappings added to root `composer.json`
-- ✅ Both plugins registered in `config/plugins.php`
-
-### LanguageDictionary
-- ✅ Removed/commented incompatible behaviors: `Josegonzalez/Version`, `Elastic/ActivityLogger`,
-  `Muffin/Slug`, `Muffin/Tags`, `Muffin/Trash`, `Muffin/Footprint`, `Kareylo/Comments`, `Utils/Stateable`
-- ✅ Removed `SecurityComponent` references
-- ✅ Removed `App\Event\VersionListener` references
-- ✅ Removed orphan backup files (`~ files`, `Copy files`)
-- ✅ Fixed brace count error in `LanguageToolComponent`
-
-### DigitalAssetManager
-- ✅ **Security**: `exec()` calls secured with `escapeshellarg()` — prevented OS command injection
-- ✅ **Security**: Entity `$_accessible` arrays changed from wildcard `'*' => true` to explicit field lists
-- ✅ **Security**: CSRF bypass removed (`_csrfToken` session delete, `validatePost: false`)
-- ✅ Burzum/FileStorage table classes replaced with CakePHP 5 Table stubs (library abandoned)
-- ✅ `DamHelper` rewritten as clean CakePHP 5 Helper stub (removed Burzum dependency)
-- ✅ `MediaVersionsTrait`/`DocumentVersionsTrait` rewritten as clean namespaced stubs
-- ✅ `Cake\Filesystem\Folder/File` imports commented out (removed in CakePHP 5)
-- ✅ Removed orphan files (`dddd/` backup directory, `~~` files)
-- ✅ Cookie component → `$this->request->getCookie()`
-- ✅ `Imagine` library imports noted as TODO (needs `imagine/imagine ^1.x`)
+Milestone 1 was completed in April 2026. The STEN `DigitalAssetManager` and
+`LanguageDictionary` plugins have been migrated to a CakePHP 5-compatible
+foundation, with the highest-risk blockers and security issues addressed.
 
 ---
 
-## Phase 2 — Short Term (Next Sprint)
+## Milestone 1 — Foundation Upgrade and Platform Compatibility (Completed)
 
-### Both Plugins: Fix CakePHP 5 Cookie Writing
-Cookie writing was removed from the DAM's `AssetsController`. Replace with:
-```php
-// CakePHP 5 cookie writing in controllers
-$this->response = $this->response->withCookie(
-    new \Cake\Http\Cookie\Cookie('viewtype', 'icon')
-);
-```
+### Delivered Across Both Plugins
+- CakePHP 5 plugin bootstrap and registration completed
+- Routing updated to the current framework format
+- Core table, validation, rules, request, event, mail, and pagination patterns updated
+- Template structure aligned with CakePHP 5 conventions
+- Root autoloading and plugin configuration aligned for application startup
 
-### LanguageDictionary: Re-enable Behaviors
-Install CakePHP 5 compatible versions of these behaviors:
-```bash
-composer require muffin/slug:^4.0     # Slug behavior
-composer require muffin/trash:^4.0    # Soft delete
-composer require muffin/tags:^4.0     # Tagging
-composer require muffin/footprint:^4.0 # User stamps
-```
-Then uncomment the `$this->addBehavior(...)` lines marked with `CakePHP5-TODO`.
+### LanguageDictionary Deliverables Completed
+- Legacy behaviors that are not currently CakePHP 5 compatible were removed or isolated
+- Deprecated security and version-listener dependencies were removed
+- Blocking syntax and backup-file issues were cleaned up
 
-### DigitalAssetManager: Missing Helpers
-Components removed during migration that should be replaced:
-- `AuthLink` helper → replace with manual auth-aware link generation
-- `AkkaCKEditor.CKEditor` helper → integrate CKEditor directly or use alternative
+### DigitalAssetManager Deliverables Completed
+- Critical security hardening completed for command execution, CSRF handling, and entity field access
+- Abandoned or incompatible storage-related classes were replaced with CakePHP 5-compatible stubs
+- Request, cookie-read, and helper compatibility updates were completed
 
 ---
 
-## Phase 3 — Medium Term (1-2 Sprints)
+## Milestone 2 — Core Workflow Completion
 
-### DigitalAssetManager: File Storage Replacement
-The `Burzum/FileStorage` library is **abandoned**. All file storage tables (`AudioAssetsTable`,
-`ImageAssetsTable`, `VideoAssetsTable`, `FileAssetsTable`, `DocumentAssetsTable`,
-`RasterImgAssetsTable`, `VectorImgAssetsTable`, `MediaAssetsTable`) are currently stubs.
+### Deliverables
+- Restore CakePHP 5-compliant cookie writing in the asset management workflow
+- Re-enable selected `LanguageDictionary` behaviors using supported CakePHP 5 packages
+- Replace removed helper functionality in the DAM interface with supported equivalents
 
-**Recommended approach:**
-1. Install `league/flysystem:^3.0` for storage abstraction
-2. Install `josegonzalez/cakephp-upload:^6.0` for upload handling
-3. Install `intervention/image:^3.0` for image processing (replaces Imagine)
-4. Implement `StorageService` using Flysystem adapters (Local, S3, etc.)
-5. Reimplement `DamHelper::imageUrl()` using Flysystem URLs
-6. Reimplement `MediaVersionsTrait` for thumbnail variant management
-
-### DigitalAssetManager: exiftool Shell Redirect
-Line 389 in `AssetsTable.php` uses a shell redirect `>` which cannot be safely used with
-`escapeshellarg`. Replace with `proc_open()`:
-```php
-$process = proc_open(
-    'exiftool -G -a ' . escapeshellarg($data['file']['tmp_name']),
-    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-    $pipes
-);
-$output = stream_get_contents($pipes[1]);
-// parse $output instead of reading from file
-```
-
-### Both Plugins: Version History
-Re-enable version tracking behavior using CakePHP 5 compatible alternatives:
-- `josegonzalez/cakephp-version` — check for v5 compatibility
-- Or replace with `Cake\ORM\Behavior\CounterCacheBehavior` + custom versioning
+### Outcome
+This milestone completes the highest-priority day-to-day workflow gaps left after
+the base migration.
 
 ---
 
-## Phase 4 — Longer Term
+## Milestone 3 — Asset Management Modernization
 
-### LanguageDictionary: Activity Logging
-Re-implement `Elastic/ActivityLogger` functionality using CakePHP 5 event system:
-- Use `Cake\Event\EventDispatcherTrait` to dispatch activity events
-- Store in `activity_logs` table with custom `ActivityLogBehavior`
+### Deliverables
+- Replace the abandoned file storage dependency with a maintained upload and storage stack
+- Rebuild media URL generation and file variant handling on supported services
+- Replace the remaining shell-based metadata extraction pattern with a safer process-based implementation
+- Reintroduce version history using a CakePHP 5-compatible approach
 
-### DigitalAssetManager: Authorization
-Full authorization migration:
-- Implement `CakeDC/Auth` or `cake/authorization` policies for asset ownership
-- Replace `ShareRule.php` (currently extends `CakeDC\Auth\Rbac\Rules\AbstractRule`)
-
-### Usermgmt Plugin
-The `Usermgmt` plugin is referenced in:
-- `LexicalEntriesController` (Search component, Users association)
-- `LinguisticDescriptionsController` (Search component)
-- `FormsController` (Search component)
-
-This plugin needs its own CakePHP 5 migration or replacement with the standard
-`cakephp/authentication` + `cakephp/authorization` stack.
-
-### StenUiComponents Plugin
-Referenced in `LexicalEntriesController` and `WordListsController`.
-Needs CakePHP 5 migration.
+### Outcome
+This milestone moves the platform from basic compatibility to a stable,
+maintainable asset-management architecture.
 
 ---
 
-## Security Notes (Completed in Phase 1)
+## Milestone 4 — Platform Extensions and Operational Readiness
 
-1. **OS Command Injection** — Fixed: `exec()` calls in `AssetsTable` now use `escapeshellarg()`
-2. **Mass Assignment** — Fixed: Wildcard `'*' => true` removed from entity `$_accessible`; explicit field lists added
-3. **CSRF Bypass** — Fixed: `validatePost: false` and `_csrfToken` session delete removed
-4. **Security Component** — Removed: Deprecated in CakePHP 4, removed in CakePHP 5
+### Deliverables
+- Rebuild activity logging on the CakePHP 5 event system
+- Complete the authorization migration for asset ownership and sharing rules
+- Migrate or replace the `Usermgmt` integration points referenced by the application
+- Migrate or replace the `StenUiComponents` dependency where it is still required
+
+### Outcome
+This milestone completes the remaining platform integrations needed for a fully
+modernized CakePHP 5 deployment.
 
 ---
 
-## Testing
+## Security Deliverables Already Completed
 
-After Phase 2 is complete, run:
-```bash
-cd /path/to/app
-php bin/cake server  # Test plugin loading
-composer test        # Run PHPUnit tests
-```
+- OS command handling has been hardened
+- Mass-assignment exposure has been reduced through explicit entity field access
+- CSRF bypass logic has been removed
+- Deprecated `SecurityComponent` usage has been removed
 
+---
+
+## Validation and Closeout
+
+After Milestone 2 is complete, the recommended closeout activities are:
+
+- Run a platform smoke test to confirm plugin loading and key workflow access
+- Run the existing regression and PHPUnit test suite
