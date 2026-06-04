@@ -1,5 +1,8 @@
 # STEN Platform Migration Deliverables
 
+This client-facing document supersedes the earlier internal migration roadmap and
+reframes the work as milestone-based deliverables.
+
 ## Current Position
 
 Milestone 1 was completed in April 2026. The STEN `DigitalAssetManager` and
@@ -85,4 +88,3 @@ After Milestone 2 is complete, the recommended closeout activities are:
 
 - Run a platform smoke test to confirm plugin loading and key workflow access
 - Run the existing regression and PHPUnit test suite
-
