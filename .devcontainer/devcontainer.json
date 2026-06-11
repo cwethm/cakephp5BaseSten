@@ -4,7 +4,7 @@
     "compose.yaml"
   ],
   "service": "app",
-  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "workspaceFolder": "/workspaces/cakephp5BaseSten",
   "remoteUser": "vscode",
   "forwardPorts": [8765, 3306],
   "portsAttributes": {

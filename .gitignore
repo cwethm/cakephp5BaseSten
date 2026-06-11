@@ -50,3 +50,6 @@ nbproject/*
 # yarn
 yarn-debug.log
 yarn-error.log
+
+# Legacy plugin source — kept for reference, not loaded
+plugins/cakephp-language-dictionary-master/

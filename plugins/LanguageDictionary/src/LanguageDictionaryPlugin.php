@@ -40,16 +40,7 @@ class LanguageDictionaryPlugin extends BasePlugin
      */
     public function routes(RouteBuilder $routes): void
     {
-        // remove this method hook if you don't need it
-        $routes->plugin(
-            'LanguageDictionary',
-            ['path' => '/language-dictionary'],
-            function (RouteBuilder $builder) {
-                // Add custom routes here
-
-                $builder->fallbacks();
-            }
-        );
+        // Routes are defined in config/routes.php
         parent::routes($routes);
     }
 

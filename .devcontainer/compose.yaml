@@ -6,7 +6,7 @@ services:
       context: ..
       dockerfile: .devcontainer/Dockerfile
     volumes:
-      - ..:/workspaces/${localWorkspaceFolderBasename}:cached
+      - ..:/workspaces/cakephp5BaseSten:cached
     command: sleep infinity
     environment:
       APP_NAME: "CakePHP 5 App"
