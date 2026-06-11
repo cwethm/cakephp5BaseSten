@@ -2,6 +2,7 @@ version: "3.9"
 
 services:
   app:
+    image: ghcr.io/cwethm/cakephp5basesten:latest
     build:
       context: ..
       dockerfile: .devcontainer/Dockerfile

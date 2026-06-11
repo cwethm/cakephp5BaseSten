@@ -5,6 +5,7 @@ use DigitalAssetManager\Controller\AppController;
 
 use Cake\View\CellTrait;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 // CakePHP5-TODO: Cake\Filesystem\Folder removed - use \RecursiveDirectoryIterator or \SplFileInfo instead
 // use Cake\Filesystem\Folder;
 // CakePHP5-TODO: Cake\Filesystem\File removed - use \SplFileInfo or \fopen instead
@@ -12,6 +13,7 @@ use Cake\Event\Event;
 // CakePHP5-TODO: Install imagine/imagine ^1.x - use Imagine\Gd\Imagine;
 // use Imagine\Gd\Imagine;
 // use Imagine\Image\Metadata\ExifMetadataReader;
+use Cake\Http\Cookie\Cookie;
 use Cake\I18n\Time;
 use Cake\Mailer\Mailer; // CakePHP5: Email renamed to Mailer
 
@@ -23,7 +25,10 @@ use Cake\Mailer\Mailer; // CakePHP5: Email renamed to Mailer
 class AssetsController extends AppController
 {
 
-    protected $_viewtype = 'icon';
+    protected string $_viewtype = 'icon';
+    protected ?string $_selectFuncNum = null;
+    protected ?string $_selectfield = null;
+    protected ?string $_browsetype = null;
 	use CellTrait;
     public $helpers = ['Url'];  // CakePHP5-TODO: Re-add compatible helpers
    
@@ -41,8 +46,8 @@ class AssetsController extends AppController
     	} 
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    if(!EMPTY($this->_viewtype))
 	    {
@@ -55,8 +60,8 @@ class AssetsController extends AppController
     	} 
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectFuncNum','none');
-    		$this->_selectFuncNum = $this->request->getCookie('selectFuncNum');
+	    	$this->_selectFuncNum = 'none';
+	    	$this->response = $this->response->withCookie(new Cookie('selectFuncNum', 'none'));
 	    }
 	    if(!EMPTY($this->_selectFuncNum))
 	    {
@@ -69,8 +74,8 @@ class AssetsController extends AppController
     	} 
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectfield','none');
-    		$this->_selectfield = $this->request->getCookie('selectfield');
+	    	$this->_selectfield = 'none';
+	    	$this->response = $this->response->withCookie(new Cookie('selectfield', 'none'));
 	    }
 	    if(!EMPTY($this->_selectfield))
 	    {
@@ -83,8 +88,8 @@ class AssetsController extends AppController
     	} 
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('browsetype',null);
-    		$this->_browsetype = $this->request->getCookie('browsetype');
+	    	$this->_browsetype = '';
+	    	$this->response = $this->response->withCookie(new Cookie('browsetype', ''));
 	    }
 	    if(!EMPTY($this->_browsetype))
 	    {
@@ -94,7 +99,7 @@ class AssetsController extends AppController
          
 	    
     } 
-    public function beforeFilter(CakeventventInterface $event)
+    public function beforeFilter(EventInterface $event): void
     {
         parent::beforeFilter($event);
 
@@ -954,12 +959,12 @@ class AssetsController extends AppController
     	elseif( !EMPTY($viewtype) )
     	{
     		$this->_viewtype = $viewtype;
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$this->_viewtype);
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', $this->_viewtype));
 	    }
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
@@ -1317,23 +1322,16 @@ class AssetsController extends AppController
     	{
     		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
-    	elseif( !EMPTY($viewtype) )
-    	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
-	    }
-	    else
-    	{
-    		$this->_viewtype = $this->request->getCookie('viewtype');
-	    }/**/
+    	// $viewtype is not a parameter of home(); _viewtype already defaulted to 'icon' in initialize()
 	    if( !EMPTY($this->request->getCookie('selectfield')) AND EMPTY($selectfield) )
     	{
-	    	$this->Cookie->delete('selectfield');
+	    	$this->response = $this->response->withExpiredCookie(new Cookie('selectfield'));
     		$this->_selectfield = null;
     	}
     	elseif(!EMPTY($selectfield))
     	{ 
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectfield',$selectfield);
     		$this->_selectfield = $selectfield;
+	    	$this->response = $this->response->withCookie(new Cookie('selectfield', $this->_selectfield));
 	    }
 		if(!EMPTY($this->request->getQuery('CKEditorFuncNum')))
 		{
@@ -1341,13 +1339,13 @@ class AssetsController extends AppController
 		}
 	    if( !EMPTY($this->request->getCookie('selectFuncNum')) AND EMPTY($selectFuncNum) )
     	{
-	    	$this->Cookie->delete('selectFuncNum');
+	    	$this->response = $this->response->withExpiredCookie(new Cookie('selectFuncNum'));
     		$this->_selectFuncNum = null;
     	}
     	if(!EMPTY($selectFuncNum))
     	{ 
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('selectFuncNum',$selectFuncNum);
     		$this->_selectFuncNum = $selectFuncNum;
+	    	$this->response = $this->response->withCookie(new Cookie('selectFuncNum', $this->_selectFuncNum));
 	    }
 	    $this->set('selectFuncNum', $this->_selectFuncNum);
 	    if( !EMPTY($this->request->getCookie('browsetype') ) AND EMPTY($browsetype) )
@@ -1356,7 +1354,8 @@ class AssetsController extends AppController
     	}
 	    elseif( !EMPTY($browsetype) )
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('browsetype',$browsetype);
+    		$this->_browsetype = $browsetype;
+	    	$this->response = $this->response->withCookie(new Cookie('browsetype', $this->_browsetype));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 	    $this->set('selectfield', $this->_selectfield);
@@ -1427,14 +1426,11 @@ class AssetsController extends AppController
     	{
     		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
-    	elseif( !EMPTY($viewtype) )
+    	// $viewtype is not a parameter of westDiv(); _viewtype already set in initialize()
+    	else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
-	    }
-	    else
-    	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
@@ -1498,14 +1494,11 @@ class AssetsController extends AppController
     	{
     		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
-    	elseif( !EMPTY($viewtype) )
+    	// $viewtype is not a parameter of northButtons(); _viewtype already set in initialize()
+    	else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
-	    }
-	    else
-    	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;
@@ -1568,12 +1561,12 @@ class AssetsController extends AppController
     	elseif( !EMPTY($viewtype) )
     	{
     		$this->_viewtype = $viewtype;
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$this->_viewtype);
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', $this->_viewtype));
 	    }
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
@@ -1655,12 +1648,13 @@ class AssetsController extends AppController
     	}
     	elseif( !EMPTY($viewtype) )
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
+    		$this->_viewtype = $viewtype;
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', $this->_viewtype));
 	    }
 	    else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
 		$this->viewBuilder()->layout('ajax');
@@ -1679,14 +1673,11 @@ class AssetsController extends AppController
     	{
     		$this->_viewtype = $this->request->getCookie('viewtype');
     	}
-    	elseif( !EMPTY($viewtype) )
+    	// $viewtype is not a parameter of dropDiv(); _viewtype already set in initialize()
+    	else
     	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype',$viewtype);
-	    }
-	    else
-    	{
-	    	// CakePHP5-TODO: use response->withCookie() instead: Cookie.write('viewtype','icon');
-    		$this->_viewtype = $this->request->getCookie('viewtype');
+	    	$this->_viewtype = 'icon';
+	    	$this->response = $this->response->withCookie(new Cookie('viewtype', 'icon'));
 	    }
 	    $this->set('viewtype', $this->_viewtype);
   		$thisuserid = $this->getRequest()->getAttribute('identity')?->getIdentifier() ?? null;

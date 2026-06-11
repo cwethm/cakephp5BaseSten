@@ -30,12 +30,16 @@
 return [
     'BootstrapUI' => [],
     'Templating' => [],
+<<<<<<< HEAD
     // 'FileStorage' => ['bootstrap' => true], // Plugin removed - Burzum/FileStorage is abandoned
+=======
+    'FileStorage' => ['bootstrap' => true, 'optional' => true],
+>>>>>>> adfa33245c0efcb9fe254be6957c8b47bed459d5
     'DebugKit' => ['onlyDebug' => true],
     'Bake' => ['onlyCli' => true, 'optional' => true],
     'Migrations' => ['onlyCli' => true],
     // load user management plugin
-    // 'Usermgmt' => ['routes' => true],
+    'Usermgmt' => ['routes' => true],
 
     // STEN Platform Plugins
     'LemonTools' => ['optional' => true, 'routes' => false],
