@@ -30,7 +30,10 @@
     "autoload": {
         "psr-4": {
             "App\\": "src/",
-            "LemonTools\\": "plugins/cakephp-lemon-tools-main/src/",
+            "LemonTools\\": [
+                "plugins/LemonTools/src/",
+                "plugins/cakephp-lemon-tools-main/src/"
+            ],
             "LemonInterop\\": "plugins/cakephp_lemon_iterop-main/src/",
             "LanguageDictionary\\": "plugins/LanguageDictionary/src/",
             "DigitalAssetManager\\": "plugins/DigitalAssetManager/src/",
