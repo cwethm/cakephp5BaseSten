@@ -881,24 +881,27 @@ There are no tests for `DynamicFormHelper`, `ModalController`, `DOMMutationBinde
 
 1. **Authorization model:** Does `UserAuth->HP()` (used in `AuthLinkHelper`) support per-entity ownership checks, or only controller/action-level permission? If it is action-level only, per-row action gating will need an additional ownership check.
 
-2. **Multiple tables per page:** Are there or will there be pages with two or more independent DataTables? If so, the `findSearchForm` fallback and the `#dynamicModal` singleton both need to be addressed before that pattern is used.
+2. **Multiple tables per page:**
+   --Are there or will there be pages with two or more independent DataTables? If so, the `findSearchForm` fallback and the `#dynamicModal` singleton both need to be addressed before that pattern is used--
 
-3. **`data-action-menu="default"` naming:** What is the intended set of named action menus beyond `default`? Defining the full taxonomy now will shape the ActionRegistry design.
 
-4. **`$.playSound` in `core_info.php`:** This function is called as `$.playSound(...)` (a jQuery plugin) but is not defined anywhere in the codebase. Is this a placeholder or a missing dependency?
+4. **`data-action-menu="default"` naming:** What is the intended set of named action menus beyond `default`? Defining the full taxonomy now will shape the ActionRegistry design.
 
-5. **LemonInterop plugin:** `DynamicFormHelper` imports `LemonInterop\Service\OptionResolverService`. This plugin does not appear in the repository (`cakephp_lemon_iterop-main.zip` exists but is not extracted). What is its current status and when will it be available?
+5. **`$.playSound` in `core_info.php`:** This function is called as `$.playSound(...)` (a jQuery plugin) but is not defined anywhere in the codebase. Is this a placeholder or a missing dependency?
 
-6. **`cd-accordion-menu` CSS:** `CategoryTreeHelper` uses the class `cd-accordion-menu`. Is this from a third-party stylesheet, a local stylesheet, or a planned component?
+6. **LemonInterop plugin:** `DynamicFormHelper` imports `LemonInterop\Service\OptionResolverService`. This plugin does not appear in the repository (`cakephp_lemon_iterop-main.zip` exists but is not extracted). What is its current status and when will it be available?
 
-7. **Backup files in source tree:** Multiple files prefixed with `~~bu-` and `~~~bu-` are committed to `webroot/js/` and plugin folders. These should be removed from the repository (or moved to a local scratch branch) to avoid confusion about which files are active.
+7. **`cd-accordion-menu` CSS:** `CategoryTreeHelper` uses the class `cd-accordion-menu`. Is this from a third-party stylesheet, a local stylesheet, or a planned component?
 
-8. **RDF graph files:** `webroot/rdf/lemon.rdf` and `lexinfo.ttl` are public-webroot files. Should these be accessible without authentication? If they contain proprietary schema information, they should be moved to a non-web-accessible path.
+8. **Backup files in source tree:** Multiple files prefixed with `~~bu-` and `~~~bu-` are committed to `webroot/js/` and plugin folders. These should be removed from the repository (or moved to a local scratch branch) to avoid confusion about which files are active.
 
-9. **`sten5-project-review-copy` directory:** A full project copy exists in the repository root. This is likely a development artifact and should be removed (or `.gitignore`d) to prevent it from being deployed to production.
+9. **RDF graph files:** `webroot/rdf/lemon.rdf` and `lexinfo.ttl` are public-webroot files. Should these be accessible without authentication? If they contain proprietary schema information, they should be moved to a non-web-accessible path.
 
-10. **Bootstrap version lock:** Bootstrap 5.3.2 is loaded from a local `plugins/` path, but the admin layout also loads Bootstrap Icons from a CDN. Is the intent to eliminate all CDN dependencies for offline/air-gapped deployments?
+10. **`sten5-project-review-copy` directory:** A full project copy exists in the repository root. This is likely a development artifact and should be removed (or `.gitignore`d) to prevent it from being deployed to production.
+
+11. **Bootstrap version lock:** Bootstrap 5.3.2 is loaded from a local `plugins/` path, but the admin layout also loads Bootstrap Icons from a CDN. Is the intent to eliminate all CDN dependencies for offline/air-gapped deployments?
 
 ---
 
 *End of report. No application code was modified during this analysis.*
+ 
