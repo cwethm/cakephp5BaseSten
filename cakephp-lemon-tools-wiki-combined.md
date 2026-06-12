@@ -23573,6 +23573,76 @@ This plan outlines a modular system for displaying collections of data objects i
 - Visual representation of semantic relationships
 - Linked data navigation
 
+## Assignment Review, Proposed Order, and Feedback
+
+The current plugin code already supports part of this plan, so the next assignments should be split into **ready now**, **ready after config cleanup**, and **blocked by schema/RDF dependencies**.
+
+### Canonical `presentationConfig` contract
+
+To keep the implementation coherent, use one canonical config shape that matches the current helper/service behavior:
+
+```php
+$presentationConfig = [
+    'model' => 'LexicalEntries',                 // required
+    'dataTableName' => 'lexical-entries',        // required for JS rebinding and AJAX refresh targeting
+    'columns' => [                               // required
+        'name' => ['label' => 'Canonical'],
+    ],
+
+    // recommended defaults
+    'plugin' => 'LanguageDictionary',
+    'controller' => 'LexicalEntries',
+    'tableClass' => 'table table-striped table-bordered',
+    'bulkActions' => [],
+    'rowActions' => ['view', 'edit', 'delete'],
+    'fields' => [],                              // alias to columns when needed
+    'contains' => [],
+    'context_model' => 'LexicalEntries',
+    'defaultSort' => ['field' => 'modified', 'direction' => 'DESC'],
+    'filters' => [],
+    'formatters' => [],
+];
+```
+
+**Feedback:** prefer `dataTableName` as the canonical identifier. Older notes in this wiki use `tableId`, but the current helper and AJAX examples already rely on `dataTableName`, so keeping both as first-class concepts would create avoidable drift. If `tableId` is still wanted for DOM IDs, it should be treated as a derived or optional key rather than the primary contract.
+
+### Assignment-by-assignment feedback
+
+| Assignment | Status from current codebase | Feedback / recommendation |
+| --- | --- | --- |
+| HTML table generator | **Ready now** | This is the strongest foundation because `DataTableHelper::create()` and config loading already exist. Treat the table implementation as the reference presenter before building alternate layouts. |
+| Bulk actions | **Partly implemented** | Keep this in the first delivery slice. The helper already renders selector checkboxes and buttons, so the remaining work is mostly contract cleanup and JS/controller wiring. |
+| Row actions | **Partly implemented** | Also keep in the first slice. Existing config conventions already support declarative actions, so the plan is sound. |
+| Filtering and searching | **Ready after config cleanup** | Define the request/response contract first, then connect it to the existing SearchComponent-style direction discussed elsewhere in the wiki. Avoid inventing a separate filter schema for each presenter. |
+| Sorting | **Ready after config cleanup** | Good assignment, but keep it server-authoritative. The config should only describe allowed sortable fields and default order; the ORM/query layer should stay responsible for actual sorting. |
+| Formatted lists | **Feasible, but second phase** | Do not fork the config model. Reuse the same field metadata and add a `presentation` or `layout` selector so list output stays aligned with table output. |
+| Accordion panels | **Feasible, but second phase** | Best used for detail-heavy records or grouped child associations. Build this on top of shared row/item rendering rather than creating a parallel formatting system. |
+| Card decks | **Feasible, but second phase** | Strong UX option for media-rich entities, but it should come after table/list parity is stable. Otherwise formatters and action definitions will drift. |
+| “Add new data row” modal flow | **Should be split into smaller assignments** | The overall plan is good, but it currently bundles modal loading, RDF-aware option pruning, AJAX save, validation feedback, and row prepend into one task. Split it into: (1) generic modal loader, (2) schema-aware form preparation, (3) AJAX create + partial refresh/prepend. |
+| RDF-aware tools | **Blocked by ontology/service completeness** | This is important, but it should not block the baseline UI toolkit. Treat RDF compliance as a service/behavior layer that enriches form config, not as something the DataTable helper owns directly. |
+| Lemon-model export | **Separate workstream** | Keep export/import outside the presentation toolkit milestone. It shares metadata sources, but it is a different delivery risk and should not slow the table/form UX work. |
+| Media previews | **Ready after core table contract is stable** | Worth doing because the formatter system already anticipates this kind of extension. Keep it formatter-driven instead of hardcoding media logic into the helper. |
+| Semantic relationship visualization | **Later phase** | Good long-term idea, but it depends on a mature RDF mapping layer first. Avoid pulling it into the initial helper milestone. |
+
+### Minimum viable delivery order
+
+1. **Lock the `presentationConfig` contract** (`model`, `dataTableName`, `columns`, plus sane defaults).
+2. **Finish table + bulk/row actions** as the canonical presenter.
+3. **Add server-backed search/filter/sort conventions** with one shared request schema.
+4. **Implement modal add/edit flows** with generic controller/component support.
+5. **Reuse the same config metadata for list/accordion/card presenters**.
+6. **Layer RDF-aware validation and option restriction on top** once the schema services are stable.
+
+### Known blockers / cautions
+
+- The current clone does not have Composer dependencies installed, so baseline `composer test` and `composer cs-check` cannot run until the environment is bootstrapped.
+- Schema-aware form constraints are only as reliable as the ontology metadata exposed through `LemonSchemaService` / `LemonSchemaAdapterService`.
+- The plan should avoid mixing UI responsibilities with RDF import/export responsibilities in the same milestone, because that increases coupling and makes testing much harder.
+
+### Bottom-line feedback
+
+The overall plan is strong, especially the decision to drive tables and forms from declarative config. The biggest improvement needed is **scope discipline**: stabilize one config contract, finish the table workflow end-to-end, and then let the more advanced RDF-aware behaviors enrich that foundation instead of competing with it.
+
 # FILE: ./🧠-Revised-Plan:-Schema-Aware-LemonAttribute-Form-Builder.md
 
 Absolutely — if you're aiming to make form generation schema-aware and semantically consistent with the **Lemon RDF model**, let's replan this feature from the ground up. The goal is to **dynamically fetch and render only valid LemonAttributes** based on:
