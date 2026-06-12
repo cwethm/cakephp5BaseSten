@@ -3,6 +3,7 @@ namespace LanguageDictionary\Controller;
 
 use LanguageDictionary\Controller\AppController;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\Collection\Collection;
@@ -23,7 +24,7 @@ use App\Form\SearchForm;
  */
 class LexicalEntriesWordListsController extends AppController
 {
-    public function beforeFilter(CakeventventInterface $event)
+    public function beforeFilter(EventInterface $event)
     {
         parent::beforeFilter($event);
 

@@ -30,7 +30,7 @@ class LinguisticDescription extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'form_id' => true,
         'lexical_entry_id' => true,
         'lemon_attribute_id' => true,

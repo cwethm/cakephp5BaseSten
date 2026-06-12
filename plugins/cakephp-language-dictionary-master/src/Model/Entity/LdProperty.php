@@ -27,7 +27,7 @@ class LdProperty extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'linguistic_description_id' => true,
         'lemon_attribute_id' => true,
         'value' => true,

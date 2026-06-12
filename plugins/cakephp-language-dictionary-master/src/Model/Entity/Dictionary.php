@@ -33,7 +33,7 @@ class Dictionary extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'user_id' => true,
         'slug' => true,
         'tag_count' => true,

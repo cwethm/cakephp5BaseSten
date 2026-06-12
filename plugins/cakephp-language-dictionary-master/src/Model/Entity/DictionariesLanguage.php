@@ -24,7 +24,7 @@ class DictionariesLanguage extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'dictionary_id' => true,
         'language_id' => true,
         'dictionary' => true,

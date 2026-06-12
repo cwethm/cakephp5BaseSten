@@ -29,7 +29,7 @@ class LinguisticLink extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lexical_entry_id' => true,
         'fk_id' => true,
         'LinkedModel' => true,

@@ -51,7 +51,7 @@ class Word extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'dictionary_id' => true,
         'published' => true,
         'slug' => true,
@@ -84,7 +84,7 @@ class Word extends Entity
         'attachments' => true,
         'team_task_items' => true
     ];
-	protected $_virtual = ['mod_date'];
+	protected array $_virtual = ['mod_date'];
     protected function _getModDate()
     {
 		$ffTable = TableRegistry::getTableLocator()->get('FlexFields');

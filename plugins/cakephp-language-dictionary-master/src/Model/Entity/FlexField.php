@@ -31,7 +31,7 @@ class FlexField extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'slug' => true,
         'word_id' => true,
         'flex_key' => true,

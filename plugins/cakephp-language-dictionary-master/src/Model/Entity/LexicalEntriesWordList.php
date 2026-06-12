@@ -32,7 +32,7 @@ class LexicalEntriesWordList extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lexical_entry_id' => true,
         'word_list_id' => true,
         'state' => true,

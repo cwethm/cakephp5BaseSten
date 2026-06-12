@@ -35,7 +35,7 @@ class WordList extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'team_project_id' => true,
         'user_id' => true,
         'list_type' => true,

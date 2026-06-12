@@ -3,6 +3,7 @@ namespace LanguageDictionary\Controller;
 
 use LanguageDictionary\Controller\AppController;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\Collection\Collection;
@@ -35,7 +36,7 @@ class WordListsController extends AppController
     ]
 ];
 
-    public function beforeFilter(CakeventventInterface $event)
+    public function beforeFilter(EventInterface $event)
     {
         parent::beforeFilter($event);
 
@@ -46,7 +47,6 @@ class WordListsController extends AppController
     public function initialize(): void
     {
         parent::initialize();
-        $this->loadComponent('Paginator');
    		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
    		// CakePHP5-TODO: StenUiComponents.MediaFetch not yet available
    		$dataEcclector = $this->dataEcclectors['entryList'];

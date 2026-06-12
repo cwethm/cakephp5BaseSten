@@ -29,7 +29,7 @@ class Language extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'name' => true,
         'abbreviation' => true,
         'letters' => true,

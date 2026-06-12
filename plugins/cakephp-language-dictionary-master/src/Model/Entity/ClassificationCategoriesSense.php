@@ -26,7 +26,7 @@ class ClassificationCategoriesSense extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'sense_id' => true,
         'classification_category_id' => true,
         'created' => true,

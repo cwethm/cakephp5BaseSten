@@ -26,7 +26,7 @@ class DictionariesLexicalEntry extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'dictionary_id' => true,
         'lexical_entry_id' => true,
         'created' => true,

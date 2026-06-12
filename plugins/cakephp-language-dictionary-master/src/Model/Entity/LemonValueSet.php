@@ -27,7 +27,7 @@ class LemonValueSet extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lemon_attribute_id' => true,
         'set_name' => true,
         'name' => true,

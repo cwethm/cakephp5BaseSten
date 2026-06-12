@@ -48,7 +48,7 @@ class LexicalEntry extends Entity
      * @var array
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'slug' => true,
         'sortorder' => true,
         'entry_type' => true,
@@ -91,7 +91,7 @@ class LexicalEntry extends Entity
         'unaccented_translated' => true
     ];
 	
-    protected $_virtual = ['result_order', 'relevance','full_word','first_letter','unaccented_translated','unaccented_name'];
+    protected array $_virtual = ['result_order', 'relevance','full_word','first_letter','unaccented_translated','unaccented_name'];
     protected function _getFullWord()
     {
         return $this->name . ' - ' . $this->translated;

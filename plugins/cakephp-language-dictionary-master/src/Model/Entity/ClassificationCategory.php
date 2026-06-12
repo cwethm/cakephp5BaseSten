@@ -29,7 +29,7 @@ class ClassificationCategory extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lft' => true,
         'rght' => true,
         'parent_id' => true,

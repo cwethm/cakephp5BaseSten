@@ -3,6 +3,7 @@ namespace LanguageDictionary\Controller;
 
 use LanguageDictionary\Controller\AppController;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\Collection\Collection;
@@ -141,7 +142,7 @@ public $searchFields = [
 		]
 	];
 
-         public $paginate = [
+         public array $paginate = [
          	'LexicalEntries' => [
          	'scope'=>'lexical_entries',
             'contain' => ['Users', 'Forms', 'LinguisticDescriptions', 'Sense', 'Sense.CoverImg', 'Sense.CoverSound', 'CanonicalForm','TranslateableAsForm','QueryStringForms'], 
@@ -184,7 +185,6 @@ public $searchFields = [
         $valueSets = $valueSetTable->find('all')->where(['lemon_attribute_id'=>'3']);
         
         // CakePHP5-TODO: Usermgmt.Search not yet available - ->loadComponent('Usermgmt.Search'); 
-        $this->loadComponent('Paginator');
    		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
         // CakePHP5-TODO: StenUiComponents.MediaFetch not yet available 
         $dataEcclector = $this->dataEcclectors['trashed'];
@@ -214,7 +214,7 @@ public $searchFields = [
 //        ]);
     }
     
-    public function beforeFilter(CakeventventInterface $event)
+    public function beforeFilter(EventInterface $event)
     {
         parent::beforeFilter($event);
 
@@ -237,7 +237,7 @@ public $searchFields = [
 		}
     	$env = $this->request->getServerParams();
 		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
-        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
+        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->all()->toList();
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)
 		{
@@ -351,7 +351,7 @@ public $searchFields = [
 //		$this->set('dataEcclector', $dataEcclector);
 		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
 
-        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
+        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->all()->toList();
         
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)
@@ -1556,7 +1556,7 @@ public function export($id=null)
 	{
 		$valueSetTable = $this->getTableLocator()->get('LanguageDictionary.LemonAttributes');
 
-        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->toList();
+        $valueSets = $valueSetTable->find('all')->contain(['LemonValueSets'])->where(['LemonAttributes.id'=>'3'])->all()->toList();
         
 		$valueSetArray = [];
 		foreach($valueSets as $attribute)

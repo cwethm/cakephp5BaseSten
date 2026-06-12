@@ -35,7 +35,7 @@ class Sense extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lexical_entry_id' => true,
         'slug' => true,
         'entry_name' => true,

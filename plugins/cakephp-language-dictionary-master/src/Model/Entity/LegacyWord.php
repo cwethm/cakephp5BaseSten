@@ -38,7 +38,7 @@ class LegacyWord extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lexical_entry_id' => true,
         'denotes' => true,
         'other_form' => true,

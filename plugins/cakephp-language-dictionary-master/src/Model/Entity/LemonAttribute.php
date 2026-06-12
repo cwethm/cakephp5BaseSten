@@ -32,7 +32,7 @@ class LemonAttribute extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lemon_class' => true,
         'module' => true,
         'model_class' => true,

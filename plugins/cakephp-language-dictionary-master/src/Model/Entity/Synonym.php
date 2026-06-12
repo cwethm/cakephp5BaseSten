@@ -34,7 +34,7 @@ class Synonym extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'slug' => true,
         'dictionary_id' => true,
         'language_id' => true,

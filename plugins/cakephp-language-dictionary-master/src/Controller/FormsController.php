@@ -3,6 +3,7 @@ namespace LanguageDictionary\Controller;
 
 use LanguageDictionary\Controller\AppController;
 use Cake\Event\Event;
+use Cake\Event\EventInterface;
 use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\Collection\Collection;
@@ -25,11 +26,10 @@ class FormsController extends AppController
         // CakePHP5: loadModel() removed - use $this->fetchTable() instead
         // $this->Languages = $this->fetchTable('LanguageDictionary.Languages');
         // CakePHP5-TODO: Usermgmt.Search not yet available - ->loadComponent('Usermgmt.Search'); 
-        $this->loadComponent('Paginator');
    		// CakePHP5-TODO: LanguageTool component not yet available - ->loadComponent('LanguageTool');
         //
     }
-    public function beforeFilter(CakeventventInterface $event)
+    public function beforeFilter(EventInterface $event)
     {
         parent::beforeFilter($event);
 

@@ -33,7 +33,7 @@ class Form extends Entity
      *
      * @var array
      */
-    protected $_accessible = [
+    protected array $_accessible = [
         'lexical_entry_id' => true,
         'language_id' => true,
         'form_type' => true,
@@ -46,7 +46,7 @@ class Form extends Entity
         'result_order' => true,
         'relevance' => true,
     ];   
-     protected $_virtual = ['result_order'];
+     protected array $_virtual = ['result_order'];
     protected function _getResultOrder()
     {
 		if(!EMPTY($this->result_order))
