@@ -18,7 +18,7 @@
         </testsuite>
         <!-- DAM plugin tests (DB-free class/API tests run always; integration tests require a database) -->
         <testsuite name="DigitalAssetManager">
-            <directory>plugins/cakephp-digital-asset-manager-master/tests/TestCase/</directory>
+            <directory>plugins/DigitalAssetManager/tests/TestCase/</directory>
         </testsuite>
     </testsuites>
 
