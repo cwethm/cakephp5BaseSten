@@ -3,26 +3,25 @@ declare(strict_types=1);
 
 namespace LemonTools\View\Helper\Traits;
 
-use Cake\Core\Configure;
+use Cake\Log\Log;
+use LemonTools\Service\TableConfigLoader;
 
 trait ConfigTrait
 {
     public function loadConfig(?string $model, array $runtimeConfig = []): array
     {
-        $config = [];
-
-    if ($model) {
-        $filePath = CONFIG . "TableDefinitions/" . str_replace('.', '/', $model) . ".php";
-        if (file_exists($filePath)) {
-            $fileConfig = include $filePath;
-            if (is_array($fileConfig)) {
-                $config = $fileConfig;
-            }
-        } else {
-            \Cake\Log\Log::debug("No TableDefinition found for model: $model");
+        $resolvedModel = $model ?? ($runtimeConfig['model'] ?? null);
+        if (!is_string($resolvedModel) || trim($resolvedModel) === '') {
+            return $runtimeConfig;
         }
-    }
 
-        return array_merge($config, $runtimeConfig);
+        $loader = new TableConfigLoader();
+        $config = $loader->load($resolvedModel, $runtimeConfig);
+
+        foreach ($loader->getWarnings() as $warning) {
+            Log::warning('[DataTablePresentationConfig] ' . $warning);
+        }
+
+        return $config;
     }
 }
