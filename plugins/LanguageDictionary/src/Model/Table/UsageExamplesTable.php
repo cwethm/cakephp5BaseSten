@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Model\Table;
 
+use ArrayObject;
+use Cake\Event\EventInterface;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
@@ -83,6 +85,18 @@ class UsageExamplesTable extends Table
             ->integer('translation_language_id')
             ->allowEmptyString('translation_language_id');
 
+        $validator->add('translation_language_id', 'requiredWhenTranslationProvided', [
+            'rule' => static function (mixed $value, array $context): bool {
+                $translation = $context['data']['translation'] ?? null;
+                if (!is_string($translation) || trim($translation) === '') {
+                    return true;
+                }
+
+                return $value !== null && $value !== '';
+            },
+            'message' => 'Please select a translation language when translation text is provided.',
+        ]);
+
         $validator
             ->integer('speaker_contributor_id')
             ->allowEmptyString('speaker_contributor_id');
@@ -117,5 +131,30 @@ class UsageExamplesTable extends Table
         $rules->add($rules->existsIn('visibility_status_id', 'VisibilityStatuses', ['allowNullableNulls' => true]));
 
         return $rules;
+    }
+
+    /**
+     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \ArrayObject<string, mixed> $data Incoming request data
+     * @param \ArrayObject<string, mixed> $options Marshal options
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach ([
+            'language_id',
+            'language_variety_id',
+            'orthography_id',
+            'translation_language_id',
+            'speaker_contributor_id',
+            'source_id',
+            'visibility_status_id',
+            'order_index',
+            'lock_version',
+        ] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
     }
 }

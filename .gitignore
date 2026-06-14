@@ -52,90 +52,35 @@ nbproject/*
 yarn-debug.log
 yarn-error.log
 
-<<<<<<< HEAD
 # Legacy plugin source — kept for reference, not loaded
 plugins/cakephp-language-dictionary-master/
-=======
 
-
-
-
- CakePHP specific files #
-##########################
-/config/app_local.php
-/config/.env
-/logs/*
-/tmp/*
-/vendor/*
-
-
+# Additional app/runtime storage paths
 /app/tmp/*
 /app/logs/*
 /app/Vendor/*
-
 /webroot/files/*
 /webroot/buups/
 /webroot/file_storage/*
 /webroot/uploads/
 /webroot/img/uploads/
 /files/*
+
+# Local env/config variants
 .env
 config/app_local.php
 app/Config/database.php
 app/Config/email.php
 
+# Generated artifacts
 *.log
 *.sql
 *.zip
 *.tar
 *.tar.gz
 *.bak
-~*
 
-# OS generated files #
-######################
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-# Icon must end with two \r
-Icon
-ehthumbs.db
-Thumbs.db
-.directory
-
-# Tool specific files #
-#######################
-# PHPUnit
-.phpunit.cache
-tests.sqlite
-# vim
-*~
-*.swp
-*.swo
-# sublime text & textmate
-*.sublime-*
-*.stTheme.cache
-*.tmlanguage.cache
-*.tmPreferences.cache
-# Eclipse
-.settings/*
-# JetBrains, aka PHPStorm, IntelliJ IDEA
-.idea/*
-# NetBeans
-nbproject/*
-# Visual Studio Code
-.vscode
-# nova
-.nova
-# Sass preprocessor
-.sass-cache/
-# node
-/node_modules/*
-# yarn
-yarn-debug.log
-yarn-error.log
-
-composer.lock
->>>>>>> adfa33245c0efcb9fe254be6957c8b47bed459d5
+# Ignore generated migration schema dump locks by default.
+# Force-add only when intentionally maintaining migration-diff baselines.
+/config/Migrations/schema-dump-*.lock
+/plugins/*/config/Migrations/schema-dump-*.lock

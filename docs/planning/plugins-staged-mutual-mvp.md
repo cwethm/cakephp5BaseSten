@@ -187,6 +187,25 @@ The implementation may use the existing project table names when they differ, bu
 
 ---
 
+# 5.1 Migration dump lock-file policy
+
+Cake migrations may generate serialized baseline files in migration folders:
+
+```text
+config/Migrations/schema-dump-<connection>.lock
+plugins/*/config/Migrations/schema-dump-<connection>.lock
+```
+
+These files are generated artifacts used by `migrations dump` / `bake migration_diff` workflows.
+
+Policy for this assignment stage:
+
+- Do not include `schema-dump-*.lock` files in normal feature commits.
+- Include them only in explicit migration-baseline maintenance commits.
+- If included intentionally, annotate the commit or PR with the exact command and connection used to generate the dump.
+
+---
+
 # 6. Schema requirements
 
 ## 6.1 Lexical entries
@@ -1887,3 +1906,17 @@ and progressive AJAX enhancement.
 ```
 
 This prompt is intentionally large, but its implementation is divided into six gated slices. Copilot should complete and test each slice before proceeding rather than attempting the entire backend in one unverified change.
+
+
+
+git add .gitignore \
+  docs/planning/plugins-staged-mutual-mvp.md \
+  plugins/LanguageDictionary/config/routes.php \
+  plugins/LanguageDictionary/src \
+  plugins/LanguageDictionary/templates \
+  plugins/LanguageDictionary/tests
+
+git restore --staged plugins/LanguageDictionary/config/Migrations/schema-dump-default.lock 2>/dev/null || true
+
+git status --short
+git diff --cached --name-status

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Model\Table;
 
+use ArrayObject;
+use Cake\Event\EventInterface;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
@@ -116,5 +118,28 @@ class SenseDefinitionsTable extends Table
         $rules->add($rules->existsIn('visibility_status_id', 'VisibilityStatuses', ['allowNullableNulls' => true]));
 
         return $rules;
+    }
+
+    /**
+     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \ArrayObject<string, mixed> $data Incoming request data
+     * @param \ArrayObject<string, mixed> $options Marshal options
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach (['language_id', 'definition_type_id', 'source_id', 'order_index', 'workflow_status_id', 'visibility_status_id', 'lock_version'] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
+
+        if (!isset($data['text']) && isset($data['definition'])) {
+            $data['text'] = $data['definition'];
+        }
+
+        if (!isset($data['definition']) && isset($data['text'])) {
+            $data['definition'] = $data['text'];
+        }
     }
 }

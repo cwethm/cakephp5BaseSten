@@ -40,6 +40,42 @@ $routes->plugin(
             ->setPass(['entryId', 'formId']);
 
         $builder->connect(
+            '/lexical-entries/{entryId}/senses/add',
+            ['controller' => 'Senses', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/senses',
+            ['controller' => 'Senses', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/senses/{senseId}/edit',
+            ['controller' => 'Senses', 'action' => 'editForEntry'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+', 'senseId' => '\\d+'])
+            ->setPass(['entryId', 'senseId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/senses/{senseId}',
+            ['controller' => 'Senses', 'action' => 'editForEntry'],
+        )
+            ->setMethods(['PATCH'])
+            ->setPatterns(['entryId' => '\\d+', 'senseId' => '\\d+'])
+            ->setPass(['entryId', 'senseId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/senses/{senseId}',
+            ['controller' => 'Senses', 'action' => 'deleteForEntry'],
+        )
+            ->setMethods(['DELETE', 'POST'])
+            ->setPatterns(['entryId' => '\\d+', 'senseId' => '\\d+'])
+            ->setPass(['entryId', 'senseId']);
+
+        $builder->connect(
             '/forms/{formId}/properties/add',
             ['controller' => 'FormPropertyAssignments', 'action' => 'addForForm'],
         )
@@ -98,6 +134,93 @@ $routes->plugin(
         $builder->resources('LexicalEntries');
         // Senses
         $builder->resources('Senses');
+
+        $builder->connect(
+            '/senses/{senseId}/definitions/add',
+            ['controller' => 'SenseDefinitions', 'action' => 'addForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/definitions',
+            ['controller' => 'SenseDefinitions', 'action' => 'addForSense'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/definitions/{definitionId}/edit',
+            ['controller' => 'SenseDefinitions', 'action' => 'editForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+', 'definitionId' => '\\d+'])
+            ->setPass(['senseId', 'definitionId']);
+        $builder->connect(
+            '/senses/{senseId}/definitions/{definitionId}',
+            ['controller' => 'SenseDefinitions', 'action' => 'editForSense'],
+        )
+            ->setMethods(['PATCH'])
+            ->setPatterns(['senseId' => '\\d+', 'definitionId' => '\\d+'])
+            ->setPass(['senseId', 'definitionId']);
+        $builder->connect(
+            '/senses/{senseId}/definitions/{definitionId}',
+            ['controller' => 'SenseDefinitions', 'action' => 'deleteForSense'],
+        )
+            ->setMethods(['DELETE', 'POST'])
+            ->setPatterns(['senseId' => '\\d+', 'definitionId' => '\\d+'])
+            ->setPass(['senseId', 'definitionId']);
+
+        $builder->connect(
+            '/senses/{senseId}/categories/edit',
+            ['controller' => 'SenseCategories', 'action' => 'editForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/categories',
+            ['controller' => 'SenseCategories', 'action' => 'editForSense'],
+        )
+            ->setMethods(['PATCH'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+
+        $builder->connect(
+            '/senses/{senseId}/examples/add',
+            ['controller' => 'UsageExamples', 'action' => 'addForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/examples',
+            ['controller' => 'UsageExamples', 'action' => 'addForSense'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/examples/{exampleId}/edit',
+            ['controller' => 'UsageExamples', 'action' => 'editForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+', 'exampleId' => '\\d+'])
+            ->setPass(['senseId', 'exampleId']);
+        $builder->connect(
+            '/senses/{senseId}/examples/{exampleId}',
+            ['controller' => 'UsageExamples', 'action' => 'editForSense'],
+        )
+            ->setMethods(['PATCH'])
+            ->setPatterns(['senseId' => '\\d+', 'exampleId' => '\\d+'])
+            ->setPass(['senseId', 'exampleId']);
+        $builder->connect(
+            '/senses/{senseId}/examples/{exampleId}',
+            ['controller' => 'UsageExamples', 'action' => 'deleteForSense'],
+        )
+            ->setMethods(['DELETE', 'POST'])
+            ->setPatterns(['senseId' => '\\d+', 'exampleId' => '\\d+'])
+            ->setPass(['senseId', 'exampleId']);
         // Forms
         $builder->resources('Forms');
         // FormRepresentations
