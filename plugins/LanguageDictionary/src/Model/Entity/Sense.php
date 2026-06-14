@@ -21,10 +21,23 @@ class Sense extends Entity
 {
     protected array $_accessible = [
         'lexical_entry_id' => true,
+        'sense_order' => true,
+        'workflow_status_id' => true,
+        'visibility_status_id' => true,
+        'editorial_label' => true,
+        'editorial_note' => true,
         'definition'       => true,
         'order'            => true,
+        'lock_version' => true,
+        'creator_id' => true,
+        'modifier_id' => true,
         'created'          => true,
         'modified'         => true,
         'lexical_entry'    => true,
+        'workflow_status' => true,
+        'visibility_status' => true,
+        'sense_definitions' => true,
+        'usage_examples' => true,
+        'classification_categories' => true,
     ];
 }

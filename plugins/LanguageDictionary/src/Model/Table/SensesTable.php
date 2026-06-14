@@ -32,13 +32,74 @@ class SensesTable extends Table
             'foreignKey' => 'lexical_entry_id',
             'className'  => 'LanguageDictionary.LexicalEntries',
         ]);
+        $this->belongsTo('WorkflowStatuses', [
+            'foreignKey' => 'workflow_status_id',
+            'className' => 'LanguageDictionary.WorkflowStatuses',
+            'joinType' => 'LEFT',
+        ]);
+        $this->belongsTo('VisibilityStatuses', [
+            'foreignKey' => 'visibility_status_id',
+            'className' => 'LanguageDictionary.VisibilityStatuses',
+            'joinType' => 'LEFT',
+        ]);
+        $this->hasMany('SenseDefinitions', [
+            'foreignKey' => 'sense_id',
+            'className' => 'LanguageDictionary.SenseDefinitions',
+        ]);
+        $this->hasMany('UsageExamples', [
+            'foreignKey' => 'sense_id',
+            'className' => 'LanguageDictionary.UsageExamples',
+            'dependent' => false,
+            'cascadeCallbacks' => false,
+        ]);
+        $this->belongsToMany('ClassificationCategories', [
+            'foreignKey' => 'sense_id',
+            'targetForeignKey' => 'classification_category_id',
+            'joinTable' => 'classification_categories_senses',
+            'className' => 'LanguageDictionary.ClassificationCategories',
+        ]);
+        $this->hasMany('SenseRelations', [
+            'foreignKey' => 'source_sense_id',
+            'className' => 'LanguageDictionary.SenseRelations',
+            'dependent' => false,
+            'cascadeCallbacks' => false,
+        ]);
+        $this->hasMany('Attachments', [
+            'foreignKey' => 'foreign_key',
+            'className' => 'DigitalAssetManager.Attachments',
+            'conditions' => ['Attachments.model' => 'EntrySense'],
+            'dependent' => false,
+            'cascadeCallbacks' => false,
+        ]);
     }
 
     public function validationDefault(Validator $validator): Validator
     {
         $validator
             ->integer('lexical_entry_id')
+            ->requirePresence('lexical_entry_id', 'create')
             ->notEmptyString('lexical_entry_id');
+
+        $validator
+            ->integer('sense_order')
+            ->allowEmptyString('sense_order');
+
+        $validator
+            ->integer('workflow_status_id')
+            ->allowEmptyString('workflow_status_id');
+
+        $validator
+            ->integer('visibility_status_id')
+            ->allowEmptyString('visibility_status_id');
+
+        $validator
+            ->scalar('editorial_label')
+            ->maxLength('editorial_label', 255)
+            ->allowEmptyString('editorial_label');
+
+        $validator
+            ->scalar('editorial_note')
+            ->allowEmptyString('editorial_note');
 
         $validator
             ->scalar('definition')
@@ -48,12 +109,20 @@ class SensesTable extends Table
             ->integer('order')
             ->allowEmptyString('order');
 
+        $validator
+            ->integer('lock_version')
+            ->allowEmptyString('lock_version')
+            ->greaterThan('lock_version', 0);
+
         return $validator;
     }
 
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('lexical_entry_id', 'LexicalEntries'));
+        $rules->add($rules->existsIn('workflow_status_id', 'WorkflowStatuses', ['allowNullableNulls' => true]));
+        $rules->add($rules->existsIn('visibility_status_id', 'VisibilityStatuses', ['allowNullableNulls' => true]));
+
         return $rules;
     }
 }

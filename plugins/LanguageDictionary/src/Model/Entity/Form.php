@@ -23,12 +23,43 @@ class Form extends Entity
 {
     protected array $_accessible = [
         'lexical_entry_id' => true,
-        'language_id'      => true,
-        'written_rep'      => true,
-        'form_type'        => true,
-        'created'          => true,
-        'modified'         => true,
-        'lexical_entry'    => true,
-        'language'         => true,
+        'language_id' => true,
+        'form_role_id' => true,
+        'form_type' => true,
+        'written_representation' => true,
+        'is_canonical' => true,
+        'order_index' => true,
+        'lock_version' => true,
+        'creator_id' => true,
+        'modifier_id' => true,
+        'created' => true,
+        'modified' => true,
+        'lexical_entry' => true,
+        'language' => true,
+        'form_role' => true,
+        'form_representations' => true,
+        'form_property_assignments' => true,
     ];
+
+    protected array $_virtual = [
+        'written_rep',
+    ];
+
+    /**
+     * Legacy compatibility accessor for templates still using written_rep.
+     */
+    protected function _getWrittenRep(): ?string
+    {
+        $value = $this->get('written_representation');
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Legacy compatibility mutator for templates still submitting written_rep.
+     */
+    protected function _setWrittenRep(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
 }
