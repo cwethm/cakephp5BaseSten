@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
+use Throwable;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
 
 /**
@@ -46,7 +47,7 @@ class LexicalEntriesController extends AppController
             $this->Flash->error(__('The lexical entry could not be saved. Please, try again.'));
         }
 
-        $languages = $this->LexicalEntries->Languages->find('list')->all();
+        $languages = $this->optionalList('LanguageDictionary.Languages');
         $this->set(compact('lexicalEntry', 'languages'));
         return null;
     }
@@ -117,11 +118,11 @@ class LexicalEntriesController extends AppController
 
     private function setEditorOptions(mixed $lexicalEntry): void
     {
-        $languages = $this->LexicalEntries->Languages->find('list')->all();
-        $entryTypes = $this->fetchTable('LanguageDictionary.EntryTypes')->find('list')->all();
-        $partsOfSpeech = $this->fetchTable('LanguageDictionary.PartsOfSpeech')->find('list')->all();
-        $workflowStatuses = $this->fetchTable('LanguageDictionary.WorkflowStatuses')->find('list')->all();
-        $visibilityStatuses = $this->fetchTable('LanguageDictionary.VisibilityStatuses')->find('list')->all();
+        $languages = $this->optionalList('LanguageDictionary.Languages');
+        $entryTypes = $this->optionalList('LanguageDictionary.EntryTypes');
+        $partsOfSpeech = $this->optionalList('LanguageDictionary.PartsOfSpeech');
+        $workflowStatuses = $this->optionalList('LanguageDictionary.WorkflowStatuses');
+        $visibilityStatuses = $this->optionalList('LanguageDictionary.VisibilityStatuses');
 
         $this->set(compact(
             'lexicalEntry',
@@ -131,5 +132,14 @@ class LexicalEntriesController extends AppController
             'workflowStatuses',
             'visibilityStatuses',
         ));
+    }
+
+    protected function optionalList(string $tableAlias): array|object
+    {
+        try {
+            return $this->fetchTable($tableAlias)->find('list')->all();
+        } catch (Throwable) {
+            return [];
+        }
     }
 }

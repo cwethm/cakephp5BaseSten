@@ -136,6 +136,12 @@ class FormsTable extends Table
      */
     public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
     {
+        foreach (['language_id', 'form_role_id', 'order_index', 'lock_version'] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
+
         if (!isset($data['written_representation']) && isset($data['written_rep'])) {
             $data['written_representation'] = $data['written_rep'];
         }

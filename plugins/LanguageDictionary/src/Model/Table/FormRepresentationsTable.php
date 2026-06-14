@@ -5,6 +5,8 @@ namespace LanguageDictionary\Model\Table;
 
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
+use Cake\Event\EventInterface;
+use ArrayObject;
 use Cake\Validation\Validator;
 
 class FormRepresentationsTable extends Table
@@ -118,5 +120,24 @@ class FormRepresentationsTable extends Table
         $rules->add($rules->existsIn('orthography_id', 'Orthographies', ['allowNullableNulls' => true]));
 
         return $rules;
+    }
+
+    /**
+     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \ArrayObject<string, mixed> $data Incoming request data
+     * @param \ArrayObject<string, mixed> $options Marshal options
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach (['representation_type_id', 'language_id', 'language_variety_id', 'orthography_id', 'order_index', 'lock_version'] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
+
+        if (!isset($data['value']) && isset($data['representation'])) {
+            $data['value'] = $data['representation'];
+        }
     }
 }
