@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Model\Table;
 
+use ArrayObject;
+use Cake\Event\EventInterface;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
@@ -75,5 +77,28 @@ class FormPropertyAssignmentsTable extends Table
         $rules->add($rules->existsIn('form_id', 'Forms'));
 
         return $rules;
+    }
+
+    /**
+     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \ArrayObject<string, mixed> $data Incoming request data
+     * @param \ArrayObject<string, mixed> $options Marshal options
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach (['property_uri', 'value_uri', 'literal_value', 'literal_language_tag', 'datatype_uri', 'source_id', 'lock_version'] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
+
+        if (!isset($data['value_uri']) && isset($data['ontology_term_uri'])) {
+            $data['value_uri'] = $data['ontology_term_uri'];
+        }
+
+        if (!isset($data['property_uri']) && isset($data['ontology_property_uri'])) {
+            $data['property_uri'] = $data['ontology_property_uri'];
+        }
     }
 }

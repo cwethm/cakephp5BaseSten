@@ -72,6 +72,77 @@ class SemanticAssignmentValidatorTest extends TestCase
         self::assertSame('missing_value', $result->errors()[0]->code);
     }
 
+    public function testAcceptsPluralNumberForFormDomain(): void
+    {
+        $validator = $this->validator();
+
+        $result = $validator->validate(new SemanticAssignment(
+            targetClassUri: Ontolex::FORM,
+            propertyUri: LexInfo::NUMBER,
+            ontologyTermUri: LexInfo::PLURAL,
+            literalValue: null,
+            languageTag: null,
+            datatypeUri: null,
+            existingAssignmentCount: 0,
+        ));
+
+        self::assertTrue($result->isValid());
+        self::assertCount(0, $result->errors());
+    }
+
+    public function testRejectsNounForFormNumberProperty(): void
+    {
+        $validator = $this->validator();
+
+        $result = $validator->validate(new SemanticAssignment(
+            targetClassUri: Ontolex::FORM,
+            propertyUri: LexInfo::NUMBER,
+            ontologyTermUri: LexInfo::NOUN,
+            literalValue: null,
+            languageTag: null,
+            datatypeUri: null,
+            existingAssignmentCount: 0,
+        ));
+
+        self::assertFalse($result->isValid());
+        self::assertSame(['invalid_controlled_value'], array_map(static fn ($issue): string => $issue->code, $result->errors()));
+    }
+
+    public function testRejectsDuplicateNonRepeatableFormNumberProperty(): void
+    {
+        $validator = $this->validator();
+
+        $result = $validator->validate(new SemanticAssignment(
+            targetClassUri: Ontolex::FORM,
+            propertyUri: LexInfo::NUMBER,
+            ontologyTermUri: LexInfo::PLURAL,
+            literalValue: null,
+            languageTag: null,
+            datatypeUri: null,
+            existingAssignmentCount: 1,
+        ));
+
+        self::assertFalse($result->isValid());
+        self::assertSame(['non_repeatable_property'], array_map(static fn ($issue): string => $issue->code, $result->errors()));
+    }
+
+    public function testRejectsTermAndLiteralTogether(): void
+    {
+        $validator = $this->validator();
+
+        $result = $validator->validate(new SemanticAssignment(
+            targetClassUri: Ontolex::FORM,
+            propertyUri: LexInfo::NUMBER,
+            ontologyTermUri: LexInfo::PLURAL,
+            literalValue: 'plural',
+            languageTag: null,
+            datatypeUri: null,
+            existingAssignmentCount: 0,
+        ));
+
+        self::assertContains('multiple_value_types', array_map(static fn ($issue): string => $issue->code, $result->errors()));
+    }
+
     public function testReturnsDeprecatedWarningsWithoutInvalidatingWhenNoErrors(): void
     {
         $catalog = new ConfiguredSemanticCatalog([

@@ -74,7 +74,7 @@ class FormsController extends AppController
                 'Forms.id' => $formId,
                 'Forms.lexical_entry_id' => $entryId,
             ])
-            ->contain(['LexicalEntries', 'FormRepresentations'])
+            ->contain(['LexicalEntries', 'FormRepresentations', 'FormPropertyAssignments'])
             ->firstOrFail();
 
         if ($this->request->is('patch')) {

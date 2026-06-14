@@ -56,4 +56,48 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
     <?php else: ?>
     <p><?= __('No representations have been added yet.') ?></p>
     <?php endif; ?>
+
+    <h3 id="properties" class="mt-4"><?= __('Form Properties') ?></h3>
+    <?php if (!empty($form->form_property_assignments)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Property') ?></th>
+                <th><?= __('Value URI') ?></th>
+                <th><?= __('Literal') ?></th>
+                <th><?= __('Actions') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($form->form_property_assignments as $assignment): ?>
+            <tr>
+                <td><?= h($assignment->property_uri) ?></td>
+                <td><?= h($assignment->value_uri) ?></td>
+                <td><?= h($assignment->literal_value) ?></td>
+                <td>
+                    <?= $this->Html->link(
+                        __('Edit Property'),
+                        '/language-dictionary/forms/' . $form->id . '/properties/' . $assignment->id . '/edit',
+                    ) ?>
+                    <?= $this->Form->postLink(
+                        __('Delete'),
+                        '/language-dictionary/forms/' . $form->id . '/properties/' . $assignment->id,
+                        ['confirm' => __('Delete this property assignment?')],
+                    ) ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No form properties have been added yet.') ?></p>
+    <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Property'),
+            '/language-dictionary/forms/' . $form->id . '/properties/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+    </p>
 </div>
