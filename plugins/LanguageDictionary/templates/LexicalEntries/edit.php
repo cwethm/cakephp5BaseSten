@@ -2,18 +2,76 @@
 /** @var \App\View\AppView $this */
 /** @var \LanguageDictionary\Model\Entity\LexicalEntry $lexicalEntry */
 /** @var \Cake\Collection\CollectionInterface $languages */
-$this->assign('title', __('Edit Entry: {0}', $lexicalEntry->name));
+/** @var \Cake\Collection\CollectionInterface $entryTypes */
+/** @var \Cake\Collection\CollectionInterface $partsOfSpeech */
+/** @var \Cake\Collection\CollectionInterface $workflowStatuses */
+/** @var \Cake\Collection\CollectionInterface $visibilityStatuses */
+$this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $lexicalEntry->id));
 ?>
 <div class="lexical-entries form content">
-    <h3><?= __('Edit Lexical Entry') ?></h3>
+    <h2><?= __('Edit Lexical Entry') ?></h2>
 
-    <?= $this->Form->create($lexicalEntry) ?>
+    <h3 id="identity"><?= __('Lexical Entry Identity') ?></h3>
+    <?= $this->Form->create($lexicalEntry, [
+        'type' => 'patch',
+        'url' => '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/identity',
+    ]) ?>
     <fieldset>
-        <?= $this->Form->control('name', ['label' => __('Headword')]) ?>
         <?= $this->Form->control('language_id', ['options' => $languages, 'empty' => __('-- select language --')]) ?>
-        <?= $this->Form->control('part_of_speech', ['required' => false]) ?>
+        <?= $this->Form->control('entry_type_id', ['options' => $entryTypes, 'empty' => __('-- select entry type --')]) ?>
+        <?= $this->Form->control('part_of_speech_id', ['options' => $partsOfSpeech, 'empty' => __('-- none --'), 'required' => false]) ?>
+        <?= $this->Form->control('workflow_status_id', ['options' => $workflowStatuses, 'empty' => __('-- select workflow status --')]) ?>
+        <?= $this->Form->control('visibility_status_id', ['options' => $visibilityStatuses, 'empty' => __('-- select visibility status --')]) ?>
+        <?= $this->Form->control('homograph_number', ['required' => false]) ?>
+        <?= $this->Form->hidden('lock_version') ?>
     </fieldset>
-    <?= $this->Form->button(__('Save Entry'), ['class' => 'btn btn-primary']) ?>
+    <?= $this->Form->button(__('Save Identity'), ['class' => 'btn btn-primary']) ?>
     <?= $this->Html->link(__('Cancel'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary ms-2']) ?>
     <?= $this->Form->end() ?>
+
+    <h3 id="forms" class="mt-4"><?= __('Forms') ?></h3>
+    <?php if (!empty($lexicalEntry->forms)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Representation') ?></th>
+                <th><?= __('Canonical') ?></th>
+                <th><?= __('Actions') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($lexicalEntry->forms as $form): ?>
+            <tr>
+                <td><?= h($form->written_representation) ?></td>
+                <td><?= $form->is_canonical ? __('Yes') : __('No') ?></td>
+                <td>
+                    <?= $this->Html->link(
+                        __('Edit Form'),
+                        '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/forms/' . $form->id . '/edit',
+                    ) ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No forms have been added yet.') ?></p>
+    <?php endif; ?>
+
+    <h3 id="senses" class="mt-4"><?= __('Senses') ?></h3>
+    <?php if (!empty($lexicalEntry->senses)): ?>
+    <ol>
+        <?php foreach ($lexicalEntry->senses as $sense): ?>
+        <li><?= h($sense->definition) ?></li>
+        <?php endforeach; ?>
+    </ol>
+    <?php else: ?>
+    <p><?= __('No senses have been added yet.') ?></p>
+    <?php endif; ?>
+
+    <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
+    <p><?= __('No media editor is available in this slice.') ?></p>
+
+    <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
+    <p><?= __('No relationship editor is available in this slice.') ?></p>
 </div>

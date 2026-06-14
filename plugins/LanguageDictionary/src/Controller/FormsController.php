@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
+use Throwable;
+use LanguageDictionary\Service\FormService;
 
 /**
  * Forms Controller
@@ -63,6 +65,50 @@ class FormsController extends AppController
         $languages      = $this->Forms->Languages->find('list')->all();
         $this->set(compact('form', 'lexicalEntries', 'languages'));
         return null;
+    }
+
+    public function editForEntry(int $entryId, int $formId, ?FormService $service = null): ?Response
+    {
+        $form = $this->Forms->find()
+            ->where([
+                'Forms.id' => $formId,
+                'Forms.lexical_entry_id' => $entryId,
+            ])
+            ->contain(['LexicalEntries', 'FormRepresentations'])
+            ->firstOrFail();
+
+        if ($this->request->is('patch')) {
+            $service ??= new FormService();
+            $result = $service->update($entryId, $formId, $this->request->getData());
+
+            if ($result->isSuccess()) {
+                $this->Flash->success(__($result->getMessage()));
+
+                return $this->redirect([
+                    'controller' => 'LexicalEntries',
+                    'action' => 'edit',
+                    $entryId,
+                    '#' => 'forms',
+                ]);
+            }
+
+            $this->Flash->error(__($result->getMessage()));
+            $form = $result->getEntity();
+        }
+
+        $formRoles = $this->optionalList('LanguageDictionary.FormRoles');
+        $this->set(compact('form', 'entryId', 'formRoles'));
+
+        return null;
+    }
+
+    private function optionalList(string $tableAlias): array|object
+    {
+        try {
+            return $this->fetchTable($tableAlias)->find('list')->all();
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     public function delete(int $id): Response
