@@ -60,14 +60,38 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
 
     <h3 id="senses" class="mt-4"><?= __('Senses') ?></h3>
     <?php if (!empty($lexicalEntry->senses)): ?>
-    <ol>
-        <?php foreach ($lexicalEntry->senses as $sense): ?>
-        <li><?= h($sense->definition) ?></li>
-        <?php endforeach; ?>
-    </ol>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Sense') ?></th>
+                <th><?= __('Actions') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($lexicalEntry->senses as $sense): ?>
+            <tr>
+                <td><?= h($sense->editorial_label ?: $sense->definition ?: ('Sense ' . $sense->id)) ?></td>
+                <td>
+                    <?= $this->Html->link(
+                        __('Edit Sense'),
+                        '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/senses/' . $sense->id . '/edit',
+                    ) ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
     <?php else: ?>
     <p><?= __('No senses have been added yet.') ?></p>
     <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Sense'),
+            '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/senses/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+    </p>
 
     <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
     <p><?= __('No media editor is available in this slice.') ?></p>
