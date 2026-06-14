@@ -20,6 +20,9 @@
         <testsuite name="DigitalAssetManager">
             <directory>plugins/DigitalAssetManager/tests/TestCase/</directory>
         </testsuite>
+        <testsuite name="LemonInterop">
+            <directory>plugins/LemonInterop/tests/TestCase/</directory>
+        </testsuite>
     </testsuites>
 
     <!-- Load extension for fixtures -->
