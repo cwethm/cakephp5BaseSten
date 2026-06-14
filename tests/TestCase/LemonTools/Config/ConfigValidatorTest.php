@@ -72,4 +72,36 @@ class ConfigValidatorTest extends TestCase
 
         $this->assertSame('date', $normalized['columns']['created']['formatter']);
     }
+
+    public function testValidateAndNormalizeIgnoresLegacyRdfConfig(): void
+    {
+        $validator = new ConfigValidator();
+
+        $normalized = $validator->validateAndNormalize([
+            'model' => 'LexicalEntries',
+            'rdf' => [
+                'class' => 'LegacyClass',
+            ],
+            'columns' => [
+                'name' => ['label' => 'Canonical'],
+            ],
+        ]);
+
+        $this->assertArrayNotHasKey('rdf', $normalized);
+        $this->assertTrue($this->containsWarning($validator->getWarnings(), 'rdf is no longer supported'));
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function containsWarning(array $warnings, string $fragment): bool
+    {
+        foreach ($warnings as $warning) {
+            if (str_contains($warning, $fragment)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

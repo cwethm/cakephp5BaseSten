@@ -29,14 +29,15 @@ class CompatibilityLayerTest extends TestCase
         $this->assertArrayNotHasKey('tableId', $normalized);
         $this->assertArrayNotHasKey('context_model', $normalized);
         $this->assertArrayNotHasKey('context_domain', $normalized);
-        $this->assertSame('LexicalEntry', $normalized['rdf']['class']);
-        $this->assertSame('http://lemon-model.net/lemon#', $normalized['rdf']['domain']);
+        $this->assertArrayNotHasKey('rdf', $normalized);
         $this->assertArrayNotHasKey('options', $normalized['columns']['name']);
         $this->assertSame('badge bg-secondary', $normalized['columns']['name']['formatterOptions']['class']);
 
         $warnings = $layer->getWarnings();
         $this->assertNotEmpty($warnings);
         $this->assertTrue($this->containsWarning($warnings, 'contains is deprecated'));
+        $this->assertTrue($this->containsWarning($warnings, 'context_model is deprecated'));
+        $this->assertTrue($this->containsWarning($warnings, 'context_domain is deprecated'));
         $this->assertTrue($this->containsWarning($warnings, 'columns.name.options is deprecated'));
     }
 

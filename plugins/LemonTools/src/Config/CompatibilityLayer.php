@@ -11,9 +11,9 @@ final class CompatibilityLayer
     /** @var array<string,string> */
     private array $deprecatedKeys = [
         'contains' => 'contains is deprecated in presentation config. Move query concerns to controller/table query logic.',
-        'context_model' => 'context_model is deprecated. Use rdf.class instead.',
-        'context_domain' => 'context_domain is deprecated. Use rdf.domain instead.',
-        'tableId' => 'tableId is deprecated and ignored by v2 contract.',
+        'context_model' => 'context_model is deprecated. Supply presentation context through a provider or runtime overrides.',
+        'context_domain' => 'context_domain is deprecated. Supply presentation context through a provider or runtime overrides.',
+        'tableId' => 'tableId is deprecated and ignored by the v2 presentation contract.',
     ];
 
     /**
@@ -31,15 +31,13 @@ final class CompatibilityLayer
             }
         }
 
-        if (isset($normalized['context_model']) && !isset($normalized['rdf']['class'])) {
-            $normalized['rdf']['class'] = (string)$normalized['context_model'];
-        }
-
-        if (isset($normalized['context_domain']) && !isset($normalized['rdf']['domain'])) {
-            $normalized['rdf']['domain'] = (string)$normalized['context_domain'];
-        }
-
-        unset($normalized['contains'], $normalized['context_model'], $normalized['context_domain'], $normalized['tableId']);
+        unset(
+            $normalized['contains'],
+            $normalized['context_model'],
+            $normalized['context_domain'],
+            $normalized['tableId'],
+            $normalized['rdf']
+        );
 
         if (!isset($normalized['columns']) || !is_array($normalized['columns'])) {
             return $normalized;

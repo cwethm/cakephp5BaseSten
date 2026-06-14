@@ -35,6 +35,11 @@ final class ConfigValidator
     {
         $this->warnings = [];
 
+        if (array_key_exists('rdf', $config)) {
+            $this->warnings[] = 'rdf is no longer supported in DataTablePresentationConfig and will be ignored.';
+            unset($config['rdf']);
+        }
+
         $model = $config['model'] ?? null;
         if (!is_string($model) || trim($model) === '') {
             throw new InvalidArgumentException('DataTablePresentationConfig requires a non-empty "model" string.');

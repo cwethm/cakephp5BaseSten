@@ -6,13 +6,69 @@
 -- languages
 -- -------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `languages` (
-    `id`        INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `name`      VARCHAR(100) NOT NULL,
-    `iso_code`  VARCHAR(10)  DEFAULT NULL COMMENT 'BCP-47 / ISO 639 code, e.g. en, fr',
-    `created`   DATETIME     DEFAULT NULL,
-    `modified`  DATETIME     DEFAULT NULL,
+    `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name`        VARCHAR(255) NOT NULL,
+    `native_name` VARCHAR(255) DEFAULT NULL,
+    `bcp47_tag`   VARCHAR(35)  DEFAULT NULL COMMENT 'IETF BCP 47 language tag, e.g. en, en-CA, shs',
+    `iso_639_3`   CHAR(3)      DEFAULT NULL COMMENT 'ISO 639-3 code, e.g. eng, shs',
+    `direction`   ENUM('ltr','rtl','ttb') NOT NULL DEFAULT 'ltr',
+    `is_active`   TINYINT(1)   NOT NULL DEFAULT 1,
+    `created`     DATETIME     DEFAULT NULL,
+    `modified`    DATETIME     DEFAULT NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_languages_name` (`name`)
+    UNIQUE KEY `uq_languages_name` (`name`),
+    UNIQUE KEY `uq_languages_bcp47` (`bcp47_tag`),
+    UNIQUE KEY `uq_languages_iso639_3` (`iso_639_3`),
+    KEY `idx_languages_is_active` (`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- -------------------------------------------------------
+-- language_varieties
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `language_varieties` (
+    `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `language_id`   INT UNSIGNED NOT NULL,
+    `parent_id`     INT UNSIGNED DEFAULT NULL,
+    `name`          VARCHAR(255) NOT NULL,
+    `code`          VARCHAR(50)  NOT NULL,
+    `description`   TEXT         DEFAULT NULL,
+    `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
+    `display_order` SMALLINT     UNSIGNED DEFAULT NULL,
+    `created`       DATETIME     DEFAULT NULL,
+    `modified`      DATETIME     DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_lv_language_code` (`language_id`, `code`),
+    KEY `idx_lv_parent` (`parent_id`),
+    KEY `idx_lv_is_active` (`is_active`),
+    CONSTRAINT `fk_lv_language` FOREIGN KEY (`language_id`) REFERENCES `languages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `fk_lv_parent` FOREIGN KEY (`parent_id`) REFERENCES `language_varieties` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- -------------------------------------------------------
+-- orthographies
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `orthographies` (
+    `id`                    INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `language_id`           INT UNSIGNED NOT NULL,
+    `language_variety_id`   INT UNSIGNED DEFAULT NULL,
+    `name`                  VARCHAR(255) NOT NULL,
+    `code`                  VARCHAR(100) NOT NULL,
+    `description`           TEXT         DEFAULT NULL,
+    `normalization_profile` VARCHAR(100) DEFAULT NULL,
+    `collation_profile`     VARCHAR(100) DEFAULT NULL,
+    `is_default`            TINYINT(1)   NOT NULL DEFAULT 0,
+    `is_active`             TINYINT(1)   NOT NULL DEFAULT 1,
+    `display_order`         SMALLINT     UNSIGNED DEFAULT NULL,
+    `created`               DATETIME     DEFAULT NULL,
+    `modified`              DATETIME     DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_orth_language_id` (`language_id`),
+    KEY `idx_orth_language_variety_id` (`language_variety_id`),
+    KEY `idx_orth_scope_code` (`language_id`, `language_variety_id`, `code`),
+    KEY `idx_orth_scope_default` (`language_id`, `language_variety_id`, `is_default`),
+    KEY `idx_orth_is_active` (`is_active`),
+    CONSTRAINT `fk_orth_language` FOREIGN KEY (`language_id`) REFERENCES `languages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `fk_orth_language_variety` FOREIGN KEY (`language_variety_id`) REFERENCES `language_varieties` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- -------------------------------------------------------

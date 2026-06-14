@@ -17,7 +17,6 @@ final class TableDefaults
             'bulkActions' => false,
             'actionSet' => null,
             'rowActions' => null,
-            'rdf' => null,
             'actionsColumnLabel' => '',
             'actionsColumnClass' => 'sten-actions-col',
         ];

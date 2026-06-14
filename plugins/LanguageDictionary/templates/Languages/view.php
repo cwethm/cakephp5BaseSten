@@ -9,7 +9,11 @@ $this->assign('title', h($language->name));
     <table class="table table-bordered">
         <tr><th><?= __('ID') ?></th><td><?= $language->id ?></td></tr>
         <tr><th><?= __('Name') ?></th><td><?= h($language->name) ?></td></tr>
-        <tr><th><?= __('ISO Code') ?></th><td><?= h($language->iso_code) ?></td></tr>
+        <tr><th><?= __('Native Name') ?></th><td><?= h($language->native_name) ?></td></tr>
+        <tr><th><?= __('BCP 47 Tag') ?></th><td><?= h($language->bcp47_tag) ?></td></tr>
+        <tr><th><?= __('ISO 639-3') ?></th><td><?= h($language->iso_639_3) ?></td></tr>
+        <tr><th><?= __('Direction') ?></th><td><?= h($language->direction) ?></td></tr>
+        <tr><th><?= __('Active') ?></th><td><?= $language->is_active ? __('Yes') : __('No') ?></td></tr>
         <tr><th><?= __('Created') ?></th><td><?= h($language->created) ?></td></tr>
         <tr><th><?= __('Modified') ?></th><td><?= h($language->modified) ?></td></tr>
     </table>

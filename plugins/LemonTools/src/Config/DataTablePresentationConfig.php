@@ -14,9 +14,9 @@ final class DataTablePresentationConfig
     /** @var array<string,string> */
     public const DEPRECATED_KEYS = [
         'contains' => 'contains is deprecated in presentation config. Move query concerns to controller/table query logic.',
-        'context_model' => 'context_model is deprecated. Use rdf.class instead.',
-        'context_domain' => 'context_domain is deprecated. Use rdf.domain instead.',
-        'tableId' => 'tableId is deprecated and ignored by v2 contract.',
+        'context_model' => 'context_model is deprecated. Supply presentation context through a provider or runtime overrides.',
+        'context_domain' => 'context_domain is deprecated. Supply presentation context through a provider or runtime overrides.',
+        'tableId' => 'tableId is deprecated and ignored by the v2 presentation contract.',
     ];
 
     /** @var list<string> */
@@ -35,7 +35,6 @@ final class DataTablePresentationConfig
         'actionsColumnLabel',
         'actionsColumnClass',
         'bulkActions',
-        'rdf',
         'schemaVersion',
     ];
 
