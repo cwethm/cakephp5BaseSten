@@ -68,8 +68,15 @@ class AddEditorGraphSlice1 extends BaseMigration
         if (!$table->hasColumn('form_role_id')) {
             $table->addColumn('form_role_id', 'integer', ['null' => true, 'default' => null, 'after' => 'lexical_entry_id']);
         }
+        if (!$table->hasColumn('is_canonical')) {
+            if ($table->hasColumn('written_representation')) {
+                $table->addColumn('is_canonical', 'boolean', ['null' => false, 'default' => false, 'after' => 'written_representation']);
+            } else {
+                $table->addColumn('is_canonical', 'boolean', ['null' => false, 'default' => false]);
+            }
+        }
         if (!$table->hasColumn('order_index')) {
-            $table->addColumn('order_index', 'integer', ['null' => true, 'default' => null, 'after' => 'is_canonical']);
+            $table->addColumn('order_index', 'integer', ['null' => true, 'default' => null]);
         }
         if (!$table->hasColumn('lock_version')) {
             $table->addColumn('lock_version', 'integer', ['null' => false, 'default' => 1, 'after' => 'order_index']);
@@ -117,7 +124,15 @@ class AddEditorGraphSlice1 extends BaseMigration
     private function ensureFormRepresentationsColumns(): void
     {
         if (!$this->hasTable('form_representations')) {
-            return;
+            $this->table('form_representations')
+                ->addColumn('form_id', 'integer', ['null' => false])
+                ->addColumn('representation', 'string', ['limit' => 258, 'null' => false])
+                ->addColumn('representation_type', 'string', ['limit' => 32, 'null' => false, 'default' => 'written'])
+                ->addColumn('is_preferred', 'boolean', ['null' => false, 'default' => false])
+                ->addColumn('created', 'datetime', ['null' => true, 'default' => null])
+                ->addColumn('modified', 'datetime', ['null' => true, 'default' => null])
+                ->addIndex(['form_id'], ['name' => 'idx_form_representations_form'])
+                ->create();
         }
 
         $table = $this->table('form_representations');

@@ -206,10 +206,20 @@ class LexicalEntriesTable extends Table
      */
     public function findForEditor(SelectQuery $query, array $options): SelectQuery
     {
-        return $query->contain([
-            'Forms' => ['FormRepresentations'],
-            'Senses' => ['SenseDefinitions'],
-        ]);
+        $contain = [
+            'Forms' => [],
+            'Senses' => [],
+        ];
+
+        if ($this->hasPhysicalTable('form_representations')) {
+            $contain['Forms'][] = 'FormRepresentations';
+        }
+
+        if ($this->hasPhysicalTable('sense_definitions')) {
+            $contain['Senses'][] = 'SenseDefinitions';
+        }
+
+        return $query->contain($contain);
     }
 
     /**
@@ -217,6 +227,10 @@ class LexicalEntriesTable extends Table
      */
     public function findByCanonicalRepresentation(SelectQuery $query, array $options): SelectQuery
     {
+        if (!$this->hasPhysicalTable('form_representations')) {
+            return $query->where('1 = 0');
+        }
+
         $representation = $options['representation'] ?? null;
         if (!is_string($representation) || $representation === '') {
             return $query->where('1 = 0');
@@ -277,5 +291,14 @@ class LexicalEntriesTable extends Table
         }
 
         $entity->set('lock_version', $currentVersion + 1);
+    }
+
+    private function hasPhysicalTable(string $tableName): bool
+    {
+        return in_array(
+            $tableName,
+            $this->getConnection()->getSchemaCollection()->listTables(),
+            true,
+        );
     }
 }

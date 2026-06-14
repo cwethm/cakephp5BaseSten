@@ -84,12 +84,7 @@ class FormsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect([
-                    'controller' => 'LexicalEntries',
-                    'action' => 'edit',
-                    $entryId,
-                    '#' => 'forms',
-                ]);
+                return $this->redirect('/language-dictionary/lexical-entries/' . $entryId . '/edit#forms');
             }
 
             $this->Flash->error(__($result->getMessage()));

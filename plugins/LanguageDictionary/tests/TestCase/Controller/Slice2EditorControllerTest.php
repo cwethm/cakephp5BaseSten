@@ -31,12 +31,38 @@ class Slice2EditorControllerTest extends TestCase
     {
         parent::setUp();
 
-        ConnectionManager::get('test')->execute(
+        /** @var \Cake\Database\Connection $connection */
+        $connection = ConnectionManager::get('test');
+
+        if (!defined('LOGIN_COOKIE_NAME')) {
+            define('LOGIN_COOKIE_NAME', 'ld_test_login_cookie');
+        }
+        if (!defined('CHECK_USER_PERMISSIONS')) {
+            define('CHECK_USER_PERMISSIONS', false);
+        }
+
+        $connection->execute(
             'CREATE TABLE IF NOT EXISTS user_settings (' .
             'id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, ' .
             'setting_key VARCHAR(255) NOT NULL, ' .
             'setting_value VARCHAR(255) NULL, ' .
             'setting_type VARCHAR(32) NOT NULL DEFAULT \'input\', ' .
+            'created DATETIME NULL, ' .
+            'modified DATETIME NULL' .
+            ')',
+        );
+
+        $connection->execute(
+            'CREATE TABLE IF NOT EXISTS user_activities (' .
+            'id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, ' .
+            'user_id INTEGER NULL, ' .
+            'useragent VARCHAR(255) NULL, ' .
+            'user_browser TEXT NULL, ' .
+            'last_action INTEGER NULL, ' .
+            'last_url TEXT NULL, ' .
+            'ip_address VARCHAR(45) NULL, ' .
+            'is_logout TINYINT(1) NOT NULL DEFAULT 0, ' .
+            'is_deleted TINYINT(1) NOT NULL DEFAULT 0, ' .
             'created DATETIME NULL, ' .
             'modified DATETIME NULL' .
             ')',

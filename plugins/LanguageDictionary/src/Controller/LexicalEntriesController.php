@@ -72,7 +72,7 @@ class LexicalEntriesController extends AppController
         if ($result->isSuccess()) {
             $this->Flash->success(__($result->getMessage()));
 
-            return $this->redirect(['action' => 'edit', $entryId, '#' => 'identity']);
+            return $this->redirect('/language-dictionary/lexical-entries/' . $entryId . '/edit#identity');
         }
 
         $this->Flash->error(__($result->getMessage()));

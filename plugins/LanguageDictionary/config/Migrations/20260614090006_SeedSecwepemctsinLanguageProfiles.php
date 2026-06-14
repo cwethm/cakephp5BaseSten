@@ -11,11 +11,53 @@ class SeedSecwepemctsinLanguageProfiles extends BaseMigration
         if ($languages !== []) {
             $languageId = (int)$languages[0]['id'];
         } else {
+            $languagesTable = $this->table('languages');
+            $columns = ['name', 'native_name', 'bcp47_tag', 'iso_639_3', 'direction', 'is_active', 'created', 'modified'];
+            $values = [
+                "'Secwepemctsin'",
+                "'Secwepemctsín'",
+                "'shs'",
+                "'shs'",
+                "'ltr'",
+                '1',
+                'NOW()',
+                'NOW()',
+            ];
+
+            if ($languagesTable->hasColumn('code')) {
+                $columns[] = 'code';
+                $values[] = "'shs'";
+            }
+            if ($languagesTable->hasColumn('abbreviation')) {
+                $columns[] = 'abbreviation';
+                $values[] = "'shs'";
+            }
+            if ($languagesTable->hasColumn('parent_id')) {
+                $columns[] = 'parent_id';
+                $values[] = 'NULL';
+            }
+            if ($languagesTable->hasColumn('letters')) {
+                $columns[] = 'letters';
+                $values[] = 'NULL';
+            }
+            if ($languagesTable->hasColumn('keyboard_characters')) {
+                $columns[] = 'keyboard_characters';
+                $values[] = 'NULL';
+            }
+            if ($languagesTable->hasColumn('trashed')) {
+                $columns[] = 'trashed';
+                $values[] = 'NULL';
+            }
+
             $this->execute(
-                "INSERT INTO languages (name, native_name, bcp47_tag, iso_639_3, direction, is_active, created, modified)
-                 VALUES ('Secwepemctsin', 'Secwepemctsín', 'shs', 'shs', 'ltr', 1, NOW(), NOW())"
+                sprintf(
+                    'INSERT INTO languages (%s) VALUES (%s)',
+                    implode(', ', $columns),
+                    implode(', ', $values),
+                ),
             );
-            $languageId = (int)$this->getAdapter()->getConnection()->lastInsertId();
+            $inserted = $this->fetchAll("SELECT id FROM languages WHERE bcp47_tag = 'shs' LIMIT 1");
+            $languageId = (int)$inserted[0]['id'];
         }
 
         $this->execute(

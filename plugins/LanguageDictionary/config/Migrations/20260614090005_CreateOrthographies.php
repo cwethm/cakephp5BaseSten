@@ -5,18 +5,22 @@ use Migrations\BaseMigration;
 
 class CreateOrthographies extends BaseMigration
 {
-    public function change(): void
+    public function up(): void
     {
+        if ($this->hasTable('orthographies')) {
+            return;
+        }
+
         $table = $this->table('orthographies');
         $table
             ->addColumn('language_id', 'integer', [
                 'limit' => 10,
-                'signed' => false,
+                'signed' => true,
                 'null' => false,
             ])
             ->addColumn('language_variety_id', 'integer', [
                 'limit' => 10,
-                'signed' => false,
+                'signed' => true,
                 'null' => true,
                 'default' => null,
             ])
@@ -80,5 +84,12 @@ class CreateOrthographies extends BaseMigration
                 'constraint' => 'fk_orth_language_variety',
             ])
             ->create();
+    }
+
+    public function down(): void
+    {
+        if ($this->hasTable('orthographies')) {
+            $this->table('orthographies')->drop()->save();
+        }
     }
 }

@@ -9,6 +9,14 @@ $routes->plugin(
     ['path' => '/language-dictionary'],
     function (RouteBuilder $builder): void {
         $builder->connect(
+            '/lexical-entries/{entryId}/edit',
+            ['controller' => 'LexicalEntries', 'action' => 'edit'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+
+        $builder->connect(
             '/lexical-entries/{entryId}/identity',
             ['controller' => 'LexicalEntries', 'action' => 'identity'],
         )

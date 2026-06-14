@@ -5,18 +5,34 @@ use Migrations\BaseMigration;
 
 class CreateLanguageVarieties extends BaseMigration
 {
-    public function change(): void
+    public function up(): void
     {
+        if ($this->hasTable('language_varieties')) {
+            // Recover from partial migrations where the table exists but FK column
+            // signedness does not match languages.id.
+            $this->execute('ALTER TABLE language_varieties MODIFY language_id INT NOT NULL');
+            $this->execute('ALTER TABLE language_varieties MODIFY parent_id INT NULL');
+
+            $this->execute(
+                "ALTER TABLE language_varieties ADD CONSTRAINT fk_lv_language FOREIGN KEY (language_id) REFERENCES languages (id) ON DELETE RESTRICT ON UPDATE CASCADE",
+            );
+            $this->execute(
+                "ALTER TABLE language_varieties ADD CONSTRAINT fk_lv_parent FOREIGN KEY (parent_id) REFERENCES language_varieties (id) ON DELETE RESTRICT ON UPDATE CASCADE",
+            );
+
+            return;
+        }
+
         $table = $this->table('language_varieties');
         $table
             ->addColumn('language_id', 'integer', [
                 'limit' => 10,
-                'signed' => false,
+                'signed' => true,
                 'null' => false,
             ])
             ->addColumn('parent_id', 'integer', [
                 'limit' => 10,
-                'signed' => false,
+                'signed' => true,
                 'null' => true,
                 'default' => null,
             ])
@@ -65,5 +81,12 @@ class CreateLanguageVarieties extends BaseMigration
                 'constraint' => 'fk_lv_parent',
             ])
             ->create();
+    }
+
+    public function down(): void
+    {
+        if ($this->hasTable('language_varieties')) {
+            $this->table('language_varieties')->drop()->save();
+        }
     }
 }
