@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace LanguageDictionary\Test\TestCase\Service;
 
 use Cake\Datasource\ConnectionManager;
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
 use DigitalAssetManager\Model\Table\AttachmentsTable;
 use LanguageDictionary\Service\MediaAttachmentService;
+use RuntimeException;
 
 class MediaAttachmentServiceTest extends TestCase
 {
@@ -20,6 +22,7 @@ class MediaAttachmentServiceTest extends TestCase
         'plugin.LanguageDictionary.LexicalEntries',
         'plugin.LanguageDictionary.Forms',
         'plugin.LanguageDictionary.Senses',
+        'plugin.LanguageDictionary.UsageExamples',
     ];
 
     public function setUp(): void
@@ -126,5 +129,64 @@ class MediaAttachmentServiceTest extends TestCase
         $this->assertFalse($result->isSuccess());
         $this->assertArrayHasKey('asset_id', $result->getEntity()->getErrors());
         $this->assertSame($beforeCount, $attachments->find()->count());
+    }
+
+    public function testCreateForExampleReturnsUnsupportedTargetFailureWithoutSaving(): void
+    {
+        $attachments = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+        $beforeCount = $attachments->find()->count();
+
+        $service = new MediaAttachmentService();
+        $result = $service->createForExample(1, [
+            'asset_id' => 1,
+            'type' => 'image',
+            'active' => '1',
+        ]);
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertArrayHasKey('asset_id', $result->getEntity()->getErrors());
+        $this->assertSame($beforeCount, $attachments->find()->count());
+    }
+
+    public function testCreateForEntryReturnsFailureWhenTransactionalSaveThrows(): void
+    {
+        $locator = TableRegistry::getTableLocator();
+        $originalConfig = $locator->getConfig('DigitalAssetManager.Attachments');
+
+        $locator->remove('DigitalAssetManager.Attachments');
+        $locator->setConfig('DigitalAssetManager.Attachments', [
+            'className' => MediaAttachmentServiceFailingAttachmentsTable::class,
+            'table' => 'attachments',
+            'connection' => ConnectionManager::get('test'),
+        ]);
+
+        try {
+            $attachments = $locator->get('DigitalAssetManager.Attachments');
+            $beforeCount = $attachments->find()->count();
+
+            $service = new MediaAttachmentService();
+            $result = $service->createForEntry(1, [
+                'asset_id' => 1,
+                'type' => 'image',
+                'active' => '1',
+            ]);
+
+            $this->assertFalse($result->isSuccess());
+            $this->assertSame('The attachment could not be saved.', $result->getMessage());
+            $this->assertSame($beforeCount, $attachments->find()->count());
+        } finally {
+            $locator->remove('DigitalAssetManager.Attachments');
+            if (is_array($originalConfig)) {
+                $locator->setConfig('DigitalAssetManager.Attachments', $originalConfig);
+            }
+        }
+    }
+}
+
+class MediaAttachmentServiceFailingAttachmentsTable extends AttachmentsTable
+{
+    public function saveOrFail(EntityInterface $entity, array $options = []): EntityInterface
+    {
+        throw new RuntimeException('Simulated transactional save failure.');
     }
 }

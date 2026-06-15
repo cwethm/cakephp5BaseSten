@@ -23,6 +23,7 @@ class Slice6EditorControllerTest extends TestCase
         'plugin.LanguageDictionary.LexicalEntries',
         'plugin.LanguageDictionary.Forms',
         'plugin.LanguageDictionary.Senses',
+        'plugin.LanguageDictionary.UsageExamples',
         'plugin.LanguageDictionary.LexicalEntryRelations',
         'plugin.LanguageDictionary.FormRelations',
         'plugin.LanguageDictionary.SenseRelations',
@@ -235,6 +236,24 @@ class Slice6EditorControllerTest extends TestCase
         ]);
 
         $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit#media');
+        $this->assertSame($beforeCount, $attachments->find()->count());
+    }
+
+    public function testExampleAttachmentPostReturnsUnsupportedTargetWithoutSaving(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $attachments = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+        $beforeCount = $attachments->find()->count();
+
+        $this->post('/language-dictionary/examples/1/attachments', [
+            'asset_id' => 1,
+            'type' => 'image',
+            'active' => '1',
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/senses/1/edit#examples');
         $this->assertSame($beforeCount, $attachments->find()->count());
     }
 
