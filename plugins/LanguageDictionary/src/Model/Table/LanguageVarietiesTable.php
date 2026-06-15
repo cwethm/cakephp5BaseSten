@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Model\Table;
 
-use Cake\Datasource\EntityInterface;
 use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
