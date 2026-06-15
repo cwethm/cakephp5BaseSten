@@ -25,6 +25,51 @@ $routes->plugin(
             ->setPass(['entryId']);
 
         $builder->connect(
+            '/lexical-entries/{entryId}/media/edit',
+            ['controller' => 'LexicalEntries', 'action' => 'editPrimaryMedia'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/media',
+            ['controller' => 'LexicalEntries', 'action' => 'editPrimaryMedia'],
+        )
+            ->setMethods(['PATCH'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+
+        $builder->connect(
+            '/lexical-entries/{entryId}/attachments/add',
+            ['controller' => 'MediaAttachments', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/attachments',
+            ['controller' => 'MediaAttachments', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+
+        $builder->connect(
+            '/lexical-entries/{entryId}/relations/add',
+            ['controller' => 'Relations', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+        $builder->connect(
+            '/lexical-entries/{entryId}/relations',
+            ['controller' => 'Relations', 'action' => 'addForEntry'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['entryId' => '\\d+'])
+            ->setPass(['entryId']);
+
+        $builder->connect(
             '/lexical-entries/{entryId}/forms/{formId}/edit',
             ['controller' => 'Forms', 'action' => 'editForEntry'],
         )
@@ -126,6 +171,29 @@ $routes->plugin(
             ->setPatterns(['formId' => '\\d+', 'representationId' => '\\d+'])
             ->setPass(['formId', 'representationId']);
 
+        $builder->connect(
+            '/forms/{formId}/attachments',
+            ['controller' => 'MediaAttachments', 'action' => 'addForForm'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['formId' => '\\d+'])
+            ->setPass(['formId']);
+
+        $builder->connect(
+            '/forms/{formId}/relations/add',
+            ['controller' => 'Relations', 'action' => 'addForForm'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['formId' => '\\d+'])
+            ->setPass(['formId']);
+        $builder->connect(
+            '/forms/{formId}/relations',
+            ['controller' => 'Relations', 'action' => 'addForForm'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['formId' => '\\d+'])
+            ->setPass(['formId']);
+
         // Languages
         $builder->resources('Languages');
         // Dictionaries
@@ -221,6 +289,44 @@ $routes->plugin(
             ->setMethods(['DELETE', 'POST'])
             ->setPatterns(['senseId' => '\\d+', 'exampleId' => '\\d+'])
             ->setPass(['senseId', 'exampleId']);
+
+        $builder->connect(
+            '/senses/{senseId}/attachments/add',
+            ['controller' => 'MediaAttachments', 'action' => 'addForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/attachments',
+            ['controller' => 'MediaAttachments', 'action' => 'addForSense'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+
+        $builder->connect(
+            '/examples/{exampleId}/attachments',
+            ['controller' => 'MediaAttachments', 'action' => 'addForExample'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['exampleId' => '\\d+'])
+            ->setPass(['exampleId']);
+
+        $builder->connect(
+            '/senses/{senseId}/relations/add',
+            ['controller' => 'Relations', 'action' => 'addForSense'],
+        )
+            ->setMethods(['GET'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
+        $builder->connect(
+            '/senses/{senseId}/relations',
+            ['controller' => 'Relations', 'action' => 'addForSense'],
+        )
+            ->setMethods(['POST'])
+            ->setPatterns(['senseId' => '\\d+'])
+            ->setPass(['senseId']);
         // Forms
         $builder->resources('Forms');
         // FormRepresentations

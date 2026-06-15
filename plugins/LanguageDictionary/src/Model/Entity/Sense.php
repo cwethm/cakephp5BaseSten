@@ -39,5 +39,7 @@ class Sense extends Entity
         'sense_definitions' => true,
         'usage_examples' => true,
         'classification_categories' => true,
+        'attachments' => true,
+        'sense_relations' => true,
     ];
 }

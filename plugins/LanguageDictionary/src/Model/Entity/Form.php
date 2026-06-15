@@ -39,6 +39,7 @@ class Form extends Entity
         'form_role' => true,
         'form_representations' => true,
         'form_property_assignments' => true,
+        'form_relations' => true,
     ];
 
     protected array $_virtual = [

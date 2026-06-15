@@ -132,6 +132,70 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
         ) ?>
     </p>
 
+    <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
+    <?php if (!empty($sense->attachments)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Attachment ID') ?></th>
+                <th><?= __('Asset ID') ?></th>
+                <th><?= __('Role') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($sense->attachments as $attachment): ?>
+            <tr>
+                <td><?= (int)$attachment->id ?></td>
+                <td><?= h((string)$attachment->asset_id) ?></td>
+                <td><?= h((string)$attachment->type) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No attachments are linked yet.') ?></p>
+    <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Attachment'),
+            '/language-dictionary/senses/' . $sense->id . '/attachments/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+    </p>
+
+    <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
+    <?php if (!empty($sense->sense_relations)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Target Sense ID') ?></th>
+                <th><?= __('Relation Type') ?></th>
+                <th><?= __('Note') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($sense->sense_relations as $relation): ?>
+            <tr>
+                <td><?= (int)$relation->target_sense_id ?></td>
+                <td><?= h((string)$relation->relation_type_id) ?></td>
+                <td><?= h((string)$relation->note) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No relationships are defined yet.') ?></p>
+    <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Relationship'),
+            '/language-dictionary/senses/' . $sense->id . '/relations/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+    </p>
+
     <p>
         <?= $this->Form->postLink(
             __('Delete Sense'),

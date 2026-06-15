@@ -100,6 +100,8 @@ class SensesController extends AppController
         if ($this->hasPhysicalTable('LanguageDictionary.UsageExamples')) {
             $contain[] = 'UsageExamples';
         }
+        $contain[] = 'Attachments';
+        $contain[] = 'SenseRelations';
         if (
             $this->hasPhysicalTable('LanguageDictionary.ClassificationCategories')
             && $this->hasPhysicalTable('LanguageDictionary.ClassificationCategoriesSenses')

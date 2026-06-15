@@ -94,8 +94,71 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
     </p>
 
     <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
-    <p><?= __('No media editor is available in this slice.') ?></p>
+    <?php if (!empty($lexicalEntry->attachments)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Attachment ID') ?></th>
+                <th><?= __('Asset ID') ?></th>
+                <th><?= __('Role') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($lexicalEntry->attachments as $attachment): ?>
+            <tr>
+                <td><?= (int)$attachment->id ?></td>
+                <td><?= h((string)$attachment->asset_id) ?></td>
+                <td><?= h((string)$attachment->type) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No attachments are linked yet.') ?></p>
+    <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Attachment'),
+            '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/attachments/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+        <?= $this->Html->link(
+            __('Set Primary Media'),
+            '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/media/edit',
+            ['class' => 'btn btn-outline-primary ms-2'],
+        ) ?>
+    </p>
 
     <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
-    <p><?= __('No relationship editor is available in this slice.') ?></p>
+    <?php if (!empty($lexicalEntry->lexical_entry_relations)): ?>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th><?= __('Target Entry ID') ?></th>
+                <th><?= __('Relation Type') ?></th>
+                <th><?= __('Note') ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($lexicalEntry->lexical_entry_relations as $relation): ?>
+            <tr>
+                <td><?= (int)$relation->target_lexical_entry_id ?></td>
+                <td><?= h((string)$relation->relation_type_id) ?></td>
+                <td><?= h((string)$relation->note) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: ?>
+    <p><?= __('No relationships are defined yet.') ?></p>
+    <?php endif; ?>
+
+    <p>
+        <?= $this->Html->link(
+            __('Add Relationship'),
+            '/language-dictionary/lexical-entries/' . $lexicalEntry->id . '/relations/add',
+            ['class' => 'btn btn-outline-primary'],
+        ) ?>
+    </p>
 </div>

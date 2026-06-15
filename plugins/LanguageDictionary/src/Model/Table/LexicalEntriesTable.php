@@ -209,6 +209,8 @@ class LexicalEntriesTable extends Table
         $contain = [
             'Forms' => [],
             'Senses' => [],
+            'Attachments',
+            'LexicalEntryRelations',
         ];
 
         if ($this->hasPhysicalTable('form_representations')) {

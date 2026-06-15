@@ -6,6 +6,7 @@ namespace LanguageDictionary\Controller;
 use Cake\Http\Response;
 use Throwable;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
+use LanguageDictionary\Service\PrimaryMediaService;
 
 /**
  * LexicalEntries Controller
@@ -102,6 +103,30 @@ class LexicalEntriesController extends AppController
         return null;
     }
 
+    public function editPrimaryMedia(int $entryId, ?PrimaryMediaService $service = null): ?Response
+    {
+        $lexicalEntry = $this->LexicalEntries->get($entryId, contain: ['Attachments']);
+
+        if ($this->request->is('patch')) {
+            $service ??= new PrimaryMediaService();
+            $result = $service->update($entryId, $this->request->getData());
+
+            if ($result->isSuccess()) {
+                $this->Flash->success(__($result->getMessage()));
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $entryId . '/edit#media');
+            }
+
+            $this->Flash->error(__($result->getMessage()));
+            $lexicalEntry = $result->getEntity();
+        }
+
+        $attachmentOptions = $this->buildAttachmentOptions($lexicalEntry);
+        $this->set(compact('lexicalEntry', 'entryId', 'attachmentOptions'));
+
+        return null;
+    }
+
     public function delete(int $id): Response
     {
         $this->request->allowMethod(['post', 'delete']);
@@ -141,5 +166,26 @@ class LexicalEntriesController extends AppController
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /**
+     * @param object $lexicalEntry
+     * @return array<int, string>
+     */
+    private function buildAttachmentOptions(object $lexicalEntry): array
+    {
+        $options = [];
+        foreach ((array)($lexicalEntry->attachments ?? []) as $attachment) {
+            $id = $attachment->id ?? null;
+            if (!is_numeric($id)) {
+                continue;
+            }
+
+            $type = (string)($attachment->type ?? __('attachment'));
+            $assetId = $attachment->asset_id ?? __('unknown');
+            $options[(int)$id] = sprintf('#%d %s (asset %s)', (int)$id, $type, (string)$assetId);
+        }
+
+        return $options;
     }
 }
