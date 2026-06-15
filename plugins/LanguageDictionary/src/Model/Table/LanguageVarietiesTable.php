@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Model\Table;
 
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
@@ -174,9 +175,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
-     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
-     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findForLanguage(SelectQuery $query, array $options): SelectQuery
     {
@@ -194,9 +195,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
-     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
-     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findSelectable(SelectQuery $query, array $options = []): SelectQuery
     {
@@ -214,9 +215,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
-     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
-     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findTree(SelectQuery $query, array $options = []): SelectQuery
     {
