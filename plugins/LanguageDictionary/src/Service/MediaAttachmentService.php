@@ -132,8 +132,11 @@ class MediaAttachmentService
             return EditorWriteResult::failure($attachment, 'The selected asset is not compatible with the requested attachment role.');
         }
 
-        $saved = $attachments->save($attachment);
-        if ($saved === false) {
+        try {
+            $saved = $attachments->getConnection()->transactional(function () use ($attachments, $attachment): mixed {
+                return $attachments->saveOrFail($attachment);
+            });
+        } catch (Throwable) {
             return EditorWriteResult::failure($attachment, 'The attachment could not be saved.');
         }
 

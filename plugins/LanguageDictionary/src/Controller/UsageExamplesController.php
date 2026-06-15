@@ -41,8 +41,10 @@ class UsageExamplesController extends AppController
         }
 
         $languages = $this->optionalList('LanguageDictionary.Languages');
-        $languageVarieties = $this->optionalList('LanguageDictionary.LanguageVarieties');
-        $orthographies = $this->optionalList('LanguageDictionary.Orthographies');
+        $languageId = $this->toNullableInt($example->get('language_id'));
+        $languageVarietyId = $this->toNullableInt($example->get('language_variety_id'));
+        $languageVarieties = $this->languageVarietyList($languageId);
+        $orthographies = $this->orthographyList($languageId, $languageVarietyId);
         $visibilityStatuses = $this->optionalList('LanguageDictionary.VisibilityStatuses');
         $this->set(compact('sense', 'senseId', 'example', 'languages', 'languageVarieties', 'orthographies', 'visibilityStatuses'));
 
@@ -81,8 +83,10 @@ class UsageExamplesController extends AppController
         }
 
         $languages = $this->optionalList('LanguageDictionary.Languages');
-        $languageVarieties = $this->optionalList('LanguageDictionary.LanguageVarieties');
-        $orthographies = $this->optionalList('LanguageDictionary.Orthographies');
+        $languageId = $this->toNullableInt($example->get('language_id'));
+        $languageVarietyId = $this->toNullableInt($example->get('language_variety_id'));
+        $languageVarieties = $this->languageVarietyList($languageId);
+        $orthographies = $this->orthographyList($languageId, $languageVarietyId);
         $visibilityStatuses = $this->optionalList('LanguageDictionary.VisibilityStatuses');
         $this->set(compact('example', 'senseId', 'languages', 'languageVarieties', 'orthographies', 'visibilityStatuses'));
 
@@ -126,5 +130,62 @@ class UsageExamplesController extends AppController
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function languageVarietyList(?int $languageId): array
+    {
+        if ($languageId === null) {
+            return [];
+        }
+
+        try {
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable('LanguageDictionary.LanguageVarieties')
+                ->find('selectable', ['language_id' => $languageId])
+                ->find('list')
+                ->toArray();
+
+            return $options;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function orthographyList(?int $languageId, ?int $languageVarietyId): array
+    {
+        if ($languageId === null) {
+            return [];
+        }
+
+        try {
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable('LanguageDictionary.Orthographies')
+                ->find('forLanguageVariety', [
+                    'language_id' => $languageId,
+                    'language_variety_id' => $languageVarietyId,
+                ])
+                ->find('active')
+                ->find('list')
+                ->toArray();
+
+            return $options;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    private function toNullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '' || !is_numeric($value)) {
+            return null;
+        }
+
+        return (int)$value;
     }
 }

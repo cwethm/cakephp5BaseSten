@@ -16,9 +16,35 @@ $this->assign('title', __('Edit Usage Example'));
         'url' => '/language-dictionary/senses/' . $senseId . '/examples/' . $example->id,
     ]) ?>
     <fieldset>
-        <?= $this->Form->control('language_id', ['options' => $languages, 'empty' => __('-- none --'), 'required' => false]) ?>
-        <?= $this->Form->control('language_variety_id', ['options' => $languageVarieties, 'empty' => __('-- none --'), 'required' => false]) ?>
-        <?= $this->Form->control('orthography_id', ['options' => $orthographies, 'empty' => __('-- none --'), 'required' => false]) ?>
+        <?= $this->Form->control('language_id', [
+            'id' => 'usage-example-language-id',
+            'options' => $languages,
+            'empty' => __('-- none --'),
+            'required' => false,
+            'data-sten-component' => 'dependent-field',
+            'data-sten-endpoint' => '/language-dictionary/options/language-varieties',
+            'data-sten-source-field' => 'language_id',
+            'data-sten-target-field' => 'language_variety_id',
+            'data-sten-empty-label' => __('-- none --'),
+        ]) ?>
+        <?= $this->Form->control('language_variety_id', [
+            'id' => 'usage-example-language-variety-id',
+            'options' => $languageVarieties,
+            'empty' => __('-- none --'),
+            'required' => false,
+            'data-sten-component' => 'dependent-field',
+            'data-sten-endpoint' => '/language-dictionary/options/orthographies',
+            'data-sten-source-field' => 'language_variety_id',
+            'data-sten-target-field' => 'orthography_id',
+            'data-sten-pass-fields' => 'language_id',
+            'data-sten-empty-label' => __('-- none --'),
+        ]) ?>
+        <?= $this->Form->control('orthography_id', [
+            'id' => 'usage-example-orthography-id',
+            'options' => $orthographies,
+            'empty' => __('-- none --'),
+            'required' => false,
+        ]) ?>
         <?= $this->Form->control('text', ['type' => 'textarea']) ?>
         <?= $this->Form->control('translation', ['type' => 'textarea', 'required' => false]) ?>
         <?= $this->Form->control('translation_language_id', ['options' => $languages, 'empty' => __('-- none --'), 'required' => false]) ?>

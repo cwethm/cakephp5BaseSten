@@ -187,6 +187,17 @@ $routes->plugin(
             ->setPass(['formId']);
 
         $builder->connect(
+            '/options/language-varieties',
+            ['controller' => 'DependentOptions', 'action' => 'languageVarieties'],
+        )
+            ->setMethods(['GET']);
+        $builder->connect(
+            '/options/orthographies',
+            ['controller' => 'DependentOptions', 'action' => 'orthographies'],
+        )
+            ->setMethods(['GET']);
+
+        $builder->connect(
             '/forms/{formId}/relations/add',
             ['controller' => 'Relations', 'action' => 'addForForm'],
         )

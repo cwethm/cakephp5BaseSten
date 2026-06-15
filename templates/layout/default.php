@@ -114,6 +114,7 @@
 	<?= $this->Html->script('/js/core/FragmentUpdater.js') ?>
 	<?= $this->Html->script('/js/bindings/AjaxFormBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ModalBinding.js') ?>
+	<?= $this->Html->script('/js/bindings/DependentFieldBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ValidationFocusBinding.js') ?>
 	<?= $this->Html->script('/js/DOMMutationBinder.js') ?>
 

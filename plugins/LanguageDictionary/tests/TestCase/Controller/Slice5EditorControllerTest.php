@@ -128,7 +128,40 @@ class Slice5EditorControllerTest extends TestCase
             $this->assertGreaterThan(0, $xpath->query('//*[@name="' . $name . '"]')->length, $name);
         }
 
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="usage-example-language-id" and @data-sten-component="dependent-field"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="usage-example-language-id" and @data-sten-endpoint="/language-dictionary/options/language-varieties"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="usage-example-language-variety-id" and @data-sten-component="dependent-field"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="usage-example-language-variety-id" and @data-sten-endpoint="/language-dictionary/options/orthographies"]')->length);
+
         $this->assertSame(0, $xpath->query('//*[@name="sense_id"]')->length);
+    }
+
+    public function testLanguageVarietiesOptionsEndpointReturnsFilteredSelectPayload(): void
+    {
+        $this->get('/language-dictionary/options/language-varieties?language_id=1');
+
+        $this->assertResponseCode(200);
+        $this->assertContentType('application/json');
+
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('select', (string)($payload['type'] ?? ''));
+        $this->assertSame('language_variety_id', (string)($payload['target'] ?? ''));
+        $this->assertIsArray($payload['options'] ?? null);
+    }
+
+    public function testOrthographiesOptionsEndpointReturnsScopedSelectPayload(): void
+    {
+        $this->get('/language-dictionary/options/orthographies?language_id=1&language_variety_id=1');
+
+        $this->assertResponseCode(200);
+        $this->assertContentType('application/json');
+
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('select', (string)($payload['type'] ?? ''));
+        $this->assertSame('orthography_id', (string)($payload['target'] ?? ''));
+        $this->assertIsArray($payload['options'] ?? null);
     }
 
     public function testUsageExamplePatchUsesRouteSenseAndPreservesUnicodeAndNewlines(): void

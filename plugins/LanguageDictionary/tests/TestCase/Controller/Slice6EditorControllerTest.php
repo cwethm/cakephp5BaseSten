@@ -182,6 +182,62 @@ class Slice6EditorControllerTest extends TestCase
         $this->assertNotNull($saved);
     }
 
+    public function testSenseAttachmentAddRendersTypedFormAndNoModelField(): void
+    {
+        $this->get('/language-dictionary/senses/1/attachments/add');
+
+        $this->assertResponseOk();
+        $xpath = $this->xpath();
+        $forms = $xpath->query('//form[contains(@action, "/language-dictionary/senses/1/attachments")]');
+        $this->assertSame(1, $forms->length);
+        $this->assertSame(0, $xpath->query('//*[@name="model"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@name="foreign_key"]')->length);
+    }
+
+    public function testSenseAttachmentPostUsesTypedRouteOwnership(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/senses/1/attachments', [
+            'asset_id' => 2,
+            'model' => 'Words',
+            'foreign_key' => 999,
+            'type' => 'sound',
+            'active' => '1',
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/senses/1/edit#media');
+
+        $saved = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments')->find()
+            ->where([
+                'asset_id' => 2,
+                'model' => 'EntrySense',
+                'foreign_key' => 1,
+                'type' => 'sound',
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+    }
+
+    public function testFormAttachmentPostReturnsUnsupportedTargetWithoutSaving(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $attachments = TableRegistry::getTableLocator()->get('DigitalAssetManager.Attachments');
+        $beforeCount = $attachments->find()->count();
+
+        $this->post('/language-dictionary/forms/1/attachments', [
+            'asset_id' => 1,
+            'type' => 'image',
+            'active' => '1',
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit#media');
+        $this->assertSame($beforeCount, $attachments->find()->count());
+    }
+
     public function testEntryRelationAddRendersContract(): void
     {
         $this->get('/language-dictionary/lexical-entries/1/relations/add');
@@ -211,6 +267,76 @@ class Slice6EditorControllerTest extends TestCase
             ->where([
                 'source_lexical_entry_id' => 1,
                 'target_lexical_entry_id' => 2,
+                'relation_type_id' => 77,
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+    }
+
+    public function testFormRelationAddRendersContract(): void
+    {
+        $this->get('/language-dictionary/forms/1/relations/add');
+
+        $this->assertResponseOk();
+        $xpath = $this->xpath();
+        $forms = $xpath->query('//form[contains(@action, "/language-dictionary/forms/1/relations")]');
+        $this->assertSame(1, $forms->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@name="target_id"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@name="source_form_id"]')->length);
+    }
+
+    public function testFormRelationPostBindsSourceToRouteAndRejectsTampering(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/1/relations', [
+            'source_form_id' => 2,
+            'target_id' => 2,
+            'relation_type_id' => 77,
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit#relationships');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRelations')->find()
+            ->where([
+                'source_form_id' => 1,
+                'target_form_id' => 2,
+                'relation_type_id' => 77,
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+    }
+
+    public function testSenseRelationAddRendersContract(): void
+    {
+        $this->get('/language-dictionary/senses/1/relations/add');
+
+        $this->assertResponseOk();
+        $xpath = $this->xpath();
+        $forms = $xpath->query('//form[contains(@action, "/language-dictionary/senses/1/relations")]');
+        $this->assertSame(1, $forms->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@name="target_id"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@name="source_sense_id"]')->length);
+    }
+
+    public function testSenseRelationPostBindsSourceToRouteAndRejectsTampering(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/senses/1/relations', [
+            'source_sense_id' => 2,
+            'target_id' => 2,
+            'relation_type_id' => 77,
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/senses/1/edit#relationships');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.SenseRelations')->find()
+            ->where([
+                'source_sense_id' => 1,
+                'target_sense_id' => 2,
                 'relation_type_id' => 77,
             ])
             ->first();

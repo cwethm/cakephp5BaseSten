@@ -4,6 +4,8 @@
 /** @var int $formId */
 /** @var \Cake\Collection\CollectionInterface $representationTypes */
 /** @var \Cake\Collection\CollectionInterface $languages */
+/** @var \Cake\Collection\CollectionInterface|array $languageVarieties */
+/** @var \Cake\Collection\CollectionInterface|array $orthographies */
 $this->assign('title', __('Edit Representation: {0}', $representation->display_value ?: $representation->id));
 ?>
 <div class="form-representations form content">
@@ -56,6 +58,29 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
         <?= $this->Form->control('language_id', [
             'id' => 'representation-language-id',
             'options' => $languages,
+            'empty' => __('-- none --'),
+            'required' => false,
+            'data-sten-component' => 'dependent-field',
+            'data-sten-endpoint' => '/language-dictionary/options/language-varieties',
+            'data-sten-source-field' => 'language_id',
+            'data-sten-target-field' => 'language_variety_id',
+            'data-sten-empty-label' => __('-- none --'),
+        ]) ?>
+        <?= $this->Form->control('language_variety_id', [
+            'id' => 'representation-language-variety-id',
+            'options' => $languageVarieties,
+            'empty' => __('-- none --'),
+            'required' => false,
+            'data-sten-component' => 'dependent-field',
+            'data-sten-endpoint' => '/language-dictionary/options/orthographies',
+            'data-sten-source-field' => 'language_variety_id',
+            'data-sten-target-field' => 'orthography_id',
+            'data-sten-pass-fields' => 'language_id',
+            'data-sten-empty-label' => __('-- none --'),
+        ]) ?>
+        <?= $this->Form->control('orthography_id', [
+            'id' => 'representation-orthography-id',
+            'options' => $orthographies,
             'empty' => __('-- none --'),
             'required' => false,
         ]) ?>

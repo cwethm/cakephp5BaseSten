@@ -72,7 +72,11 @@ class FormRepresentationsController extends AppController
             $this->Flash->error(__($result->getMessage()));
             $representation = $result->getEntity();
         }
-        $this->set(compact('representation', 'formId', 'representationTypes', 'languages'));
+        $languageId = $this->toNullableInt($representation->get('language_id'));
+        $languageVarietyId = $this->toNullableInt($representation->get('language_variety_id'));
+        $languageVarieties = $this->languageVarietyList($languageId);
+        $orthographies = $this->orthographyList($languageId, $languageVarietyId);
+        $this->set(compact('representation', 'formId', 'representationTypes', 'languages', 'languageVarieties', 'orthographies'));
 
         return null;
     }
@@ -122,11 +126,17 @@ class FormRepresentationsController extends AppController
         }
 
         $status = $this->resolveFailureStatus($entity);
+        $languageId = $this->toNullableInt($entity->get('language_id'));
+        $languageVarietyId = $this->toNullableInt($entity->get('language_variety_id'));
+        $languageVarieties = $this->languageVarietyList($languageId);
+        $orthographies = $this->orthographyList($languageId, $languageVarietyId);
         $html = $this->renderPluginTemplate('FormRepresentations', 'edit_for_form', [
             'representation' => $entity,
             'formId' => $formId,
             'representationTypes' => $representationTypes,
             'languages' => $languages,
+            'languageVarieties' => $languageVarieties,
+            'orthographies' => $orthographies,
         ]);
 
         $payload = new FragmentResponse(
@@ -199,5 +209,62 @@ class FormRepresentationsController extends AppController
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function languageVarietyList(?int $languageId): array
+    {
+        if ($languageId === null) {
+            return [];
+        }
+
+        try {
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable('LanguageDictionary.LanguageVarieties')
+                ->find('selectable', ['language_id' => $languageId])
+                ->find('list')
+                ->toArray();
+
+            return $options;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function orthographyList(?int $languageId, ?int $languageVarietyId): array
+    {
+        if ($languageId === null) {
+            return [];
+        }
+
+        try {
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable('LanguageDictionary.Orthographies')
+                ->find('forLanguageVariety', [
+                    'language_id' => $languageId,
+                    'language_variety_id' => $languageVarietyId,
+                ])
+                ->find('active')
+                ->find('list')
+                ->toArray();
+
+            return $options;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    private function toNullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '' || !is_numeric($value)) {
+            return null;
+        }
+
+        return (int)$value;
     }
 }

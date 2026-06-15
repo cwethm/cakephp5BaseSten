@@ -200,9 +200,14 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(1, $forms->length);
         $this->assertSame(1, $xpath->query('//form')->length);
 
-        foreach (['representation_type_id', 'language_id', 'value', 'is_preferred', 'lock_version'] as $name) {
+        foreach (['representation_type_id', 'language_id', 'language_variety_id', 'orthography_id', 'value', 'is_preferred', 'lock_version'] as $name) {
             $this->assertGreaterThan(0, $xpath->query('//*[@name="' . $name . '"]')->length, $name);
         }
+
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-id" and @data-sten-component="dependent-field"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-id" and @data-sten-endpoint="/language-dictionary/options/language-varieties"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-variety-id" and @data-sten-component="dependent-field"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-variety-id" and @data-sten-endpoint="/language-dictionary/options/orthographies"]')->length);
 
         $this->assertSame(0, $xpath->query('//*[@name="form_id"]')->length);
     }
@@ -313,6 +318,8 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(0, $fragmentXPath->query('//form//form')->length);
         $this->assertSame(1, $fragmentXPath->query('//*[@name="lock_version"]')->length);
         $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-value"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-language-id" and @data-sten-component="dependent-field"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-language-variety-id" and @data-sten-component="dependent-field"]')->length);
         $this->assertSame(1, $fragmentXPath->query('//*[@data-sten-component="ajax-form"]')->length);
         $this->assertSame(0, $fragmentXPath->query('//*[@name="form_id"]')->length);
     }
