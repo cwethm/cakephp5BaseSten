@@ -9,8 +9,14 @@ use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
+/**
+ * @property \LanguageDictionary\Model\Table\FormsTable $Forms
+ */
 class FormPropertyAssignmentsTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -28,6 +34,9 @@ class FormPropertyAssignmentsTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -72,6 +81,9 @@ class FormPropertyAssignmentsTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('form_id', 'Forms'));
@@ -80,7 +92,7 @@ class FormPropertyAssignmentsTable extends Table
     }
 
     /**
-     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Event instance
      * @param \ArrayObject<string, mixed> $data Incoming request data
      * @param \ArrayObject<string, mixed> $options Marshal options
      * @return void

@@ -27,7 +27,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
     <?= $this->Form->end() ?>
 
     <h3 id="representations" class="mt-4"><?= __('Representations') ?></h3>
-    <?php if (!empty($form->form_representations)): ?>
+    <?php if (!empty($form->form_representations)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -38,7 +38,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($form->form_representations as $representation): ?>
+            <?php foreach ($form->form_representations as $representation) : ?>
             <tr>
                 <td><?= h($representation->display_value) ?></td>
                 <td><?= h($representation->representation_type) ?></td>
@@ -53,12 +53,12 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No representations have been added yet.') ?></p>
     <?php endif; ?>
 
     <h3 id="properties" class="mt-4"><?= __('Form Properties') ?></h3>
-    <?php if (!empty($form->form_property_assignments)): ?>
+    <?php if (!empty($form->form_property_assignments)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -69,7 +69,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($form->form_property_assignments as $assignment): ?>
+            <?php foreach ($form->form_property_assignments as $assignment) : ?>
             <tr>
                 <td><?= h($assignment->property_uri) ?></td>
                 <td><?= h($assignment->value_uri) ?></td>
@@ -89,7 +89,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No form properties have been added yet.') ?></p>
     <?php endif; ?>
 
@@ -114,7 +114,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
     <?= $this->Form->end() ?>
 
     <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
-    <?php if (!empty($form->form_relations)): ?>
+    <?php if (!empty($form->form_relations)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -124,7 +124,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($form->form_relations as $relation): ?>
+            <?php foreach ($form->form_relations as $relation) : ?>
             <tr>
                 <td><?= (int)$relation->target_form_id ?></td>
                 <td><?= h((string)$relation->relation_type_id) ?></td>
@@ -133,7 +133,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No relationships are defined yet.') ?></p>
     <?php endif; ?>
 

@@ -6,6 +6,7 @@ namespace LanguageDictionary\Service;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use LanguageDictionary\Model\Table\SenseDefinitionsTable;
+use LanguageDictionary\Model\Table\SensesTable;
 
 class SenseDefinitionService
 {
@@ -81,6 +82,9 @@ class SenseDefinitionService
         return EditorWriteResult::success($saved, 'The definition has been saved.');
     }
 
+    /**
+     * delete method.
+     */
     public function delete(int $senseId, int $definitionId): EditorWriteResult
     {
         $definitions = $this->definitions();
@@ -133,6 +137,9 @@ class SenseDefinitionService
         return $data;
     }
 
+    /**
+     * definitions method.
+     */
     private function definitions(): SenseDefinitionsTable
     {
         /** @var \LanguageDictionary\Model\Table\SenseDefinitionsTable $table */
@@ -141,7 +148,10 @@ class SenseDefinitionService
         return $table;
     }
 
-    private function senses(): \LanguageDictionary\Model\Table\SensesTable
+    /**
+     * senses method.
+     */
+    private function senses(): SensesTable
     {
         /** @var \LanguageDictionary\Model\Table\SensesTable $table */
         $table = $this->fetchTable('LanguageDictionary.Senses');

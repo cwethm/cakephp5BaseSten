@@ -101,7 +101,7 @@ class Slice5EditorControllerTest extends TestCase
         $this->assertSame($before->editorial_label, $sense->editorial_label);
 
         $categoryIds = array_map(
-            static fn (object $category): int => (int)$category->id,
+            static fn(object $category): int => (int)$category->id,
             $sense->classification_categories,
         );
         sort($categoryIds);

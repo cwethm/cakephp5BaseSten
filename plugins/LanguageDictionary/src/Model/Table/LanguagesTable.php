@@ -17,9 +17,10 @@ use Cake\Validation\Validator;
  * Core lookup table for natural languages (e.g. English, French, Swahili).
  *
  * Associations (skeleton — full wiring added in phase 2):
- * @property \LanguageDictionary\Model\Table\LexicalEntriesTable&\Cake\ORM\Association\HasMany $LexicalEntries
- * @property \LanguageDictionary\Model\Table\FormsTable&\Cake\ORM\Association\HasMany $Forms
- * @property \LanguageDictionary\Model\Table\DictionariesTable&\Cake\ORM\Association\BelongsToMany $Dictionaries
+ *
+ * @property \LanguageDictionary\Model\Table\LexicalEntriesTable $LexicalEntries
+ * @property \LanguageDictionary\Model\Table\FormsTable $Forms
+ * @property \LanguageDictionary\Model\Table\DictionariesTable $Dictionaries
  */
 class LanguagesTable extends Table
 {
@@ -34,6 +35,9 @@ class LanguagesTable extends Table
         self::DIRECTION_TTB,
     ];
 
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -46,11 +50,11 @@ class LanguagesTable extends Table
 
         $this->hasMany('LexicalEntries', [
             'foreignKey' => 'language_id',
-            'className'  => 'LanguageDictionary.LexicalEntries',
+            'className' => 'LanguageDictionary.LexicalEntries',
         ]);
         $this->hasMany('Forms', [
             'foreignKey' => 'language_id',
-            'className'  => 'LanguageDictionary.Forms',
+            'className' => 'LanguageDictionary.Forms',
         ]);
         $this->hasMany('LanguageVarieties', [
             'foreignKey' => 'language_id',
@@ -61,13 +65,16 @@ class LanguagesTable extends Table
             'className' => 'LanguageDictionary.Orthographies',
         ]);
         $this->belongsToMany('Dictionaries', [
-            'foreignKey'       => 'language_id',
+            'foreignKey' => 'language_id',
             'targetForeignKey' => 'dictionary_id',
-            'joinTable'        => 'dictionaries_languages',
-            'className'        => 'LanguageDictionary.Dictionaries',
+            'joinTable' => 'dictionaries_languages',
+            'className' => 'LanguageDictionary.Dictionaries',
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -125,6 +132,9 @@ class LanguagesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->isUnique(['name']), ['errorField' => 'name']);
@@ -134,6 +144,12 @@ class LanguagesTable extends Table
         return $rules;
     }
 
+    /**
+     * findActive method.
+     *
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
     public function findActive(SelectQuery $query): SelectQuery
     {
         return $query
@@ -142,7 +158,9 @@ class LanguagesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findForDictionary(SelectQuery $query, array $options): SelectQuery
     {
@@ -158,6 +176,12 @@ class LanguagesTable extends Table
             ->orderBy([$this->getAlias() . '.name' => 'ASC']);
     }
 
+    /**
+     * findWithVarieties method.
+     *
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
     public function findWithVarieties(SelectQuery $query): SelectQuery
     {
         return $query->contain([
@@ -175,7 +199,7 @@ class LanguagesTable extends Table
     /**
      * Prevent hard delete of referenced language rows.
      *
-     * @param \Cake\Event\EventInterface $event Delete event
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Delete event
      * @param \Cake\Datasource\EntityInterface $entity Entity to delete
      * @param \ArrayObject<string,mixed> $options Delete options
      * @return void
@@ -195,6 +219,5 @@ class LanguagesTable extends Table
             $event->stopPropagation();
             $event->setResult(false);
         }
-
     }
 }

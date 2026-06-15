@@ -12,8 +12,8 @@ $this->assign('title', __('Add Dictionary'));
         <?= $this->Form->control('name') ?>
         <?= $this->Form->control('description', ['type' => 'textarea', 'required' => false]) ?>
         <?= $this->Form->control('languages._ids', [
-            'label'    => __('Languages'),
-            'options'  => $languages,
+            'label' => __('Languages'),
+            'options' => $languages,
             'multiple' => 'checkbox',
             'required' => false,
         ]) ?>

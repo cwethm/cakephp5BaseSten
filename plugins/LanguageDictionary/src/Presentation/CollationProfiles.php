@@ -16,6 +16,9 @@ final class CollationProfiles
         self::SHS_ALPHABETICAL,
     ];
 
+    /**
+     * __construct method.
+     */
     private function __construct()
     {
     }

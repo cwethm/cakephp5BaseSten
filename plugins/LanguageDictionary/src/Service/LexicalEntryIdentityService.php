@@ -43,6 +43,9 @@ class LexicalEntryIdentityService
         return EditorWriteResult::success($saved, 'The lexical entry identity has been saved.');
     }
 
+    /**
+     * lexicalEntries method.
+     */
     private function lexicalEntries(): LexicalEntriesTable
     {
         /** @var \LanguageDictionary\Model\Table\LexicalEntriesTable $table */

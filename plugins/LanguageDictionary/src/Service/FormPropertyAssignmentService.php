@@ -6,13 +6,15 @@ namespace LanguageDictionary\Service;
 use Cake\Datasource\EntityInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use LanguageDictionary\Model\Entity\Form;
+use LanguageDictionary\Model\Table\FormPropertyAssignmentsTable;
+use LanguageDictionary\Model\Table\FormsTable;
 use LemonInterop\Contract\SemanticAssignmentValidatorInterface;
 use LemonInterop\Semantic\SemanticAssignment;
 use LemonInterop\Semantic\SemanticValidationIssue;
 use LemonInterop\Service\ConfiguredSemanticCatalog;
 use LemonInterop\Service\SemanticAssignmentValidator;
 use LemonInterop\Vocabulary\Ontolex;
-use LanguageDictionary\Model\Table\FormPropertyAssignmentsTable;
 
 class FormPropertyAssignmentService
 {
@@ -30,6 +32,9 @@ class FormPropertyAssignmentService
 
     private SemanticAssignmentValidatorInterface $validator;
 
+    /**
+     * __construct method.
+     */
     public function __construct(?SemanticAssignmentValidatorInterface $validator = null)
     {
         $this->validator = $validator ?? new SemanticAssignmentValidator(
@@ -44,6 +49,9 @@ class FormPropertyAssignmentService
     {
         $assignments = $this->assignments();
         $form = $this->forms()->get($formId);
+        if (!$form instanceof Form) {
+            throw new RecordNotFoundException('Form not found in the requested scope.');
+        }
 
         $data = $this->normalizePayload($payload);
         $data['form_id'] = $formId;
@@ -61,7 +69,7 @@ class FormPropertyAssignmentService
             return EditorWriteResult::failure($assignment, 'The form property assignment could not be saved.');
         }
 
-        $saved->set('lexical_entry_id', $form->lexical_entry_id);
+        $saved->set('lexical_entry_id', (int)$form->get('lexical_entry_id'));
 
         return EditorWriteResult::success($saved, 'The form property assignment has been saved.');
     }
@@ -72,6 +80,7 @@ class FormPropertyAssignmentService
     public function update(int $formId, int $assignmentId, array $payload): EditorWriteResult
     {
         $assignments = $this->assignments();
+        /** @var \LanguageDictionary\Model\Entity\FormPropertyAssignment|null $assignment */
         $assignment = $assignments->find()
             ->where([
                 'FormPropertyAssignments.id' => $assignmentId,
@@ -100,15 +109,26 @@ class FormPropertyAssignmentService
         if ($saved === false) {
             return EditorWriteResult::failure($assignment, 'The form property assignment could not be saved.');
         }
+        /** @var \LanguageDictionary\Model\Entity\FormPropertyAssignment $saved */
+        $saved = $saved;
 
-        $saved->set('lexical_entry_id', $saved->form->lexical_entry_id ?? $assignment->form->lexical_entry_id);
+        $form = $saved->get('form');
+        if (!$form instanceof Form) {
+            $form = $assignment->get('form');
+        }
+
+        $saved->set('lexical_entry_id', $form instanceof Form ? (int)$form->get('lexical_entry_id') : null);
 
         return EditorWriteResult::success($saved, 'The form property assignment has been saved.');
     }
 
+    /**
+     * delete method.
+     */
     public function delete(int $formId, int $assignmentId): EditorWriteResult
     {
         $assignments = $this->assignments();
+        /** @var \LanguageDictionary\Model\Entity\FormPropertyAssignment|null $assignment */
         $assignment = $assignments->find()
             ->where([
                 'FormPropertyAssignments.id' => $assignmentId,
@@ -125,7 +145,8 @@ class FormPropertyAssignmentService
             return EditorWriteResult::failure($assignment, 'The form property assignment could not be deleted.');
         }
 
-        $assignment->set('lexical_entry_id', $assignment->form->lexical_entry_id ?? null);
+        $form = $assignment->get('form');
+        $assignment->set('lexical_entry_id', $form instanceof Form ? (int)$form->get('lexical_entry_id') : null);
 
         return EditorWriteResult::success($assignment, 'The form property assignment has been deleted.');
     }
@@ -162,13 +183,14 @@ class FormPropertyAssignmentService
         return $data;
     }
 
-    private function validateSemanticAssignment(int $formId, object $assignment, ?int $ignoreAssignmentId): bool
+    /**
+     * validateSemanticAssignment method.
+     */
+    private function validateSemanticAssignment(int $formId, EntityInterface $assignment, ?int $ignoreAssignmentId): bool
     {
-        $propertyUri = trim((string)($assignment->property_uri ?? ''));
+        $propertyUri = trim((string)($assignment->get('property_uri') ?? ''));
         if ($propertyUri === '') {
-            if (method_exists($assignment, 'setError')) {
-                $assignment->setError('property_uri', ['required' => 'Property URI is required.']);
-            }
+            $assignment->setError('property_uri', ['required' => 'Property URI is required.']);
 
             return false;
         }
@@ -182,10 +204,10 @@ class FormPropertyAssignmentService
         $result = $this->validator->validate(new SemanticAssignment(
             targetClassUri: Ontolex::FORM,
             propertyUri: $propertyUri,
-            ontologyTermUri: $this->normalizedString($assignment->value_uri ?? null),
-            literalValue: $this->normalizedString($assignment->literal_value ?? null),
-            languageTag: $this->normalizedString($assignment->literal_language_tag ?? null),
-            datatypeUri: $this->normalizedString($assignment->datatype_uri ?? null),
+            ontologyTermUri: $this->normalizedString($assignment->get('value_uri')),
+            literalValue: $this->normalizedString($assignment->get('literal_value')),
+            languageTag: $this->normalizedString($assignment->get('literal_language_tag')),
+            datatypeUri: $this->normalizedString($assignment->get('datatype_uri')),
             existingAssignmentCount: $existingCount,
         ));
 
@@ -199,7 +221,7 @@ class FormPropertyAssignmentService
     }
 
     /**
-     * @param list<SemanticValidationIssue> $issues
+     * @param list<\LemonInterop\Semantic\SemanticValidationIssue> $issues
      */
     private function applySemanticIssues(EntityInterface $assignment, array $issues): void
     {
@@ -223,12 +245,18 @@ class FormPropertyAssignmentService
         }
     }
 
+    /**
+     * setMultipleValueErrors method.
+     */
     private function setMultipleValueErrors(EntityInterface $assignment, string $message): void
     {
         $assignment->setError('value_uri', ['multiple_value_types' => $message]);
         $assignment->setError('literal_value', ['multiple_value_types' => $message]);
     }
 
+    /**
+     * countExistingAssignments method.
+     */
     private function countExistingAssignments(int $formId, string $propertyUri, ?int $ignoreAssignmentId): int
     {
         if ($propertyUri === '') {
@@ -248,6 +276,9 @@ class FormPropertyAssignmentService
         return $query->count();
     }
 
+    /**
+     * normalizedString method.
+     */
     private function normalizedString(mixed $value): ?string
     {
         if (!is_string($value)) {
@@ -259,6 +290,9 @@ class FormPropertyAssignmentService
         return $trimmed === '' ? null : $trimmed;
     }
 
+    /**
+     * assignments method.
+     */
     private function assignments(): FormPropertyAssignmentsTable
     {
         /** @var \LanguageDictionary\Model\Table\FormPropertyAssignmentsTable $table */
@@ -267,7 +301,10 @@ class FormPropertyAssignmentService
         return $table;
     }
 
-    private function forms(): \LanguageDictionary\Model\Table\FormsTable
+    /**
+     * forms method.
+     */
+    private function forms(): FormsTable
     {
         /** @var \LanguageDictionary\Model\Table\FormsTable $table */
         $table = $this->fetchTable('LanguageDictionary.Forms');

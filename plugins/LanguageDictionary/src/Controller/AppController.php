@@ -13,6 +13,9 @@ use App\Controller\AppController as BaseController;
  */
 class AppController extends BaseController
 {
+    /**
+     * initialize method.
+     */
     public function initialize(): void
     {
         parent::initialize();

@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
 use LanguageDictionary\Service\SenseService;
+use Throwable;
 
 /**
  * Senses Controller
@@ -14,6 +14,9 @@ use LanguageDictionary\Service\SenseService;
  */
 class SensesController extends AppController
 {
+    /**
+     * index method.
+     */
     public function index(): void
     {
         $query = $this->Senses->find()->contain(['LexicalEntries']);
@@ -22,6 +25,9 @@ class SensesController extends AppController
         $this->set(compact('senses'));
     }
 
+    /**
+     * view method.
+     */
     public function view(int $id): void
     {
         $sense = $this->Senses->get($id, contain: ['LexicalEntries']);
@@ -29,6 +35,9 @@ class SensesController extends AppController
         $this->set(compact('sense'));
     }
 
+    /**
+     * add method.
+     */
     public function add(): ?Response
     {
         $sense = $this->Senses->newEmptyEntity();
@@ -37,6 +46,7 @@ class SensesController extends AppController
             $sense = $this->Senses->patchEntity($sense, $this->request->getData());
             if ($this->Senses->save($sense)) {
                 $this->Flash->success(__('The sense has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The sense could not be saved. Please, try again.'));
@@ -44,9 +54,13 @@ class SensesController extends AppController
 
         $lexicalEntries = $this->Senses->LexicalEntries->find('list')->all();
         $this->set(compact('sense', 'lexicalEntries'));
+
         return null;
     }
 
+    /**
+     * edit method.
+     */
     public function edit(int $id): ?Response
     {
         $sense = $this->Senses->get($id);
@@ -55,6 +69,7 @@ class SensesController extends AppController
             $sense = $this->Senses->patchEntity($sense, $this->request->getData());
             if ($this->Senses->save($sense)) {
                 $this->Flash->success(__('The sense has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The sense could not be saved. Please, try again.'));
@@ -62,9 +77,13 @@ class SensesController extends AppController
 
         $lexicalEntries = $this->Senses->LexicalEntries->find('list')->all();
         $this->set(compact('sense', 'lexicalEntries'));
+
         return null;
     }
 
+    /**
+     * addForEntry method.
+     */
     public function addForEntry(int $entryId, ?SenseService $service = null): ?Response
     {
         $lexicalEntry = $this->Senses->LexicalEntries->get($entryId);
@@ -91,6 +110,9 @@ class SensesController extends AppController
         return null;
     }
 
+    /**
+     * editForEntry method.
+     */
     public function editForEntry(int $entryId, int $senseId, ?SenseService $service = null): ?Response
     {
         $contain = ['LexicalEntries'];
@@ -138,7 +160,10 @@ class SensesController extends AppController
         return null;
     }
 
-    public function deleteForEntry(int $entryId, int $senseId, ?SenseService $service = null): Response
+    /**
+     * deleteForEntry method.
+     */
+    public function deleteForEntry(int $entryId, int $senseId, ?SenseService $service = null): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
 
@@ -154,7 +179,10 @@ class SensesController extends AppController
         return $this->redirect('/language-dictionary/lexical-entries/' . $entryId . '/edit#senses');
     }
 
-    public function delete(int $id): Response
+    /**
+     * delete method.
+     */
+    public function delete(int $id): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
         $sense = $this->Senses->get($id);
@@ -168,15 +196,26 @@ class SensesController extends AppController
         return $this->redirect(['action' => 'index']);
     }
 
-    private function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    private function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }
     }
 
+    /**
+     * hasPhysicalTable method.
+     */
     private function hasPhysicalTable(string $tableAlias): bool
     {
         try {

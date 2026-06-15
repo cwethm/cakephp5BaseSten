@@ -61,12 +61,12 @@ class PrimaryMediaServiceTest extends TestCase
         $connection->execute('DELETE FROM assets');
 
         $connection->execute(
-            "INSERT INTO assets (id, asset_type_id, name, user_id, created, modified) VALUES " .
+            'INSERT INTO assets (id, asset_type_id, name, user_id, created, modified) VALUES ' .
             "(1, 1, 'Image Asset', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00')," .
             "(2, 2, 'Audio Asset', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
         );
         $connection->execute(
-            "INSERT INTO attachments (id, asset_id, model, foreign_key, type, active, created, modified) VALUES " .
+            'INSERT INTO attachments (id, asset_id, model, foreign_key, type, active, created, modified) VALUES ' .
             "(1, 1, 'Words', 1, 'image', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00')," .
             "(2, 2, 'Words', 1, 'sound', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
         );

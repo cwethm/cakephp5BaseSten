@@ -72,6 +72,9 @@ class FormRepresentationService
         return EditorWriteResult::success($saved, 'The representation has been saved.');
     }
 
+    /**
+     * wouldCreateSecondPreferredRepresentation method.
+     */
     private function wouldCreateSecondPreferredRepresentation(int $formId, int $representationId, mixed $representation): bool
     {
         $isPreferred = $representation->get('is_preferred');
@@ -112,6 +115,9 @@ class FormRepresentationService
         return $data;
     }
 
+    /**
+     * representations method.
+     */
     private function representations(): FormRepresentationsTable
     {
         /** @var \LanguageDictionary\Model\Table\FormRepresentationsTable $table */

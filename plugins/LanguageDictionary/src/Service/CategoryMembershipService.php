@@ -46,8 +46,8 @@ class CategoryMembershipService
         }
 
         $ids = array_values(array_unique(array_map(
-            static fn (mixed $id): int => (int)$id,
-            array_filter($shape['_ids'], static fn (mixed $id): bool => $id !== '' && $id !== null),
+            static fn(mixed $id): int => (int)$id,
+            array_filter($shape['_ids'], static fn(mixed $id): bool => $id !== '' && $id !== null),
         )));
 
         $sense = $senses->patchEntity(
@@ -67,6 +67,9 @@ class CategoryMembershipService
         return EditorWriteResult::success($saved, 'The categories have been saved.');
     }
 
+    /**
+     * senses method.
+     */
     private function senses(): SensesTable
     {
         /** @var \LanguageDictionary\Model\Table\SensesTable $table */

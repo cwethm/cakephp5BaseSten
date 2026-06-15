@@ -6,6 +6,7 @@ namespace LanguageDictionary\Service;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\ORM\Table;
+use Throwable;
 
 class RelationshipService
 {
@@ -129,7 +130,7 @@ class RelationshipService
             $saved = $connection->transactional(function () use ($relationTable, $entity): mixed {
                 return $relationTable->saveOrFail($entity);
             });
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return EditorWriteResult::failure($entity, 'The relationship could not be saved.');
         }
 
@@ -148,6 +149,9 @@ class RelationshipService
         return $data;
     }
 
+    /**
+     * targetExists method.
+     */
     private function targetExists(Table $sourceTable, int $targetId): bool
     {
         return $sourceTable->exists(['id' => $targetId]);

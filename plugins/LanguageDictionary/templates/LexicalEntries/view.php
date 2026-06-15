@@ -19,24 +19,24 @@ $this->assign('title', h($lexicalEntry->name));
         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $lexicalEntry->id], ['class' => 'btn btn-secondary']) ?>
         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $lexicalEntry->id], [
             'confirm' => __('Are you sure you want to delete {0}?', $lexicalEntry->name),
-            'class'   => 'btn btn-danger',
+            'class' => 'btn btn-danger',
         ]) ?>
         <?= $this->Html->link(__('List Entries'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
     </div>
 
-    <?php if (!empty($lexicalEntry->senses)): ?>
+    <?php if (!empty($lexicalEntry->senses)) : ?>
     <h4 class="mt-4"><?= __('Senses') ?></h4>
     <ol>
-        <?php foreach ($lexicalEntry->senses as $sense): ?>
+        <?php foreach ($lexicalEntry->senses as $sense) : ?>
         <li><?= h($sense->definition) ?></li>
         <?php endforeach; ?>
     </ol>
     <?php endif; ?>
 
-    <?php if (!empty($lexicalEntry->forms)): ?>
+    <?php if (!empty($lexicalEntry->forms)) : ?>
     <h4 class="mt-4"><?= __('Forms') ?></h4>
     <ul>
-        <?php foreach ($lexicalEntry->forms as $form): ?>
+        <?php foreach ($lexicalEntry->forms as $form) : ?>
         <li><?= h($form->written_rep) ?> <small class="text-muted"><?= h($form->form_type) ?></small></li>
         <?php endforeach; ?>
     </ul>

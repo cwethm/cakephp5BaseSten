@@ -4,8 +4,9 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
+use LanguageDictionary\Model\Entity\Sense;
 use LanguageDictionary\Service\SenseDefinitionService;
+use Throwable;
 
 /**
  * SenseDefinitions Controller
@@ -14,9 +15,15 @@ use LanguageDictionary\Service\SenseDefinitionService;
  */
 class SenseDefinitionsController extends AppController
 {
+    /**
+     * addForSense method.
+     */
     public function addForSense(int $senseId, ?SenseDefinitionService $service = null): ?Response
     {
-        $sense = $this->SenseDefinitions->Senses->get($senseId, contain: ['LexicalEntries']);
+        /** @var \LanguageDictionary\Model\Table\SensesTable $sensesTable */
+        $sensesTable = $this->fetchTable('LanguageDictionary.Senses');
+        /** @var \LanguageDictionary\Model\Entity\Sense $sense */
+        $sense = $sensesTable->get($senseId, contain: ['LexicalEntries']);
         $definition = $this->SenseDefinitions->newEmptyEntity();
 
         if ($this->request->is('post')) {
@@ -26,7 +33,9 @@ class SenseDefinitionsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $sense->lexical_entry_id . '/senses/' . $senseId . '/edit#definitions');
+                $lexicalEntryId = (int)$sense->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#definitions');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -42,8 +51,12 @@ class SenseDefinitionsController extends AppController
         return null;
     }
 
+    /**
+     * editForSense method.
+     */
     public function editForSense(int $senseId, int $definitionId, ?SenseDefinitionService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\SenseDefinition $definition */
         $definition = $this->SenseDefinitions->find()
             ->where([
                 'SenseDefinitions.id' => $definitionId,
@@ -59,7 +72,10 @@ class SenseDefinitionsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $definition->sense->lexical_entry_id . '/senses/' . $senseId . '/edit#definitions');
+                $sense = $definition->get('sense');
+                $lexicalEntryId = $sense instanceof Sense ? (int)$sense->get('lexical_entry_id') : 0;
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#definitions');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -75,7 +91,10 @@ class SenseDefinitionsController extends AppController
         return null;
     }
 
-    public function deleteForSense(int $senseId, int $definitionId, ?SenseDefinitionService $service = null): Response
+    /**
+     * deleteForSense method.
+     */
+    public function deleteForSense(int $senseId, int $definitionId, ?SenseDefinitionService $service = null): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
 
@@ -88,16 +107,24 @@ class SenseDefinitionsController extends AppController
             $this->Flash->error(__($result->getMessage()));
         }
 
-        $sense = $result->getEntity()->get('sense') ?? null;
-        $lexicalEntryId = (int)($sense?->lexical_entry_id ?? 0);
+        $sense = $result->getEntity()->get('sense');
+        $lexicalEntryId = $sense instanceof Sense ? (int)$sense->get('lexical_entry_id') : 0;
 
         return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#definitions');
     }
 
-    private function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    private function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }

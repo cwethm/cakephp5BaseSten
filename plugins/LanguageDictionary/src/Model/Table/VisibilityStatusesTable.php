@@ -9,6 +9,9 @@ use Cake\Validation\Validator;
 
 class VisibilityStatusesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -35,6 +38,9 @@ class VisibilityStatusesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -52,6 +58,9 @@ class VisibilityStatusesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->isUnique(['code']), ['errorField' => 'code']);

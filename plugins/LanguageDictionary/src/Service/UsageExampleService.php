@@ -3,9 +3,10 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Service;
 
-use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Datasource\EntityInterface;
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use LanguageDictionary\Model\Table\SensesTable;
 use LanguageDictionary\Model\Table\UsageExamplesTable;
 
 class UsageExampleService
@@ -93,6 +94,9 @@ class UsageExampleService
         return EditorWriteResult::success($saved, 'The usage example has been saved.');
     }
 
+    /**
+     * delete method.
+     */
     public function delete(int $senseId, int $exampleId): EditorWriteResult
     {
         $examples = $this->examples();
@@ -174,6 +178,9 @@ class UsageExampleService
         }
     }
 
+    /**
+     * examples method.
+     */
     private function examples(): UsageExamplesTable
     {
         /** @var \LanguageDictionary\Model\Table\UsageExamplesTable $table */
@@ -182,7 +189,10 @@ class UsageExampleService
         return $table;
     }
 
-    private function senses(): \LanguageDictionary\Model\Table\SensesTable
+    /**
+     * senses method.
+     */
+    private function senses(): SensesTable
     {
         /** @var \LanguageDictionary\Model\Table\SensesTable $table */
         $table = $this->fetchTable('LanguageDictionary.Senses');

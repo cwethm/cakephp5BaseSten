@@ -16,10 +16,14 @@ use Cake\Validation\Validator;
  * A single entry (e.g. "bank") can have many senses.
  *
  * Associations (skeleton):
- * @property \LanguageDictionary\Model\Table\LexicalEntriesTable&\Cake\ORM\Association\BelongsTo $LexicalEntries
+ *
+ * @property \LanguageDictionary\Model\Table\LexicalEntriesTable $LexicalEntries
  */
 class SensesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -32,7 +36,7 @@ class SensesTable extends Table
 
         $this->belongsTo('LexicalEntries', [
             'foreignKey' => 'lexical_entry_id',
-            'className'  => 'LanguageDictionary.LexicalEntries',
+            'className' => 'LanguageDictionary.LexicalEntries',
         ]);
         $this->belongsTo('WorkflowStatuses', [
             'foreignKey' => 'workflow_status_id',
@@ -75,6 +79,9 @@ class SensesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -119,6 +126,9 @@ class SensesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('lexical_entry_id', 'LexicalEntries'));
@@ -129,7 +139,7 @@ class SensesTable extends Table
     }
 
     /**
-     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Event instance
      * @param \ArrayObject<string, mixed> $data Incoming request data
      * @param \ArrayObject<string, mixed> $options Marshal options
      * @return void

@@ -9,6 +9,9 @@ use Cake\Validation\Validator;
 
 class LexicalEntryRelationsTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -31,6 +34,9 @@ class LexicalEntryRelationsTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -67,6 +73,9 @@ class LexicalEntryRelationsTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('source_lexical_entry_id', 'SourceLexicalEntries'));

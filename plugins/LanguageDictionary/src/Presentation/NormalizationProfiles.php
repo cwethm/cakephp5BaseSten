@@ -18,6 +18,9 @@ final class NormalizationProfiles
         self::SHS_PRACTICAL,
     ];
 
+    /**
+     * __construct method.
+     */
     private function __construct()
     {
     }

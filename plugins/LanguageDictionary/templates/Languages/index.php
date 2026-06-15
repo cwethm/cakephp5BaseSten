@@ -1,6 +1,6 @@
 <?php
 /** @var \App\View\AppView $this */
-/** @var \Cake\Collection\CollectionInterface|\LanguageDictionary\Model\Entity\Language[] $languages */
+/** @var \Cake\Collection\CollectionInterface|array<\LanguageDictionary\Model\Entity\Language> $languages */
 $this->assign('title', __('Languages'));
 ?>
 <div class="languages index content">
@@ -26,7 +26,7 @@ $this->assign('title', __('Languages'));
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($languages as $language): ?>
+                <?php foreach ($languages as $language) : ?>
                 <tr>
                     <td><?= h($language->id) ?></td>
                     <td><?= h($language->name) ?></td>
@@ -41,7 +41,7 @@ $this->assign('title', __('Languages'));
                         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $language->id], ['class' => 'btn btn-sm btn-secondary']) ?>
                         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $language->id], [
                             'confirm' => __('Are you sure you want to delete {0}?', $language->name),
-                            'class'   => 'btn btn-sm btn-danger',
+                            'class' => 'btn btn-sm btn-danger',
                         ]) ?>
                     </td>
                 </tr>

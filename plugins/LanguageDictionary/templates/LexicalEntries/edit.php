@@ -30,7 +30,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
     <?= $this->Form->end() ?>
 
     <h3 id="forms" class="mt-4"><?= __('Forms') ?></h3>
-    <?php if (!empty($lexicalEntry->forms)): ?>
+    <?php if (!empty($lexicalEntry->forms)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -40,7 +40,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($lexicalEntry->forms as $form): ?>
+            <?php foreach ($lexicalEntry->forms as $form) : ?>
             <tr>
                 <td><?= h($form->written_representation) ?></td>
                 <td><?= $form->is_canonical ? __('Yes') : __('No') ?></td>
@@ -54,12 +54,12 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No forms have been added yet.') ?></p>
     <?php endif; ?>
 
     <h3 id="senses" class="mt-4"><?= __('Senses') ?></h3>
-    <?php if (!empty($lexicalEntry->senses)): ?>
+    <?php if (!empty($lexicalEntry->senses)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -68,9 +68,9 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($lexicalEntry->senses as $sense): ?>
+            <?php foreach ($lexicalEntry->senses as $sense) : ?>
             <tr>
-                <td><?= h($sense->editorial_label ?: $sense->definition ?: ('Sense ' . $sense->id)) ?></td>
+                <td><?= h($sense->editorial_label ?: $sense->definition ?: 'Sense ' . $sense->id) ?></td>
                 <td>
                     <?= $this->Html->link(
                         __('Edit Sense'),
@@ -81,7 +81,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No senses have been added yet.') ?></p>
     <?php endif; ?>
 
@@ -94,7 +94,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
     </p>
 
     <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
-    <?php if (!empty($lexicalEntry->attachments)): ?>
+    <?php if (!empty($lexicalEntry->attachments)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -104,7 +104,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($lexicalEntry->attachments as $attachment): ?>
+            <?php foreach ($lexicalEntry->attachments as $attachment) : ?>
             <tr>
                 <td><?= (int)$attachment->id ?></td>
                 <td><?= h((string)$attachment->asset_id) ?></td>
@@ -113,7 +113,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No attachments are linked yet.') ?></p>
     <?php endif; ?>
 
@@ -131,7 +131,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
     </p>
 
     <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
-    <?php if (!empty($lexicalEntry->lexical_entry_relations)): ?>
+    <?php if (!empty($lexicalEntry->lexical_entry_relations)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -141,7 +141,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($lexicalEntry->lexical_entry_relations as $relation): ?>
+            <?php foreach ($lexicalEntry->lexical_entry_relations as $relation) : ?>
             <tr>
                 <td><?= (int)$relation->target_lexical_entry_id ?></td>
                 <td><?= h((string)$relation->relation_type_id) ?></td>
@@ -150,7 +150,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No relationships are defined yet.') ?></p>
     <?php endif; ?>
 

@@ -21,12 +21,12 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
         <?= $this->Form->hidden('lock_version') ?>
     </fieldset>
     <?= $this->Form->button(__('Save Representation'), ['class' => 'btn btn-primary']) ?>
-    <?php if (!empty($representation->form)): ?>
-    <?= $this->Html->link(
-        __('Back to Form'),
-        '/language-dictionary/lexical-entries/' . $representation->form->lexical_entry_id . '/forms/' . $formId . '/edit#representations',
-        ['class' => 'btn btn-outline-secondary ms-2'],
-    ) ?>
+    <?php if (!empty($representation->form)) : ?>
+        <?= $this->Html->link(
+            __('Back to Form'),
+            '/language-dictionary/lexical-entries/' . $representation->form->lexical_entry_id . '/forms/' . $formId . '/edit#representations',
+            ['class' => 'btn btn-outline-secondary ms-2'],
+        ) ?>
     <?php endif; ?>
     <?= $this->Form->end() ?>
 </div>

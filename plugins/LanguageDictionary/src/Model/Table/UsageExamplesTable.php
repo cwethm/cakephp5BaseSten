@@ -9,8 +9,14 @@ use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
+/**
+ * @property \LanguageDictionary\Model\Table\SensesTable $Senses
+ */
 class UsageExamplesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -53,6 +59,9 @@ class UsageExamplesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -121,6 +130,9 @@ class UsageExamplesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('sense_id', 'Senses'));
@@ -134,14 +146,15 @@ class UsageExamplesTable extends Table
     }
 
     /**
-     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Event instance
      * @param \ArrayObject<string, mixed> $data Incoming request data
      * @param \ArrayObject<string, mixed> $options Marshal options
      * @return void
      */
     public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
     {
-        foreach ([
+        foreach (
+            [
             'language_id',
             'language_variety_id',
             'orthography_id',
@@ -151,7 +164,8 @@ class UsageExamplesTable extends Table
             'visibility_status_id',
             'order_index',
             'lock_version',
-        ] as $field) {
+            ] as $field
+        ) {
             if (isset($data[$field]) && $data[$field] === '') {
                 $data[$field] = null;
             }

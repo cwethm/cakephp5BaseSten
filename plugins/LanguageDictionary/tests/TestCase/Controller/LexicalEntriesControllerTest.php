@@ -6,8 +6,8 @@ namespace LanguageDictionary\Test\TestCase\Controller;
 use Cake\ORM\Table;
 use LanguageDictionary\Controller\LexicalEntriesController;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use ReflectionMethod;
+use RuntimeException;
 
 class LexicalEntriesControllerTest extends TestCase
 {

@@ -16,11 +16,15 @@ use Cake\Validation\Validator;
  * (e.g. "ran" is a form of "run").  It may also carry LinguisticDescriptions.
  *
  * Associations (skeleton):
- * @property \LanguageDictionary\Model\Table\LexicalEntriesTable&\Cake\ORM\Association\BelongsTo $LexicalEntries
- * @property \LanguageDictionary\Model\Table\LanguagesTable&\Cake\ORM\Association\BelongsTo $Languages
+ *
+ * @property \LanguageDictionary\Model\Table\LexicalEntriesTable $LexicalEntries
+ * @property \LanguageDictionary\Model\Table\LanguagesTable $Languages
  */
 class FormsTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -33,11 +37,11 @@ class FormsTable extends Table
 
         $this->belongsTo('LexicalEntries', [
             'foreignKey' => 'lexical_entry_id',
-            'className'  => 'LanguageDictionary.LexicalEntries',
+            'className' => 'LanguageDictionary.LexicalEntries',
         ]);
         $this->belongsTo('Languages', [
             'foreignKey' => 'language_id',
-            'className'  => 'LanguageDictionary.Languages',
+            'className' => 'LanguageDictionary.Languages',
         ]);
         $this->belongsTo('FormRoles', [
             'foreignKey' => 'form_role_id',
@@ -62,6 +66,9 @@ class FormsTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -117,6 +124,9 @@ class FormsTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('lexical_entry_id', 'LexicalEntries'));
@@ -129,7 +139,7 @@ class FormsTable extends Table
     /**
      * Support the legacy written_rep field name while the editor migrates to written_representation.
      *
-     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Event instance
      * @param \ArrayObject<string, mixed> $data Incoming request data
      * @param \ArrayObject<string, mixed> $options Marshal options
      * @return void

@@ -8,6 +8,9 @@ use LanguageDictionary\Service\RelationshipService;
 
 class RelationsController extends AppController
 {
+    /**
+     * addForEntry method.
+     */
     public function addForEntry(int $entryId, ?RelationshipService $service = null): ?Response
     {
         $entry = $this->fetchTable('LanguageDictionary.LexicalEntries')->get($entryId, contain: ['LexicalEntryRelations']);
@@ -36,8 +39,12 @@ class RelationsController extends AppController
         return null;
     }
 
+    /**
+     * addForForm method.
+     */
     public function addForForm(int $formId, ?RelationshipService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\Form $form */
         $form = $this->fetchTable('LanguageDictionary.Forms')->get($formId, contain: ['FormRelations']);
         $relation = $this->fetchTable('LanguageDictionary.FormRelations')->newEmptyEntity();
 
@@ -48,7 +55,9 @@ class RelationsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $form->lexical_entry_id . '/forms/' . $formId . '/edit#relationships');
+                $lexicalEntryId = (int)$form->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/forms/' . $formId . '/edit#relationships');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -64,8 +73,12 @@ class RelationsController extends AppController
         return null;
     }
 
+    /**
+     * addForSense method.
+     */
     public function addForSense(int $senseId, ?RelationshipService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\Sense $sense */
         $sense = $this->fetchTable('LanguageDictionary.Senses')->get($senseId, contain: ['LexicalEntries', 'SenseRelations']);
         $relation = $this->fetchTable('LanguageDictionary.SenseRelations')->newEmptyEntity();
 
@@ -76,7 +89,9 @@ class RelationsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $sense->lexical_entry_id . '/senses/' . $senseId . '/edit#relationships');
+                $lexicalEntryId = (int)$sense->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#relationships');
             }
 
             $this->Flash->error(__($result->getMessage()));

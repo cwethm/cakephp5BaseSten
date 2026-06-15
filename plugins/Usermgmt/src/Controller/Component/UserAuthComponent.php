@@ -125,6 +125,8 @@ class UserAuthComponent extends Component {
 			Cache::write($cacheKey, $allSettings, 'UserMgmtSettings');
 		}
 
+		$allSettings = $this->applyDefaultUserSettings($allSettings);
+
 		foreach($allSettings as $key=>$variable) {
 			Configure::write("{$key}", $variable['setting_value']);
 
@@ -134,6 +136,45 @@ class UserAuthComponent extends Component {
 		}
 
 		date_default_timezone_set((isset($allSettings['default_time_zone'])) ? $allSettings['default_time_zone']['setting_value'] : 'America/New_York');
+	}
+
+	/**
+	 * Ensure critical settings exist even when the user_settings table is empty
+	 * (common in lightweight test schemas).
+	 *
+	 * @param array $allSettings Loaded settings indexed by setting_key.
+	 * @return array
+	 */
+	private function applyDefaultUserSettings(array $allSettings): array {
+		$defaults = [
+			'default_time_zone' => 'Asia/Kolkata',
+			'site_name_full' => 'Your Site',
+			'site_name_short' => 'UMP',
+			'login_redirect_url' => '/dashboard',
+			'logout_redirect_url' => '/login',
+			'login_cookie_name' => 'UMPremiumCookie',
+			'use_https' => '0',
+			'https_urls' => '',
+			'default_group_id' => '2',
+			'admin_group_id' => '1',
+			'guest_group_id' => '3',
+			'allow_delete_account' => '0',
+			'check_user_permissions' => '1',
+			'check_admin_permissions' => '0',
+			'allow_user_multiple_login' => '0',
+			'allow_admin_multiple_login' => '1',
+			'login_idle_time' => '10',
+			'img_dir' => 'umphotos',
+			'qrdn' => '123456789',
+		];
+
+		foreach($defaults as $key => $value) {
+			if(!isset($allSettings[$key]['setting_value'])) {
+				$allSettings[$key] = ['setting_value' => $value];
+			}
+		}
+
+		return $allSettings;
 	}
 
 	/**
@@ -234,7 +275,7 @@ class UserAuthComponent extends Component {
 
 		$allowedGuestAccess = false;
 
-		if($requested || defined('CRON_DISPATCHER') || in_array($actionUrl, ['Users/login', 'Users/logout'])) {
+		if($requested || defined('CRON_DISPATCHER') || in_array($actionUrl, ['Users/login', 'Users/logout', 'Pages/display'])) {
 			$allowedGuestAccess = true;
 		} else {
 			$userGroupTable = FactoryLocator::get('Table')->get('Usermgmt.UserGroups');

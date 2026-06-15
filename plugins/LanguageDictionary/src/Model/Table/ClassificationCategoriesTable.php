@@ -9,6 +9,9 @@ use Cake\Validation\Validator;
 
 class ClassificationCategoriesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -35,6 +38,9 @@ class ClassificationCategoriesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -50,6 +56,9 @@ class ClassificationCategoriesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('parent_id', 'ParentCategories', ['allowNullableNulls' => true]));

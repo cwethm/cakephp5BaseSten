@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
 use LanguageDictionary\Service\FormService;
+use Throwable;
 
 /**
  * Forms Controller
@@ -14,6 +14,9 @@ use LanguageDictionary\Service\FormService;
  */
 class FormsController extends AppController
 {
+    /**
+     * index method.
+     */
     public function index(): void
     {
         $query = $this->Forms->find()->contain(['LexicalEntries', 'Languages']);
@@ -22,6 +25,9 @@ class FormsController extends AppController
         $this->set(compact('forms'));
     }
 
+    /**
+     * view method.
+     */
     public function view(int $id): void
     {
         $form = $this->Forms->get($id, contain: ['LexicalEntries', 'Languages']);
@@ -29,6 +35,9 @@ class FormsController extends AppController
         $this->set(compact('form'));
     }
 
+    /**
+     * add method.
+     */
     public function add(): ?Response
     {
         $form = $this->Forms->newEmptyEntity();
@@ -37,17 +46,22 @@ class FormsController extends AppController
             $form = $this->Forms->patchEntity($form, $this->request->getData());
             if ($this->Forms->save($form)) {
                 $this->Flash->success(__('The form has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The form could not be saved. Please, try again.'));
         }
 
         $lexicalEntries = $this->Forms->LexicalEntries->find('list')->all();
-        $languages      = $this->Forms->Languages->find('list')->all();
+        $languages = $this->Forms->Languages->find('list')->all();
         $this->set(compact('form', 'lexicalEntries', 'languages'));
+
         return null;
     }
 
+    /**
+     * edit method.
+     */
     public function edit(int $id): ?Response
     {
         $form = $this->Forms->get($id);
@@ -56,17 +70,22 @@ class FormsController extends AppController
             $form = $this->Forms->patchEntity($form, $this->request->getData());
             if ($this->Forms->save($form)) {
                 $this->Flash->success(__('The form has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The form could not be saved. Please, try again.'));
         }
 
         $lexicalEntries = $this->Forms->LexicalEntries->find('list')->all();
-        $languages      = $this->Forms->Languages->find('list')->all();
+        $languages = $this->Forms->Languages->find('list')->all();
         $this->set(compact('form', 'lexicalEntries', 'languages'));
+
         return null;
     }
 
+    /**
+     * editForEntry method.
+     */
     public function editForEntry(int $entryId, int $formId, ?FormService $service = null): ?Response
     {
         $form = $this->Forms->find()
@@ -97,16 +116,27 @@ class FormsController extends AppController
         return null;
     }
 
-    private function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    private function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }
     }
 
-    public function delete(int $id): Response
+    /**
+     * delete method.
+     */
+    public function delete(int $id): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
         $form = $this->Forms->get($id);

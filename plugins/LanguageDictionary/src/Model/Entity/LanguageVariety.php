@@ -33,6 +33,9 @@ class LanguageVariety extends Entity
         'orthographies' => true,
     ];
 
+    /**
+     * _getDisplayLabel method.
+     */
     protected function _getDisplayLabel(): string
     {
         $name = (string)($this->get('name') ?? '');

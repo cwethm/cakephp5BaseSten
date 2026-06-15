@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Service;
 
+use Cake\Database\Schema\TableSchemaInterface;
 use Cake\Datasource\EntityInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
@@ -83,7 +84,7 @@ class MediaAttachmentService
      */
     private function createForTarget(string $targetType, int $targetId, array $payload): EditorWriteResult
     {
-        $target = $this->requireTarget($targetType, $targetId);
+        $this->requireTarget($targetType, $targetId);
         try {
             $attachments = $this->attachments();
         } catch (Throwable) {
@@ -155,6 +156,9 @@ class MediaAttachmentService
         return $data;
     }
 
+    /**
+     * requireTarget method.
+     */
     private function requireTarget(string $targetType, int $targetId): EntityInterface
     {
         $config = self::TARGETS[$targetType] ?? null;
@@ -168,7 +172,10 @@ class MediaAttachmentService
         return $table->get($targetId);
     }
 
-    private function assetTypeMismatch(EntityInterface $attachment, \Cake\Database\Schema\TableSchemaInterface $schema): bool
+    /**
+     * assetTypeMismatch method.
+     */
+    private function assetTypeMismatch(EntityInterface $attachment, TableSchemaInterface $schema): bool
     {
         $role = $attachment->get('type');
         $assetId = $attachment->get('asset_id');
@@ -210,12 +217,18 @@ class MediaAttachmentService
         return ($expectsImage && !$isImage) || ($expectsSound && !$isSound);
     }
 
+    /**
+     * attachmentsFallbackEntity method.
+     */
     private function attachmentsFallbackEntity(): EntityInterface
     {
         return $this->fetchTable('LanguageDictionary.LexicalEntries')->newEmptyEntity();
     }
 
-    private function attachments(): \DigitalAssetManager\Model\Table\AttachmentsTable
+    /**
+     * attachments method.
+     */
+    private function attachments(): AttachmentsTable
     {
         /** @var \DigitalAssetManager\Model\Table\AttachmentsTable $table */
         $table = $this->fetchTable('DigitalAssetManager.Attachments');

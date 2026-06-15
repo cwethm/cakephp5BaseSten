@@ -13,11 +13,15 @@ use Cake\Validation\Validator;
  * A dictionary groups lexical entries under a name and one or more languages.
  *
  * Associations (skeleton):
- * @property \LanguageDictionary\Model\Table\LanguagesTable&\Cake\ORM\Association\BelongsToMany $Languages
- * @property \LanguageDictionary\Model\Table\LexicalEntriesTable&\Cake\ORM\Association\BelongsToMany $LexicalEntries
+ *
+ * @property \LanguageDictionary\Model\Table\LanguagesTable $Languages
+ * @property \LanguageDictionary\Model\Table\LexicalEntriesTable $LexicalEntries
  */
 class DictionariesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -29,19 +33,22 @@ class DictionariesTable extends Table
         $this->addBehavior('Timestamp');
 
         $this->belongsToMany('Languages', [
-            'foreignKey'       => 'dictionary_id',
+            'foreignKey' => 'dictionary_id',
             'targetForeignKey' => 'language_id',
-            'joinTable'        => 'dictionaries_languages',
-            'className'        => 'LanguageDictionary.Languages',
+            'joinTable' => 'dictionaries_languages',
+            'className' => 'LanguageDictionary.Languages',
         ]);
         $this->belongsToMany('LexicalEntries', [
-            'foreignKey'       => 'dictionary_id',
+            'foreignKey' => 'dictionary_id',
             'targetForeignKey' => 'lexical_entry_id',
-            'joinTable'        => 'dictionaries_lexical_entries',
-            'className'        => 'LanguageDictionary.LexicalEntries',
+            'joinTable' => 'dictionaries_lexical_entries',
+            'className' => 'LanguageDictionary.LexicalEntries',
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -57,9 +64,13 @@ class DictionariesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->isUnique(['name']), ['errorField' => 'name']);
+
         return $rules;
     }
 }

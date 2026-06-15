@@ -34,6 +34,9 @@ class SenseDefinition extends Entity
         'display_text',
     ];
 
+    /**
+     * _getDisplayText method.
+     */
     protected function _getDisplayText(): ?string
     {
         $text = $this->get('text');

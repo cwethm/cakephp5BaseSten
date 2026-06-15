@@ -18,15 +18,15 @@ $this->assign('title', h($dictionary->name));
         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $dictionary->id], ['class' => 'btn btn-secondary']) ?>
         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $dictionary->id], [
             'confirm' => __('Are you sure you want to delete {0}?', $dictionary->name),
-            'class'   => 'btn btn-danger',
+            'class' => 'btn btn-danger',
         ]) ?>
         <?= $this->Html->link(__('List Dictionaries'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
     </div>
 
-    <?php if (!empty($dictionary->languages)): ?>
+    <?php if (!empty($dictionary->languages)) : ?>
     <h4 class="mt-4"><?= __('Languages') ?></h4>
     <ul>
-        <?php foreach ($dictionary->languages as $language): ?>
+        <?php foreach ($dictionary->languages as $language) : ?>
         <li><?= $this->Html->link(h($language->name), ['controller' => 'Languages', 'action' => 'view', $language->id]) ?></li>
         <?php endforeach; ?>
     </ul>

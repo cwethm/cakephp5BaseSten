@@ -1,6 +1,6 @@
 <?php
 /** @var \App\View\AppView $this */
-/** @var \Cake\Collection\CollectionInterface|\LanguageDictionary\Model\Entity\Form[] $forms */
+/** @var \Cake\Collection\CollectionInterface|array<\LanguageDictionary\Model\Entity\Form> $forms */
 $this->assign('title', __('Forms'));
 ?>
 <div class="forms index content">
@@ -23,7 +23,7 @@ $this->assign('title', __('Forms'));
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($forms as $form): ?>
+                <?php foreach ($forms as $form) : ?>
                 <tr>
                     <td><?= h($form->id) ?></td>
                     <td><?= h($form->lexical_entry->name ?? '') ?></td>
@@ -35,7 +35,7 @@ $this->assign('title', __('Forms'));
                         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $form->id], ['class' => 'btn btn-sm btn-secondary']) ?>
                         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $form->id], [
                             'confirm' => __('Delete this form?'),
-                            'class'   => 'btn btn-sm btn-danger',
+                            'class' => 'btn btn-sm btn-danger',
                         ]) ?>
                     </td>
                 </tr>

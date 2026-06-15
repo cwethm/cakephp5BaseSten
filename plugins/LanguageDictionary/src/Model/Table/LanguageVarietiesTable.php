@@ -10,6 +10,9 @@ use Cake\Validation\Validator;
 
 class LanguageVarietiesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -41,6 +44,9 @@ class LanguageVarietiesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -84,6 +90,9 @@ class LanguageVarietiesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['language_id'], 'Languages'), ['errorField' => 'language_id']);
@@ -97,6 +106,7 @@ class LanguageVarietiesTable extends Table
             }
 
             $id = $entity->get('id');
+
             return (int)$parentId !== (int)$id;
         }, 'noSelfParent', [
             'errorField' => 'parent_id',
@@ -164,7 +174,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
      */
     public function findForLanguage(SelectQuery $query, array $options): SelectQuery
     {
@@ -182,7 +194,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
      */
     public function findSelectable(SelectQuery $query, array $options = []): SelectQuery
     {
@@ -200,7 +214,9 @@ class LanguageVarietiesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\LanguageDictionary\Model\Table\EntityInterface>
      */
     public function findTree(SelectQuery $query, array $options = []): SelectQuery
     {

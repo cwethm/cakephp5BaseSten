@@ -58,6 +58,9 @@ class FormService
         return EditorWriteResult::success($saved, 'The form has been saved.');
     }
 
+    /**
+     * wouldCreateSecondCanonicalForm method.
+     */
     private function wouldCreateSecondCanonicalForm(int $entryId, int $formId, mixed $isCanonical): bool
     {
         if (!in_array($isCanonical, [true, 1, '1'], true)) {
@@ -90,6 +93,9 @@ class FormService
         return $data;
     }
 
+    /**
+     * forms method.
+     */
     private function forms(): FormsTable
     {
         /** @var \LanguageDictionary\Model\Table\FormsTable $table */

@@ -34,6 +34,9 @@ class FormRepresentation extends Entity
         'display_value',
     ];
 
+    /**
+     * _getDisplayValue method.
+     */
     protected function _getDisplayValue(): ?string
     {
         $value = $this->get('value');

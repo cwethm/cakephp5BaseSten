@@ -4,13 +4,17 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
 use LanguageDictionary\Service\CategoryMembershipService;
+use Throwable;
 
 class SenseCategoriesController extends AppController
 {
+    /**
+     * editForSense method.
+     */
     public function editForSense(int $senseId, ?CategoryMembershipService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\Sense $sense */
         $sense = $this->fetchTable('LanguageDictionary.Senses')->find()
             ->where(['Senses.id' => $senseId])
             ->contain(['LexicalEntries', 'ClassificationCategories'])
@@ -23,7 +27,9 @@ class SenseCategoriesController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $sense->lexical_entry_id . '/senses/' . $senseId . '/edit#categories');
+                $lexicalEntryId = (int)$sense->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#categories');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -36,10 +42,18 @@ class SenseCategoriesController extends AppController
         return null;
     }
 
-    private function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    private function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }

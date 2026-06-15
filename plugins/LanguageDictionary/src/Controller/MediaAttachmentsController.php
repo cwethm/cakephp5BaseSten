@@ -4,11 +4,15 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
+use LanguageDictionary\Model\Entity\Sense;
 use LanguageDictionary\Service\MediaAttachmentService;
+use Throwable;
 
 class MediaAttachmentsController extends AppController
 {
+    /**
+     * addForEntry method.
+     */
     public function addForEntry(int $entryId, ?MediaAttachmentService $service = null): ?Response
     {
         $entry = $this->fetchTable('LanguageDictionary.LexicalEntries')->get($entryId, contain: ['Attachments']);
@@ -34,8 +38,12 @@ class MediaAttachmentsController extends AppController
         return null;
     }
 
+    /**
+     * addForSense method.
+     */
     public function addForSense(int $senseId, ?MediaAttachmentService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\Sense $sense */
         $sense = $this->fetchTable('LanguageDictionary.Senses')->get($senseId, contain: ['LexicalEntries', 'Attachments']);
         $attachment = $this->fetchTable('DigitalAssetManager.Attachments')->newEmptyEntity();
 
@@ -46,7 +54,9 @@ class MediaAttachmentsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $sense->lexical_entry_id . '/senses/' . $senseId . '/edit#media');
+                $lexicalEntryId = (int)$sense->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#media');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -59,9 +69,13 @@ class MediaAttachmentsController extends AppController
         return null;
     }
 
-    public function addForForm(int $formId, ?MediaAttachmentService $service = null): Response
+    /**
+     * addForForm method.
+     */
+    public function addForForm(int $formId, ?MediaAttachmentService $service = null): ?Response
     {
         $this->request->allowMethod(['post']);
+        /** @var \LanguageDictionary\Model\Entity\Form $form */
         $form = $this->fetchTable('LanguageDictionary.Forms')->get($formId);
 
         $service ??= new MediaAttachmentService();
@@ -73,12 +87,18 @@ class MediaAttachmentsController extends AppController
             $this->Flash->error(__($result->getMessage()));
         }
 
-        return $this->redirect('/language-dictionary/lexical-entries/' . $form->lexical_entry_id . '/forms/' . $formId . '/edit#media');
+        $lexicalEntryId = (int)$form->get('lexical_entry_id');
+
+        return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/forms/' . $formId . '/edit#media');
     }
 
-    public function addForExample(int $exampleId, ?MediaAttachmentService $service = null): Response
+    /**
+     * addForExample method.
+     */
+    public function addForExample(int $exampleId, ?MediaAttachmentService $service = null): ?Response
     {
         $this->request->allowMethod(['post']);
+        /** @var \LanguageDictionary\Model\Entity\UsageExample $example */
         $example = $this->fetchTable('LanguageDictionary.UsageExamples')->get($exampleId, contain: ['Senses']);
 
         $service ??= new MediaAttachmentService();
@@ -90,13 +110,25 @@ class MediaAttachmentsController extends AppController
             $this->Flash->error(__($result->getMessage()));
         }
 
-        return $this->redirect('/language-dictionary/lexical-entries/' . $example->sense->lexical_entry_id . '/senses/' . $example->sense_id . '/edit#examples');
+        $sense = $example->get('sense');
+        $lexicalEntryId = $sense instanceof Sense ? (int)$sense->get('lexical_entry_id') : 0;
+        $senseId = (int)$example->get('sense_id');
+
+        return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/senses/' . $senseId . '/edit#examples');
     }
 
-    private function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    private function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }

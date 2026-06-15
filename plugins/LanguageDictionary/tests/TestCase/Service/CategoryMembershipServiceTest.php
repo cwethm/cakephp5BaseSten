@@ -40,7 +40,7 @@ class CategoryMembershipServiceTest extends TestCase
         $this->assertSame($originalSense->editorial_label, $sense->editorial_label);
 
         $categoryIds = array_map(
-            static fn (object $category): int => (int)$category->id,
+            static fn(object $category): int => (int)$category->id,
             $sense->classification_categories,
         );
         sort($categoryIds);
@@ -54,7 +54,7 @@ class CategoryMembershipServiceTest extends TestCase
 
         $before = $senses->get(1, contain: ['ClassificationCategories']);
         $beforeIds = array_map(
-            static fn (object $category): int => (int)$category->id,
+            static fn(object $category): int => (int)$category->id,
             $before->classification_categories,
         );
         sort($beforeIds);
@@ -67,7 +67,7 @@ class CategoryMembershipServiceTest extends TestCase
 
         $after = $senses->get(1, contain: ['ClassificationCategories']);
         $afterIds = array_map(
-            static fn (object $category): int => (int)$category->id,
+            static fn(object $category): int => (int)$category->id,
             $after->classification_categories,
         );
         sort($afterIds);

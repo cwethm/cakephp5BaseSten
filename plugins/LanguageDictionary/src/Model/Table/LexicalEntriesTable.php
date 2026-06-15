@@ -19,11 +19,11 @@ use Cake\Validation\Validator;
  *
  * Associations (skeleton):
  *
- * @property \LanguageDictionary\Model\Table\LanguagesTable&\Cake\ORM\Association\BelongsTo $Languages
- * @property \LanguageDictionary\Model\Table\DictionariesTable&\Cake\ORM\Association\BelongsToMany $Dictionaries
- * @property \LanguageDictionary\Model\Table\FormsTable&\Cake\ORM\Association\HasMany $Forms
- * @property \LanguageDictionary\Model\Table\SensesTable&\Cake\ORM\Association\HasMany $Senses
- * @property \LanguageDictionary\Model\Table\LexicalEntryRelationsTable&\Cake\ORM\Association\HasMany $LexicalEntryRelations
+ * @property \LanguageDictionary\Model\Table\LanguagesTable $Languages
+ * @property \LanguageDictionary\Model\Table\DictionariesTable $Dictionaries
+ * @property \LanguageDictionary\Model\Table\FormsTable $Forms
+ * @property \LanguageDictionary\Model\Table\SensesTable $Senses
+ * @property \LanguageDictionary\Model\Table\LexicalEntryRelationsTable $LexicalEntryRelations
  */
 class LexicalEntriesTable extends Table
 {
@@ -202,7 +202,9 @@ class LexicalEntriesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string, mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findForEditor(SelectQuery $query, array $options): SelectQuery
     {
@@ -225,7 +227,9 @@ class LexicalEntriesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string, mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findByCanonicalRepresentation(SelectQuery $query, array $options): SelectQuery
     {
@@ -253,7 +257,7 @@ class LexicalEntriesTable extends Table
     }
 
     /**
-     * @param \Cake\Event\EventInterface $event Save event
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Save event
      * @param \Cake\Datasource\EntityInterface $entity Entity being saved
      * @param \ArrayObject<string, mixed> $options Save options
      * @return void
@@ -295,6 +299,9 @@ class LexicalEntriesTable extends Table
         $entity->set('lock_version', $currentVersion + 1);
     }
 
+    /**
+     * hasPhysicalTable method.
+     */
     private function hasPhysicalTable(string $tableName): bool
     {
         return in_array(

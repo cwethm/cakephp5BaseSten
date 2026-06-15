@@ -7,6 +7,9 @@ use Normalizer;
 
 class DefaultOrthographyNormalizationService implements OrthographyNormalizationServiceInterface
 {
+    /**
+     * normalizeStoredValue method.
+     */
     public function normalizeStoredValue(string $value, OrthographyContext $context): string
     {
         $normalized = $this->normalizeNfc($value);
@@ -19,6 +22,9 @@ class DefaultOrthographyNormalizationService implements OrthographyNormalization
         return $normalized;
     }
 
+    /**
+     * createSearchValue method.
+     */
     public function createSearchValue(string $value, OrthographyContext $context): string
     {
         $normalized = $this->normalizeStoredValue($value, $context);
@@ -26,11 +32,17 @@ class DefaultOrthographyNormalizationService implements OrthographyNormalization
         return mb_strtolower($normalized);
     }
 
+    /**
+     * createSortValue method.
+     */
     public function createSortValue(string $value, OrthographyContext $context): string
     {
         return $this->createSearchValue($value, $context);
     }
 
+    /**
+     * normalizeNfc method.
+     */
     private function normalizeNfc(string $value): string
     {
         if (class_exists(Normalizer::class)) {

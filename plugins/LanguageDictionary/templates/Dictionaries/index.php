@@ -1,6 +1,6 @@
 <?php
 /** @var \App\View\AppView $this */
-/** @var \Cake\Collection\CollectionInterface|\LanguageDictionary\Model\Entity\Dictionary[] $dictionaries */
+/** @var \Cake\Collection\CollectionInterface|array<\LanguageDictionary\Model\Entity\Dictionary> $dictionaries */
 $this->assign('title', __('Dictionaries'));
 ?>
 <div class="dictionaries index content">
@@ -22,7 +22,7 @@ $this->assign('title', __('Dictionaries'));
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($dictionaries as $dictionary): ?>
+                <?php foreach ($dictionaries as $dictionary) : ?>
                 <tr>
                     <td><?= h($dictionary->id) ?></td>
                     <td><?= h($dictionary->name) ?></td>
@@ -33,7 +33,7 @@ $this->assign('title', __('Dictionaries'));
                         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $dictionary->id], ['class' => 'btn btn-sm btn-secondary']) ?>
                         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $dictionary->id], [
                             'confirm' => __('Are you sure you want to delete {0}?', $dictionary->name),
-                            'class'   => 'btn btn-sm btn-danger',
+                            'class' => 'btn btn-sm btn-danger',
                         ]) ?>
                     </td>
                 </tr>

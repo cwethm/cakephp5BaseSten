@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
-use Throwable;
+use LanguageDictionary\Model\Entity\LexicalEntry;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
 use LanguageDictionary\Service\PrimaryMediaService;
+use RuntimeException;
+use Throwable;
 
 /**
  * LexicalEntries Controller
@@ -15,6 +17,9 @@ use LanguageDictionary\Service\PrimaryMediaService;
  */
 class LexicalEntriesController extends AppController
 {
+    /**
+     * index method.
+     */
     public function index(): void
     {
         $query = $this->LexicalEntries->find()->contain(['Languages']);
@@ -23,6 +28,9 @@ class LexicalEntriesController extends AppController
         $this->set(compact('lexicalEntries'));
     }
 
+    /**
+     * view method.
+     */
     public function view(int $id): void
     {
         $lexicalEntry = $this->LexicalEntries->get($id, contain: [
@@ -35,6 +43,9 @@ class LexicalEntriesController extends AppController
         $this->set(compact('lexicalEntry'));
     }
 
+    /**
+     * add method.
+     */
     public function add(): ?Response
     {
         $lexicalEntry = $this->LexicalEntries->newEmptyEntity();
@@ -43,6 +54,7 @@ class LexicalEntriesController extends AppController
             $lexicalEntry = $this->LexicalEntries->patchEntity($lexicalEntry, $this->request->getData());
             if ($this->LexicalEntries->save($lexicalEntry)) {
                 $this->Flash->success(__('The lexical entry has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The lexical entry could not be saved. Please, try again.'));
@@ -50,9 +62,13 @@ class LexicalEntriesController extends AppController
 
         $languages = $this->optionalList('LanguageDictionary.Languages');
         $this->set(compact('lexicalEntry', 'languages'));
+
         return null;
     }
 
+    /**
+     * edit method.
+     */
     public function edit(int $id): ?Response
     {
         $lexicalEntry = $this->LexicalEntries->find('forEditor')
@@ -64,6 +80,9 @@ class LexicalEntriesController extends AppController
         return null;
     }
 
+    /**
+     * identity method.
+     */
     public function identity(int $entryId, ?LexicalEntryIdentityService $service = null): ?Response
     {
         $this->request->allowMethod(['patch']);
@@ -85,7 +104,8 @@ class LexicalEntriesController extends AppController
         foreach ($identityEntity->getErrors() as $field => $errors) {
             $lexicalEntry->setError($field, $errors);
         }
-        foreach ($identityEntity->extract([
+        foreach (
+            $identityEntity->extract([
             'language_id',
             'entry_type_id',
             'part_of_speech_id',
@@ -93,7 +113,8 @@ class LexicalEntriesController extends AppController
             'visibility_status_id',
             'homograph_number',
             'lock_version',
-        ]) as $field => $value) {
+            ]) as $field => $value
+        ) {
             $lexicalEntry->set($field, $value);
         }
 
@@ -103,9 +124,15 @@ class LexicalEntriesController extends AppController
         return null;
     }
 
+    /**
+     * editPrimaryMedia method.
+     */
     public function editPrimaryMedia(int $entryId, ?PrimaryMediaService $service = null): ?Response
     {
         $lexicalEntry = $this->LexicalEntries->get($entryId, contain: ['Attachments']);
+        if (!$lexicalEntry instanceof LexicalEntry) {
+            throw new RuntimeException('Lexical entry type mismatch.');
+        }
 
         if ($this->request->is('patch')) {
             $service ??= new PrimaryMediaService();
@@ -118,6 +145,7 @@ class LexicalEntriesController extends AppController
             }
 
             $this->Flash->error(__($result->getMessage()));
+            /** @var \LanguageDictionary\Model\Entity\LexicalEntry $lexicalEntry */
             $lexicalEntry = $result->getEntity();
         }
 
@@ -127,7 +155,10 @@ class LexicalEntriesController extends AppController
         return null;
     }
 
-    public function delete(int $id): Response
+    /**
+     * delete method.
+     */
+    public function delete(int $id): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
         $lexicalEntry = $this->LexicalEntries->get($id);
@@ -141,6 +172,9 @@ class LexicalEntriesController extends AppController
         return $this->redirect(['action' => 'index']);
     }
 
+    /**
+     * setEditorOptions method.
+     */
     private function setEditorOptions(mixed $lexicalEntry): void
     {
         $languages = $this->optionalList('LanguageDictionary.Languages');
@@ -159,20 +193,28 @@ class LexicalEntriesController extends AppController
         ));
     }
 
-    protected function optionalList(string $tableAlias): array|object
+    /**
+     * optionalList method.
+     *
+     * @return array<int|string, string>
+     */
+    protected function optionalList(string $tableAlias): array
     {
         try {
-            return $this->fetchTable($tableAlias)->find('list')->all();
+            /** @var array<int|string, string> $options */
+            $options = $this->fetchTable($tableAlias)->find('list')->toArray();
+
+            return $options;
         } catch (Throwable) {
             return [];
         }
     }
 
     /**
-     * @param object $lexicalEntry
+     * @param \LanguageDictionary\Model\Entity\LexicalEntry $lexicalEntry
      * @return array<int, string>
      */
-    private function buildAttachmentOptions(object $lexicalEntry): array
+    private function buildAttachmentOptions(LexicalEntry $lexicalEntry): array
     {
         $options = [];
         foreach ((array)($lexicalEntry->attachments ?? []) as $attachment) {

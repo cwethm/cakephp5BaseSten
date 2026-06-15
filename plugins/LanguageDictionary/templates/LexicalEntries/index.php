@@ -1,6 +1,6 @@
 <?php
 /** @var \App\View\AppView $this */
-/** @var \Cake\Collection\CollectionInterface|\LanguageDictionary\Model\Entity\LexicalEntry[] $lexicalEntries */
+/** @var \Cake\Collection\CollectionInterface|array<\LanguageDictionary\Model\Entity\LexicalEntry> $lexicalEntries */
 $this->assign('title', __('Lexical Entries'));
 ?>
 <div class="lexical-entries index content">
@@ -23,7 +23,7 @@ $this->assign('title', __('Lexical Entries'));
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($lexicalEntries as $entry): ?>
+                <?php foreach ($lexicalEntries as $entry) : ?>
                 <tr>
                     <td><?= h($entry->id) ?></td>
                     <td><?= h($entry->name) ?></td>
@@ -35,7 +35,7 @@ $this->assign('title', __('Lexical Entries'));
                         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $entry->id], ['class' => 'btn btn-sm btn-secondary']) ?>
                         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $entry->id], [
                             'confirm' => __('Are you sure you want to delete {0}?', $entry->name),
-                            'class'   => 'btn btn-sm btn-danger',
+                            'class' => 'btn btn-sm btn-danger',
                         ]) ?>
                     </td>
                 </tr>

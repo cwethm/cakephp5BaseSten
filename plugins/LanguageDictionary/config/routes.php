@@ -131,6 +131,13 @@ $routes->plugin(
             '/forms/{formId}/properties',
             ['controller' => 'FormPropertyAssignments', 'action' => 'addForForm'],
         )
+            ->setMethods(['GET'])
+            ->setPatterns(['formId' => '\\d+'])
+            ->setPass(['formId']);
+        $builder->connect(
+            '/forms/{formId}/properties',
+            ['controller' => 'FormPropertyAssignments', 'action' => 'addForForm'],
+        )
             ->setMethods(['POST'])
             ->setPatterns(['formId' => '\\d+'])
             ->setPass(['formId']);

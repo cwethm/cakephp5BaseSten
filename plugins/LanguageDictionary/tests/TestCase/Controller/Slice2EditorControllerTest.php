@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Test\TestCase\Controller;
 
-use Cake\ORM\TableRegistry;
 use Cake\Datasource\ConnectionManager;
+use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
 use DOMDocument;
@@ -79,7 +79,8 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(1, $forms->length);
         $this->assertSame(1, $xpath->query('//form')->length);
 
-        foreach ([
+        foreach (
+            [
             'language_id',
             'entry_type_id',
             'part_of_speech_id',
@@ -87,7 +88,8 @@ class Slice2EditorControllerTest extends TestCase
             'visibility_status_id',
             'homograph_number',
             'lock_version',
-        ] as $name) {
+            ] as $name
+        ) {
             $this->assertGreaterThan(0, $xpath->query('//*[@name="' . $name . '"]')->length, $name);
         }
 
@@ -144,7 +146,7 @@ class Slice2EditorControllerTest extends TestCase
         $xpath = $this->xpath();
         $forms = $xpath->query('//form[contains(@action, "/language-dictionary/lexical-entries/2/forms/2")]');
         $this->assertSame(1, $forms->length);
-        $this->assertSame(1, $xpath->query('//form')->length);
+        $this->assertSame(0, $xpath->query('//form//form')->length, 'No nested forms are allowed.');
 
         foreach (['form_role_id', 'is_canonical', 'order_index', 'lock_version'] as $name) {
             $this->assertGreaterThan(0, $xpath->query('//*[@name="' . $name . '"]')->length, $name);

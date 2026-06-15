@@ -3,10 +3,14 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Service;
 
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use DigitalAssetManager\Model\Entity\Asset;
+use DigitalAssetManager\Model\Entity\AssetType;
 use DigitalAssetManager\Model\Entity\Attachment;
 use DigitalAssetManager\Model\Table\AttachmentsTable;
 use LanguageDictionary\Model\Entity\LexicalEntry;
+use LanguageDictionary\Model\Table\LexicalEntriesTable;
 use Throwable;
 
 class PrimaryMediaService
@@ -26,6 +30,9 @@ class PrimaryMediaService
     {
         $entries = $this->entries();
         $entry = $entries->get($entryId);
+        if (!$entry instanceof LexicalEntry) {
+            throw new RecordNotFoundException('Lexical entry not found in the requested scope.');
+        }
 
         $data = EditorPayload::allow($payload, self::ALLOWED_FIELDS);
         $data = EditorPayload::emptyStringsToNull($data, self::ALLOWED_FIELDS);
@@ -61,6 +68,9 @@ class PrimaryMediaService
         return EditorWriteResult::success($saved, 'Primary media has been updated.');
     }
 
+    /**
+     * validatePrimaryAttachment method.
+     */
     private function validatePrimaryAttachment(
         LexicalEntry $entry,
         string $field,
@@ -85,7 +95,7 @@ class PrimaryMediaService
             ])
             ->first();
 
-        if ($attachment === null) {
+        if (!$attachment instanceof Attachment) {
             $entry->setError($field, ['ownership' => 'The selected attachment does not belong to this lexical entry.']);
 
             return false;
@@ -100,6 +110,9 @@ class PrimaryMediaService
         return true;
     }
 
+    /**
+     * matchesExpectedType method.
+     */
     private function matchesExpectedType(Attachment $attachment, string $expectedType): bool
     {
         $role = strtolower((string)($attachment->type ?? ''));
@@ -133,6 +146,9 @@ class PrimaryMediaService
         return false;
     }
 
+    /**
+     * resolveFromAssetType method.
+     */
     private function resolveFromAssetType(Attachment $attachment, string $expectedType): bool
     {
         try {
@@ -144,8 +160,22 @@ class PrimaryMediaService
             return false;
         }
 
-        $assetTypeName = strtolower((string)($attachmentWithAsset?->asset->asset_type->name ?? ''));
-        $assetTypeCategory = strtolower((string)($attachmentWithAsset?->asset->asset_type->category ?? ''));
+        if (!$attachmentWithAsset instanceof Attachment) {
+            return false;
+        }
+
+        $asset = $attachmentWithAsset->get('asset');
+        if (!$asset instanceof Asset) {
+            return false;
+        }
+
+        $assetType = $asset->get('asset_type');
+        if (!$assetType instanceof AssetType) {
+            return false;
+        }
+
+        $assetTypeName = strtolower((string)$assetType->get('name'));
+        $assetTypeCategory = strtolower((string)$assetType->get('category'));
 
         if ($expectedType === 'image') {
             return str_contains($assetTypeName, 'image') || str_contains($assetTypeCategory, 'image');
@@ -157,7 +187,10 @@ class PrimaryMediaService
             || str_contains($assetTypeCategory, 'sound');
     }
 
-    private function entries(): \LanguageDictionary\Model\Table\LexicalEntriesTable
+    /**
+     * entries method.
+     */
+    private function entries(): LexicalEntriesTable
     {
         /** @var \LanguageDictionary\Model\Table\LexicalEntriesTable $table */
         $table = $this->fetchTable('LanguageDictionary.LexicalEntries');
@@ -165,6 +198,9 @@ class PrimaryMediaService
         return $table;
     }
 
+    /**
+     * attachments method.
+     */
     private function attachments(): AttachmentsTable
     {
         /** @var \DigitalAssetManager\Model\Table\AttachmentsTable $table */

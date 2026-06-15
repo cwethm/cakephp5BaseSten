@@ -9,8 +9,14 @@ use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
+/**
+ * @property \LanguageDictionary\Model\Table\SensesTable $Senses
+ */
 class SenseDefinitionsTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -49,6 +55,9 @@ class SenseDefinitionsTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -109,6 +118,9 @@ class SenseDefinitionsTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn('sense_id', 'Senses'));
@@ -121,7 +133,7 @@ class SenseDefinitionsTable extends Table
     }
 
     /**
-     * @param \Cake\Event\EventInterface $event Event instance
+     * @param \Cake\Event\EventInterface<\Cake\ORM\Table> $event Event instance
      * @param \ArrayObject<string, mixed> $data Incoming request data
      * @param \ArrayObject<string, mixed> $options Marshal options
      * @return void

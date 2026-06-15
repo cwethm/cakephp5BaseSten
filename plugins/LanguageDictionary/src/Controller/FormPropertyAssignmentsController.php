@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
+use LanguageDictionary\Model\Entity\Form;
 use LanguageDictionary\Service\FormPropertyAssignmentService;
 
 /**
@@ -13,9 +14,15 @@ use LanguageDictionary\Service\FormPropertyAssignmentService;
  */
 class FormPropertyAssignmentsController extends AppController
 {
+    /**
+     * addForForm method.
+     */
     public function addForForm(int $formId, ?FormPropertyAssignmentService $service = null): ?Response
     {
-        $form = $this->FormPropertyAssignments->Forms->get($formId, contain: ['FormPropertyAssignments']);
+        /** @var \LanguageDictionary\Model\Table\FormsTable $formsTable */
+        $formsTable = $this->fetchTable('LanguageDictionary.Forms');
+        /** @var \LanguageDictionary\Model\Entity\Form $form */
+        $form = $formsTable->get($formId, contain: ['FormPropertyAssignments']);
         $assignment = $this->FormPropertyAssignments->newEmptyEntity();
 
         if ($this->request->is('post')) {
@@ -25,7 +32,9 @@ class FormPropertyAssignmentsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $form->lexical_entry_id . '/forms/' . $formId . '/edit#properties');
+                $lexicalEntryId = (int)$form->get('lexical_entry_id');
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/forms/' . $formId . '/edit#properties');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -37,8 +46,12 @@ class FormPropertyAssignmentsController extends AppController
         return null;
     }
 
+    /**
+     * editForForm method.
+     */
     public function editForForm(int $formId, int $assignmentId, ?FormPropertyAssignmentService $service = null): ?Response
     {
+        /** @var \LanguageDictionary\Model\Entity\FormPropertyAssignment $assignment */
         $assignment = $this->FormPropertyAssignments->find()
             ->where([
                 'FormPropertyAssignments.id' => $assignmentId,
@@ -54,7 +67,10 @@ class FormPropertyAssignmentsController extends AppController
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
 
-                return $this->redirect('/language-dictionary/lexical-entries/' . $assignment->form->lexical_entry_id . '/forms/' . $formId . '/edit#properties');
+                $form = $assignment->get('form');
+                $lexicalEntryId = $form instanceof Form ? (int)$form->get('lexical_entry_id') : 0;
+
+                return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/forms/' . $formId . '/edit#properties');
             }
 
             $this->Flash->error(__($result->getMessage()));
@@ -66,7 +82,10 @@ class FormPropertyAssignmentsController extends AppController
         return null;
     }
 
-    public function deleteForForm(int $formId, int $assignmentId, ?FormPropertyAssignmentService $service = null): Response
+    /**
+     * deleteForForm method.
+     */
+    public function deleteForForm(int $formId, int $assignmentId, ?FormPropertyAssignmentService $service = null): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
 
@@ -79,7 +98,11 @@ class FormPropertyAssignmentsController extends AppController
             $this->Flash->error(__($result->getMessage()));
         }
 
-        $lexicalEntryId = (int)($result->getEntity()->get('lexical_entry_id') ?? 0);
+        /** @var \LanguageDictionary\Model\Table\FormsTable $formsTable */
+        $formsTable = $this->fetchTable('LanguageDictionary.Forms');
+        /** @var \LanguageDictionary\Model\Entity\Form $form */
+        $form = $formsTable->get($formId);
+        $lexicalEntryId = (int)$form->get('lexical_entry_id');
 
         return $this->redirect('/language-dictionary/lexical-entries/' . $lexicalEntryId . '/forms/' . $formId . '/edit#properties');
     }

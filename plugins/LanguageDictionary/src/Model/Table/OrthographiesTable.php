@@ -10,8 +10,14 @@ use Cake\Validation\Validator;
 use LanguageDictionary\Presentation\CollationProfiles;
 use LanguageDictionary\Presentation\NormalizationProfiles;
 
+/**
+ * @property \LanguageDictionary\Model\Table\LanguageVarietiesTable $LanguageVarieties
+ */
 class OrthographiesTable extends Table
 {
+    /**
+     * initialize method.
+     */
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -33,6 +39,9 @@ class OrthographiesTable extends Table
         ]);
     }
 
+    /**
+     * validationDefault method.
+     */
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -93,6 +102,9 @@ class OrthographiesTable extends Table
         return $validator;
     }
 
+    /**
+     * buildRules method.
+     */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
         $rules->add($rules->existsIn(['language_id'], 'Languages'), ['errorField' => 'language_id']);
@@ -175,6 +187,12 @@ class OrthographiesTable extends Table
         return $rules;
     }
 
+    /**
+     * findActive method.
+     *
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
     public function findActive(SelectQuery $query): SelectQuery
     {
         return $query
@@ -186,7 +204,9 @@ class OrthographiesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findForLanguageVariety(SelectQuery $query, array $options): SelectQuery
     {
@@ -222,7 +242,9 @@ class OrthographiesTable extends Table
     }
 
     /**
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string,mixed> $options
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
      */
     public function findDefault(SelectQuery $query, array $options): SelectQuery
     {

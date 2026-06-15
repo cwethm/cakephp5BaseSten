@@ -37,11 +37,17 @@ class Orthography extends Entity
         'language_variety' => true,
     ];
 
+    /**
+     * isLanguageWide method.
+     */
     public function isLanguageWide(): bool
     {
         return $this->get('language_variety_id') === null;
     }
 
+    /**
+     * _getDisplayLabel method.
+     */
     protected function _getDisplayLabel(): string
     {
         $name = (string)($this->get('name') ?? '');

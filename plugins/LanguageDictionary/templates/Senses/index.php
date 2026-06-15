@@ -1,6 +1,6 @@
 <?php
 /** @var \App\View\AppView $this */
-/** @var \Cake\Collection\CollectionInterface|\LanguageDictionary\Model\Entity\Sense[] $senses */
+/** @var \Cake\Collection\CollectionInterface|array<\LanguageDictionary\Model\Entity\Sense> $senses */
 $this->assign('title', __('Senses'));
 ?>
 <div class="senses index content">
@@ -22,7 +22,7 @@ $this->assign('title', __('Senses'));
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($senses as $sense): ?>
+                <?php foreach ($senses as $sense) : ?>
                 <tr>
                     <td><?= h($sense->id) ?></td>
                     <td><?= h($sense->lexical_entry->name ?? '') ?></td>
@@ -33,7 +33,7 @@ $this->assign('title', __('Senses'));
                         <?= $this->Html->link(__('Edit'), ['action' => 'edit', $sense->id], ['class' => 'btn btn-sm btn-secondary']) ?>
                         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $sense->id], [
                             'confirm' => __('Are you sure you want to delete this sense?'),
-                            'class'   => 'btn btn-sm btn-danger',
+                            'class' => 'btn btn-sm btn-danger',
                         ]) ?>
                     </td>
                 </tr>

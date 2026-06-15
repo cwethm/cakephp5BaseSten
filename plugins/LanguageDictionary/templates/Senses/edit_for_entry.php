@@ -30,7 +30,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
     <?= $this->Form->end() ?>
 
     <h3 id="definitions" class="mt-4"><?= __('Definitions') ?></h3>
-    <?php if (!empty($sense->sense_definitions)): ?>
+    <?php if (!empty($sense->sense_definitions)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -40,7 +40,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($sense->sense_definitions as $definition): ?>
+            <?php foreach ($sense->sense_definitions as $definition) : ?>
             <tr>
                 <td><?= h($definition->display_text) ?></td>
                 <td><?= $definition->is_preferred ? __('Yes') : __('No') ?></td>
@@ -59,7 +59,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No definitions have been added yet.') ?></p>
     <?php endif; ?>
 
@@ -72,13 +72,13 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
     </p>
 
     <h3 id="categories" class="mt-4"><?= __('Categories') ?></h3>
-    <?php if (!empty($sense->classification_categories)): ?>
+    <?php if (!empty($sense->classification_categories)) : ?>
     <ul>
-        <?php foreach ($sense->classification_categories as $category): ?>
+        <?php foreach ($sense->classification_categories as $category) : ?>
         <li><?= h($category->name) ?></li>
         <?php endforeach; ?>
     </ul>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No categories assigned.') ?></p>
     <?php endif; ?>
 
@@ -91,7 +91,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
     </p>
 
     <h3 id="examples" class="mt-4"><?= __('Usage Examples') ?></h3>
-    <?php if (!empty($sense->usage_examples)): ?>
+    <?php if (!empty($sense->usage_examples)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -101,7 +101,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($sense->usage_examples as $example): ?>
+            <?php foreach ($sense->usage_examples as $example) : ?>
             <tr>
                 <td><?= h($example->text) ?></td>
                 <td><?= h((string)$example->translation) ?></td>
@@ -120,7 +120,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No usage examples have been added yet.') ?></p>
     <?php endif; ?>
 
@@ -133,7 +133,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
     </p>
 
     <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
-    <?php if (!empty($sense->attachments)): ?>
+    <?php if (!empty($sense->attachments)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -143,7 +143,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($sense->attachments as $attachment): ?>
+            <?php foreach ($sense->attachments as $attachment) : ?>
             <tr>
                 <td><?= (int)$attachment->id ?></td>
                 <td><?= h((string)$attachment->asset_id) ?></td>
@@ -152,7 +152,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No attachments are linked yet.') ?></p>
     <?php endif; ?>
 
@@ -165,7 +165,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
     </p>
 
     <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
-    <?php if (!empty($sense->sense_relations)): ?>
+    <?php if (!empty($sense->sense_relations)) : ?>
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -175,7 +175,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($sense->sense_relations as $relation): ?>
+            <?php foreach ($sense->sense_relations as $relation) : ?>
             <tr>
                 <td><?= (int)$relation->target_sense_id ?></td>
                 <td><?= h((string)$relation->relation_type_id) ?></td>
@@ -184,7 +184,7 @@ $this->assign('title', __('Edit Sense #{0}', $sense->id));
             <?php endforeach; ?>
         </tbody>
     </table>
-    <?php else: ?>
+    <?php else : ?>
     <p><?= __('No relationships are defined yet.') ?></p>
     <?php endif; ?>
 
