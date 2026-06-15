@@ -4,7 +4,10 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller;
 
 use Cake\Http\Response;
+use LanguageDictionary\Service\EditorWriteResult;
 use LanguageDictionary\Service\FormService;
+use LemonTools\Presentation\FragmentResponse;
+use LemonTools\Presentation\FragmentSpec;
 use Throwable;
 
 /**
@@ -95,10 +98,21 @@ class FormsController extends AppController
             ])
             ->contain(['LexicalEntries', 'FormRepresentations', 'FormPropertyAssignments', 'FormRelations'])
             ->firstOrFail();
+        $formRoles = $this->optionalList('LanguageDictionary.FormRoles');
 
         if ($this->request->is('patch')) {
             $service ??= new FormService();
-            $result = $service->update($entryId, $formId, $this->request->getData());
+            $payload = $this->request->getData();
+            $result = $this->buildStaleLockConflictResult($form, $payload)
+                ?? $service->update($entryId, $formId, $payload);
+
+            if ($this->prefersFragmentResponse()) {
+                return $this->buildFormEditFragmentResponse(
+                    $result,
+                    $entryId,
+                    $formRoles,
+                );
+            }
 
             if ($result->isSuccess()) {
                 $this->Flash->success(__($result->getMessage()));
@@ -110,10 +124,67 @@ class FormsController extends AppController
             $form = $result->getEntity();
         }
 
-        $formRoles = $this->optionalList('LanguageDictionary.FormRoles');
         $this->set(compact('form', 'entryId', 'formRoles'));
 
         return null;
+    }
+
+    /**
+     * @param array<int|string, string> $formRoles
+     */
+    private function buildFormEditFragmentResponse(EditorWriteResult $result, int $entryId, array $formRoles): Response
+    {
+        $entity = $result->getEntity();
+        $formId = (int)$entity->get('id');
+        $target = '#form-' . $formId . '-editor';
+        $html = $this->renderPluginElement('LanguageDictionary.Forms/form_editor_panel', [
+            'form' => $entity,
+            'entryId' => $entryId,
+            'formRoles' => $formRoles,
+        ]);
+
+        if ($result->isSuccess()) {
+            $payload = new FragmentResponse(
+                success: true,
+                kind: 'success',
+                message: $result->getMessage(),
+                resource: $this->buildResource($entity, 'form'),
+                fragments: [new FragmentSpec('form-editor', $target, 'replace', $html)],
+                state: [
+                    'closeModal' => false,
+                    'focusTarget' => $target,
+                ],
+            );
+
+            return $this->composeFragmentResponse($payload, 200);
+        }
+
+        $status = $this->resolveFailureStatus($entity);
+        $payload = new FragmentResponse(
+            success: false,
+            kind: $status === 409 ? 'conflict' : 'validation',
+            message: $status === 409
+                ? 'This record was changed by another editor.'
+                : 'Please correct the highlighted fields.',
+            resource: $this->buildResource($entity, 'form'),
+            fragments: [new FragmentSpec('form-editor', $target, 'replace', $html)],
+            state: [
+                'closeModal' => false,
+                'focusTarget' => $this->resolveFocusTarget(
+                    $entity,
+                    [
+                        'form_role_id' => '#form-role-id',
+                        'is_canonical' => '#form-is-canonical',
+                        'order_index' => '#form-order-index',
+                        'lock_version' => '#form-conflict-summary',
+                    ],
+                    $target,
+                ),
+            ],
+            errors: $this->extractErrors($entity),
+        );
+
+        return $this->composeFragmentResponse($payload, $status);
     }
 
     /**

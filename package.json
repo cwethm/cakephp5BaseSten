@@ -1,0 +1,14 @@
+{
+  "name": "cakephp5BaseSten-js-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:lemon-tools:unit": "vitest run plugins/LemonTools/tests/js/unit",
+    "test:lemon-tools:integration": "vitest run plugins/LemonTools/tests/js/integration --passWithNoTests",
+    "test:lemon-tools": "yarn test:lemon-tools:unit && yarn test:lemon-tools:integration"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "vitest": "^2.1.8"
+  }
+}

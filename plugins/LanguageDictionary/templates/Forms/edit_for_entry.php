@@ -7,99 +7,11 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
 ?>
 <div class="forms form content">
     <h2><?= __('Edit Form') ?></h2>
+    <?= $this->element('LanguageDictionary.Forms/form_editor_panel', compact('form', 'entryId', 'formRoles')) ?>
 
-    <?= $this->Form->create($form, [
-        'type' => 'patch',
-        'url' => '/language-dictionary/lexical-entries/' . $entryId . '/forms/' . $form->id,
-    ]) ?>
-    <fieldset>
-        <?= $this->Form->control('form_role_id', ['options' => $formRoles, 'empty' => __('-- none --'), 'required' => false]) ?>
-        <?= $this->Form->control('is_canonical', ['type' => 'checkbox']) ?>
-        <?= $this->Form->control('order_index', ['required' => false]) ?>
-        <?= $this->Form->hidden('lock_version') ?>
-    </fieldset>
-    <?= $this->Form->button(__('Save Form'), ['class' => 'btn btn-primary']) ?>
-    <?= $this->Html->link(
-        __('Back to Entry'),
-        '/language-dictionary/lexical-entries/' . $entryId . '/edit#forms',
-        ['class' => 'btn btn-outline-secondary ms-2'],
-    ) ?>
-    <?= $this->Form->end() ?>
+    <?= $this->element('LanguageDictionary.Forms/representations_collection', compact('form')) ?>
 
-    <h3 id="representations" class="mt-4"><?= __('Representations') ?></h3>
-    <?php if (!empty($form->form_representations)) : ?>
-    <table class="table table-bordered">
-        <thead>
-            <tr>
-                <th><?= __('Value') ?></th>
-                <th><?= __('Type') ?></th>
-                <th><?= __('Preferred') ?></th>
-                <th><?= __('Actions') ?></th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($form->form_representations as $representation) : ?>
-            <tr>
-                <td><?= h($representation->display_value) ?></td>
-                <td><?= h($representation->representation_type) ?></td>
-                <td><?= $representation->is_preferred ? __('Yes') : __('No') ?></td>
-                <td>
-                    <?= $this->Html->link(
-                        __('Edit Representation'),
-                        '/language-dictionary/forms/' . $form->id . '/representations/' . $representation->id . '/edit',
-                    ) ?>
-                </td>
-            </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-    <?php else : ?>
-    <p><?= __('No representations have been added yet.') ?></p>
-    <?php endif; ?>
-
-    <h3 id="properties" class="mt-4"><?= __('Form Properties') ?></h3>
-    <?php if (!empty($form->form_property_assignments)) : ?>
-    <table class="table table-bordered">
-        <thead>
-            <tr>
-                <th><?= __('Property') ?></th>
-                <th><?= __('Value URI') ?></th>
-                <th><?= __('Literal') ?></th>
-                <th><?= __('Actions') ?></th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($form->form_property_assignments as $assignment) : ?>
-            <tr>
-                <td><?= h($assignment->property_uri) ?></td>
-                <td><?= h($assignment->value_uri) ?></td>
-                <td><?= h($assignment->literal_value) ?></td>
-                <td>
-                    <?= $this->Html->link(
-                        __('Edit Property'),
-                        '/language-dictionary/forms/' . $form->id . '/properties/' . $assignment->id . '/edit',
-                    ) ?>
-                    <?= $this->Form->postLink(
-                        __('Delete'),
-                        '/language-dictionary/forms/' . $form->id . '/properties/' . $assignment->id,
-                        ['confirm' => __('Delete this property assignment?')],
-                    ) ?>
-                </td>
-            </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-    <?php else : ?>
-    <p><?= __('No form properties have been added yet.') ?></p>
-    <?php endif; ?>
-
-    <p>
-        <?= $this->Html->link(
-            __('Add Property'),
-            '/language-dictionary/forms/' . $form->id . '/properties/add',
-            ['class' => 'btn btn-outline-primary'],
-        ) ?>
-    </p>
+    <?= $this->element('LanguageDictionary.Forms/properties_collection', compact('form')) ?>
 
     <h3 id="media" class="mt-4"><?= __('Media') ?></h3>
     <p><?= __('Attachment linking for forms is not available yet in this temporary Slice 6 integration.') ?></p>

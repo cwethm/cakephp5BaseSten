@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace LemonTools\View\Helper;
 
-use Cake\Routing\Router;
 use Cake\View\Helper;
 
 class ModalLauncherHelper extends Helper
@@ -12,37 +11,20 @@ class ModalLauncherHelper extends Helper
 
     public function entityModalButton(string $label, string $url, string $modalId = 'dynamicModal', array $options = []): string
     {
-        $class = $options['class'] ?? 'btn btn-primary btn-sm open-modal-form';
-        $icon = $options['icon'] ?? '';
+        $options += [
+            'url' => $url,
+            'class' => $options['class'] ?? 'btn btn-primary btn-sm open-modal-form',
+            'modalTarget' => '#' . ltrim($modalId, '#'),
+        ];
 
-        return sprintf(
-            '<button type="button" class="%s" data-bs-toggle="modal" data-bs-target="#%s" data-remote-url="%s">%s%s</button>',
-            h($class),
-            h($modalId),
-            h($url),
-            $icon ? '<i class="' . $icon . '"></i> ' : '',
-            h($label)
-        );
+        return $this->launchButton($label, $options);
     }
 
     public function button(string $label, array $options = []): string
     {
-        $url = $options['url'] ?? '#';
-        $modalTarget = $options['modalTarget'] ?? '#dynamicModal';
-        $class = $options['class'] ?? 'btn btn-outline-primary btn-sm';
-        $icon = $options['icon'] ?? '';
-
-        $attributes = [
-            'class' => $class,
-            'data-bs-toggle' => 'modal',
-            'data-bs-target' => $modalTarget,
-            'data-remote-url' => Router::url($url),
-            'escapeTitle' => false,
-        ];
-
-        $labelWithIcon = $icon ? '<i class="' . $icon . '"></i> ' . $label : $label;
-
-        return $this->Html->link($labelWithIcon, '#', $attributes);
+        return $this->launchButton($label, $options + [
+            'class' => $options['class'] ?? 'btn btn-outline-primary btn-sm',
+        ]);
     }
 
     public function launchButton(string $label, array $options = []): string
@@ -50,16 +32,50 @@ class ModalLauncherHelper extends Helper
         $url = $options['url'] ?? '#';
         $icon = $options['icon'] ?? null;
         $class = trim(($options['class'] ?? 'btn btn-sm btn-outline-secondary') . ' modal-trigger');
-        $mode = $options['mode'] ?? 'form';
+        $mode = (string)($options['mode'] ?? 'form');
+        $responseMode = (string)($options['responseMode'] ?? 'fragment');
+        $modalTarget = (string)($options['modalTarget'] ?? '#dynamicModal');
+        $modalBodyTarget = (string)($options['modalBodyTarget'] ?? '#dynamicModalBody');
+        $allowedTargets = $options['allowedTargets'] ?? $modalBodyTarget;
+        $modalTitle = (string)($options['modalTitle'] ?? $label);
 
-        unset($options['url'], $options['icon'], $options['class'], $options['mode']);
+        unset(
+            $options['url'],
+            $options['icon'],
+            $options['class'],
+            $options['mode'],
+            $options['responseMode'],
+            $options['modalTarget'],
+            $options['modalBodyTarget'],
+            $options['allowedTargets'],
+            $options['modalTitle'],
+        );
 
         $resolvedUrl = is_array($url) ? $this->Url->build($url) : (string)$url;
+        $allowedTargetsString = is_array($allowedTargets)
+            ? implode(',', array_map(static fn(mixed $target): string => (string)$target, $allowedTargets))
+            : (string)$allowedTargets;
 
-        $attrs = [];
-        foreach ($options as $k => $v) {
-            if (strpos((string)$k, 'data-') === 0) {
-                $attrs[$k] = is_bool($v) ? ($v ? 'true' : 'false') : (string)$v;
+        $attrs = [
+            'class' => $class,
+            'data-bs-toggle' => 'modal',
+            'data-bs-target' => $modalTarget,
+            'data-sten-component' => 'modal-trigger',
+            'data-sten-endpoint' => $resolvedUrl,
+            'data-sten-response-mode' => $responseMode,
+            'data-sten-allowed-targets' => $allowedTargetsString,
+            'data-sten-modal-body-target' => $modalBodyTarget,
+            'data-sten-modal-title' => $modalTitle,
+            // Compatibility aliases used by legacy binders.
+            'data-url' => $resolvedUrl,
+            'data-mode' => $mode,
+            'data-remote-url' => $resolvedUrl,
+            'escapeTitle' => false,
+        ];
+
+        foreach ($options as $key => $value) {
+            if (strpos((string)$key, 'data-') === 0) {
+                $attrs[$key] = is_bool($value) ? ($value ? 'true' : 'false') : (string)$value;
             }
         }
 
@@ -67,12 +83,6 @@ class ModalLauncherHelper extends Helper
             ? $this->Html->tag('i', '', ['class' => $icon]) . ' ' . h($label)
             : h($label);
 
-        return $this->Html->tag('button', $content, [
-            'type' => 'button',
-            'class' => $class,
-            'data-url' => $resolvedUrl,
-            'data-mode' => $mode,
-            'escape' => false,
-        ] + $attrs);
+        return $this->Html->link($content, $resolvedUrl, $attrs);
     }
 }

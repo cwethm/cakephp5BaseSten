@@ -41,9 +41,9 @@
 <body>
 		<div class="container-fluid">
 			<div class="row" id='landing-header'>
-				<div class='col col-xs-2'>	
+				<div class='col col-xs-2'>
 				</div>
-				<div class='col col-xs-6'>	
+				<div class='col col-xs-6'>
 					<h1>CAS-STEN : Shared Teacher Education Network</h1>
 					<h2>a chief atahm language project</h2>
 				</div>
@@ -60,7 +60,7 @@
 		<div class="container-fluid">
 			<?php echo $this->fetch('content'); ?>
 			<div style="clear:both"></div>
-		</div> 
+		</div>
 	<div id="footer">
 		<div class="container">
 				<p class="muted">Copyright &copy; <?php echo date('Y');?> CAS-STEN. All Rights Reserved. <a href="http://www.chiefatahm.com/" target='_blank'>Developed By T'selcéwtqen Clleq'mel'ten/Chief Atahm School</a>.</p>
@@ -102,12 +102,19 @@
 		/* Usermgmt Plugin JS */
 		echo $this->Html->script('/usermgmt/js/ajax.validation.js?q='.QRDN);
 
-		echo $this->Html->script('https://cdn.jsdelivr.net/npm/toastify-js');	
-		echo $this->Html->script('/js/metadata.js');	
+		echo $this->Html->script('https://cdn.jsdelivr.net/npm/toastify-js');
+		echo $this->Html->script('/js/metadata.js');
 	?>
 
 	<?= $this->Html->script('/js/_core/csrf-token.js') ?>
 	<?= $this->Html->script('/js/_core/toast-manager.js') ?>
+	<?= $this->Html->script('/js/core/ComponentRegistry.js') ?>
+	<?= $this->Html->script('/js/core/CsrfTokenProvider.js') ?>
+	<?= $this->Html->script('/js/core/RequestState.js') ?>
+	<?= $this->Html->script('/js/core/FragmentUpdater.js') ?>
+	<?= $this->Html->script('/js/bindings/AjaxFormBinding.js') ?>
+	<?= $this->Html->script('/js/bindings/ModalBinding.js') ?>
+	<?= $this->Html->script('/js/bindings/ValidationFocusBinding.js') ?>
 	<?= $this->Html->script('/js/DOMMutationBinder.js') ?>
 
 
@@ -135,6 +142,6 @@
 		    player.play();
 		});
 	</script>
-		<?php echo $this->element('Usermgmt.message_notification'); ?>	
+		<?php echo $this->element('Usermgmt.message_notification'); ?>
 	</body>
 </html>

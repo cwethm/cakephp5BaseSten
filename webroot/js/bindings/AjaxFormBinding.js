@@ -1,0 +1,271 @@
+(function () {
+  'use strict';
+
+  class AjaxFormBinding {
+    constructor(options = {}) {
+      this.csrfTokenProvider = options.csrfTokenProvider || null;
+      this.requestState = options.requestState || null;
+      this.fragmentUpdater = options.fragmentUpdater || null;
+      this.lastQuery = options.lastQuery || new Map();
+      this.buildParamsFromForm = typeof options.buildParamsFromForm === 'function'
+        ? options.buildParamsFromForm
+        : (form) => new URLSearchParams(new FormData(form));
+      this.processElement = typeof options.processElement === 'function'
+        ? options.processElement
+        : () => {};
+      this.logger = options.logger || console;
+
+      this.attachedRoots = new WeakSet();
+      this.boundOnSubmit = this.onSubmit.bind(this);
+    }
+
+    attach(root = document.body) {
+      if (!root || this.attachedRoots.has(root)) {
+        return;
+      }
+
+      root.addEventListener('submit', this.boundOnSubmit);
+      this.attachedRoots.add(root);
+    }
+
+    detach(root = document.body) {
+      if (!root || !this.attachedRoots.has(root)) {
+        return;
+      }
+
+      root.removeEventListener('submit', this.boundOnSubmit);
+      this.attachedRoots.delete(root);
+    }
+
+    async onSubmit(e) {
+      const stenForm = e.target.closest('form[data-sten-component="ajax-form"]');
+      if (stenForm) {
+        e.preventDefault();
+        await this.handleStenAjaxFormSubmit(stenForm);
+
+        return;
+      }
+
+      const legacyForm = e.target.closest('form[data-ajax-submit="true"]');
+      if (!legacyForm) {
+        return;
+      }
+
+      e.preventDefault();
+      await this.handleLegacyAjaxFormSubmit(legacyForm);
+    }
+
+    async handleLegacyAjaxFormSubmit(form) {
+      const tableName = form.dataset.dataTableName;
+      const table = document.querySelector(`table[data-data-table-name="${tableName}"]`);
+
+      let params;
+      if (form.dataset.submissionSource === 'pagination' && this.lastQuery.has(tableName)) {
+        params = new URLSearchParams(this.lastQuery.get(tableName));
+      } else {
+        params = this.buildParamsFromForm(form);
+        params.set('page', '1');
+      }
+
+      const url = form.action;
+      const body = new FormData();
+      for (const [k, v] of params.entries()) {
+        body.append(k, v);
+      }
+
+      const csrfToken = this.csrfTokenProvider
+        ? this.csrfTokenProvider.getToken()
+        : document.querySelector('meta[name="csrfToken"]')?.content;
+      if (csrfToken) {
+        body.append('_csrfToken', csrfToken);
+      }
+
+      table?.classList.add('loading');
+
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          body,
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'same-origin',
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+
+        const newBody = doc.querySelector(`table[data-data-table-name="${tableName}"] tbody`);
+        if (newBody && table) {
+          table.querySelector('tbody').replaceWith(newBody);
+        }
+
+        const paginationSelector = form.dataset.paginationContainer;
+        if (paginationSelector) {
+          const newEls = doc.querySelectorAll(paginationSelector);
+          const oldEls = document.querySelectorAll(paginationSelector);
+          newEls.forEach((fresh, i) => {
+            const old = oldEls[i];
+            if (!old) {
+              return;
+            }
+            old.innerHTML = fresh.innerHTML;
+            this.processElement(old);
+          });
+        }
+
+        this.lastQuery.set(tableName, new URLSearchParams(params));
+      } catch (error) {
+        this.logger.error('AJAX form submit failed:', error);
+        if (window.Toastify) {
+          window.Toastify({ text: 'Failed to load results.', className: 'error', duration: 3000 }).showToast();
+        }
+      } finally {
+        table?.classList.remove('loading');
+        delete form.dataset.submissionSource;
+      }
+    }
+
+    async handleStenAjaxFormSubmit(form) {
+      const action = form.getAttribute('action') || window.location.href;
+      const method = String(form.getAttribute('method') || 'POST').toUpperCase();
+      const componentKey = form.dataset.stenKey || form.id || action;
+      const requestKey = `ajax-form:${componentKey}`;
+      const requestUrl = new URL(action, window.location.origin);
+
+      if (requestUrl.origin !== window.location.origin) {
+        throw new Error('Cross-origin form submission is not allowed.');
+      }
+
+      if (this.requestState) {
+        const start = this.requestState.start(requestKey, { method });
+        if (!start.accepted) {
+          return;
+        }
+      }
+
+      const submitButton = form.querySelector('button[type="submit"], input[type="submit"]');
+      const previousDisabled = submitButton ? submitButton.disabled : false;
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.setAttribute('aria-busy', 'true');
+      }
+
+      const headers = {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      };
+
+      const responseMode = form.dataset.stenResponseMode;
+      if (responseMode) {
+        headers['X-Sten-Response-Mode'] = responseMode === 'fragment-json' ? 'fragment' : responseMode;
+      }
+
+      try {
+        if (this.csrfTokenProvider) {
+          this.csrfTokenProvider.applyToHeaders(headers, method);
+        }
+
+        document.dispatchEvent(new CustomEvent('sten:request:start', {
+          bubbles: true,
+          detail: { form, method, url: requestUrl.toString() },
+        }));
+
+        const body = new FormData(form);
+        const response = await fetch(requestUrl.toString(), {
+          method,
+          headers,
+          body,
+          credentials: 'same-origin',
+        });
+
+        const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+        if (!contentType.includes('application/json')) {
+          throw new Error('Expected JSON fragment response content type.');
+        }
+
+        const text = await response.text();
+        let payload = null;
+        try {
+          payload = text !== '' ? JSON.parse(text) : null;
+        } catch {
+          payload = null;
+        }
+
+        if (!payload || typeof payload !== 'object') {
+          throw new Error('Malformed fragment response payload.');
+        }
+
+        const allowedTargets = this.resolveAllowedTargets(form);
+        const fragments = Array.isArray(payload.fragments) ? payload.fragments : [];
+
+        if (this.fragmentUpdater && fragments.length > 0) {
+          this.fragmentUpdater.applyAll(fragments, { allowedTargets });
+        }
+
+        if (this.fragmentUpdater && payload.state && payload.state.focusTarget) {
+          this.fragmentUpdater.restoreFocus(payload.state.focusTarget);
+        }
+
+        if (payload.kind === 'validation') {
+          document.dispatchEvent(new CustomEvent('sten:validation:failed', {
+            bubbles: true,
+            detail: { form, payload },
+          }));
+        }
+
+        if (response.status === 409 || payload.kind === 'conflict') {
+          document.dispatchEvent(new CustomEvent('sten:conflict', {
+            bubbles: true,
+            detail: { form, payload },
+          }));
+        }
+
+        if (this.requestState) {
+          this.requestState.finish(requestKey);
+        }
+
+        document.dispatchEvent(new CustomEvent('sten:request:success', {
+          bubbles: true,
+          detail: { form, payload, status: response.status },
+        }));
+
+        if (payload.state && payload.state.closeModal) {
+          const modal = document.querySelector('#dynamicModal');
+          if (modal && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modal).hide();
+          }
+        }
+      } catch (error) {
+        if (this.requestState) {
+          this.requestState.fail(requestKey, error);
+        }
+        document.dispatchEvent(new CustomEvent('sten:request:error', {
+          bubbles: true,
+          detail: { form, error },
+        }));
+        this.logger.error('Sten ajax form submit failed:', error);
+      } finally {
+        if (submitButton) {
+          submitButton.disabled = previousDisabled;
+          submitButton.removeAttribute('aria-busy');
+        }
+      }
+    }
+
+    resolveAllowedTargets(form) {
+      const explicit = (form.dataset.stenAllowedTargets || '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      const refreshTarget = form.dataset.stenRefreshTarget ? [form.dataset.stenRefreshTarget.trim()] : [];
+      const modalDefaults = ['#representation-modal-body', '#form-property-modal-body'];
+
+      return Array.from(new Set([...explicit, ...refreshTarget, ...modalDefaults]));
+    }
+  }
+
+  window.AjaxFormBinding = AjaxFormBinding;
+})();

@@ -231,6 +231,121 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame($siblingBefore->representation, $representations->get(2)->representation);
     }
 
+    public function testRepresentationPatchReturnsFragmentEnvelopeWhenRequested(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $submitted = 'Fragment envelope value';
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => $submitted,
+            'is_preferred' => true,
+        ]);
+
+        $this->assertResponseCode(200);
+        $this->assertContentType('application/json');
+
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertTrue((bool)$payload['success']);
+        $this->assertSame('success', (string)$payload['kind']);
+        $this->assertSame('The representation has been saved.', (string)$payload['message']);
+        $this->assertSame('form-representation', (string)($payload['resource']['type'] ?? ''));
+        $this->assertSame(1, (int)($payload['resource']['id'] ?? 0));
+        $this->assertSame(1, (int)($payload['resource']['lockVersion'] ?? 0));
+        $this->assertSame(true, (bool)($payload['state']['closeModal'] ?? false));
+        $this->assertSame('#representation-1', (string)($payload['state']['focusTarget'] ?? ''));
+        $this->assertIsArray($payload['fragments'] ?? null);
+        $this->assertCount(1, $payload['fragments']);
+        $this->assertSame('representation-collection', (string)($payload['fragments'][0]['key'] ?? ''));
+        $this->assertSame('#form-1-representations', (string)($payload['fragments'][0]['target'] ?? ''));
+        $this->assertSame('replace', (string)($payload['fragments'][0]['mode'] ?? ''));
+        $this->assertStringContainsString('id="form-1-representations"', (string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertStringContainsString('data-sten-component="modal-trigger"', (string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertStringContainsString(
+            'data-sten-endpoint="/language-dictionary/forms/1/representations/1/edit"',
+            (string)($payload['fragments'][0]['html'] ?? ''),
+        );
+        $this->assertStringContainsString(
+            'data-sten-modal-body-target="#representation-modal-body"',
+            (string)($payload['fragments'][0]['html'] ?? ''),
+        );
+        $this->assertSame([], $payload['errors'] ?? []);
+        $this->assertSame([], $payload['warnings'] ?? []);
+
+        $fragmentXPath = $this->xpathForHtml((string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertSame(0, $fragmentXPath->query('//form')->length);
+
+        $representation = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
+        $this->assertSame($submitted, $representation->representation);
+    }
+
+    public function testRepresentationPatchValidationReturnsCompleteFormFragment(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => '',
+            'language_id' => '',
+            'representation_type_id' => '',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertFalse((bool)$payload['success']);
+        $this->assertSame('validation', (string)$payload['kind']);
+        $this->assertSame('Please correct the highlighted fields.', (string)$payload['message']);
+        $this->assertSame(false, (bool)($payload['state']['closeModal'] ?? true));
+        $this->assertSame('#representation-value', (string)($payload['state']['focusTarget'] ?? ''));
+        $this->assertArrayHasKey('value', (array)($payload['errors'] ?? []));
+
+        $fragment = $payload['fragments'][0] ?? [];
+        $this->assertSame('representation-form', (string)($fragment['key'] ?? ''));
+        $this->assertSame('#representation-modal-body', (string)($fragment['target'] ?? ''));
+        $this->assertSame('replace-inner', (string)($fragment['mode'] ?? ''));
+
+        $fragmentXPath = $this->xpathForHtml((string)($fragment['html'] ?? ''));
+        $this->assertSame(1, $fragmentXPath->query('//form')->length);
+        $this->assertSame(0, $fragmentXPath->query('//form//form')->length);
+        $this->assertSame(1, $fragmentXPath->query('//*[@name="lock_version"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-value"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//*[@data-sten-component="ajax-form"]')->length);
+        $this->assertSame(0, $fragmentXPath->query('//*[@name="form_id"]')->length);
+    }
+
+    public function testRepresentationPatchConflictReturnsConflictEnvelopeAndFormFragment(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'Conflict value',
+            'lock_version' => 0,
+        ]);
+
+        $this->assertResponseCode(409);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertFalse((bool)$payload['success']);
+        $this->assertSame('conflict', (string)$payload['kind']);
+        $this->assertSame('This record was changed by another editor.', (string)$payload['message']);
+        $this->assertSame(false, (bool)($payload['state']['closeModal'] ?? true));
+        $this->assertSame('#representation-conflict-summary', (string)($payload['state']['focusTarget'] ?? ''));
+
+        $fragment = $payload['fragments'][0] ?? [];
+        $this->assertSame('conflict-form', (string)($fragment['key'] ?? ''));
+        $this->assertSame('#representation-modal-body', (string)($fragment['target'] ?? ''));
+        $this->assertSame('replace-inner', (string)($fragment['mode'] ?? ''));
+
+        $fragmentXPath = $this->xpathForHtml((string)($fragment['html'] ?? ''));
+        $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-conflict-summary"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//form')->length);
+    }
+
     public function testRepresentationEditRejectsChildOutsideRouteForm(): void
     {
         $this->get('/language-dictionary/forms/2/representations/1/edit');
@@ -241,6 +356,17 @@ class Slice2EditorControllerTest extends TestCase
     private function xpath(): DOMXPath
     {
         $html = (string)$this->_response->getBody();
+        $document = new DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML($html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return new DOMXPath($document);
+    }
+
+    private function xpathForHtml(string $html): DOMXPath
+    {
         $document = new DOMDocument();
         $previous = libxml_use_internal_errors(true);
         $document->loadHTML($html);

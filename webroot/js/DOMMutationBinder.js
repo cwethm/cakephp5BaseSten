@@ -4,6 +4,14 @@ const _fetchControllers = new WeakMap();
 const LastQuery = new Map(); // key: tableName, value: URLSearchParams
 
 class DOMMutationBinder {
+  static componentRegistry = null;
+  static csrfTokenProvider = null;
+  static requestState = null;
+  static fragmentUpdater = null;
+  static ajaxFormBinding = null;
+  static modalBinding = null;
+  static validationFocusBinding = null;
+
   static handlers = {
     /* DataTables */
     '[data-datatable]': (table) => {
@@ -53,7 +61,7 @@ class DOMMutationBinder {
     /* data-table-row-action handlers */
     // '.data-table-row-actions [data-action]': (button) => {
     //   button.addEventListener('click', (e) => {
-    //     // e.preventDefault(); 
+    //     // e.preventDefault();
     //     const action = button.dataset.action;
     //     const url = button.dataset.url;
     //     const row = button.closest('tr');
@@ -196,14 +204,79 @@ class DOMMutationBinder {
 };
 
   static init() {
+    this.initializeCoreModules();
+    this.registerComponentBindings();
+    this.setupValidationFocusBinding();
     this.setupObservers();
     this.setupModalUtilities();
-    this.scanDocument();
     this.setupBulkActionListener();
     this.setupRowActionListener(); // ← ADD THIS
     this.setupAjaxFormSubmitListener();
     this.setupDependentSelects();         // 👈 add this
     this.hydrateSelectedValues(document); // 👈 add this
+    this.scanDocument();
+  }
+
+  static initializeCoreModules() {
+    if (!this.componentRegistry && window.ComponentRegistry) {
+      this.componentRegistry = new window.ComponentRegistry();
+    }
+    if (!this.csrfTokenProvider && window.CsrfTokenProvider) {
+      this.csrfTokenProvider = new window.CsrfTokenProvider();
+    }
+    if (!this.requestState && window.RequestState) {
+      this.requestState = new window.RequestState();
+    }
+    if (!this.fragmentUpdater && window.FragmentUpdater) {
+      this.fragmentUpdater = new window.FragmentUpdater({
+        onAfterApply: (root) => this.processElement(root),
+      });
+    }
+    if (!this.ajaxFormBinding && window.AjaxFormBinding) {
+      this.ajaxFormBinding = new window.AjaxFormBinding({
+        csrfTokenProvider: this.csrfTokenProvider,
+        requestState: this.requestState,
+        fragmentUpdater: this.fragmentUpdater,
+        lastQuery: LastQuery,
+        buildParamsFromForm: (form) => this.buildParamsFromForm(form),
+        processElement: (el) => this.processElement(el),
+        logger: console,
+      });
+    }
+    if (!this.modalBinding && window.ModalBinding) {
+      this.modalBinding = new window.ModalBinding({
+        resolveUrlTemplate: (url, ctx) => this.resolveUrlTemplate(url, ctx),
+        hydrateSelectedValues: (root) => this.hydrateSelectedValues(root),
+        processElement: (el) => this.processElement(el),
+        logger: console,
+      });
+    }
+    if (!this.validationFocusBinding && window.ValidationFocusBinding) {
+      this.validationFocusBinding = new window.ValidationFocusBinding({
+        logger: console,
+      });
+    }
+  }
+
+  static setupValidationFocusBinding() {
+    if (this.validationFocusBinding) {
+      this.validationFocusBinding.attach(document);
+    }
+  }
+
+  static registerComponentBindings() {
+    if (!this.componentRegistry) {
+      return;
+    }
+
+    this.componentRegistry.bindings = [];
+    Object.entries(this.handlers).forEach(([selector, handler]) => {
+      this.componentRegistry.registerBinding({
+        key: selector,
+        selector,
+        bind: handler,
+      });
+    });
   }
 
 static resolveUrlTemplate(url, ctx = {}) {
@@ -315,6 +388,12 @@ static buildParamsFromForm(form) {
 // }
 
 static loadModalContent(url, mode, callback) {
+  if (this.modalBinding) {
+    this.modalBinding.loadModalContent(url, mode, callback);
+
+    return;
+  }
+
   const $modal = $('#dynamicModal');
   const $body = $('#dynamicModalBody');
   const $title = $('#dynamicModalLabel');
@@ -349,6 +428,18 @@ static loadModalContent(url, mode, callback) {
 }
 
 static bindModalFormSubmit(table, modalContent) {
+  if (this.modalBinding) {
+    this.modalBinding.bindModalFormSubmit(table, modalContent, {
+      onSuccess: (targetTable, response) => {
+        if (response && response.row) {
+          this.prependNewRow(targetTable, response.row);
+        }
+      },
+    });
+
+    return;
+  }
+
   const $form = modalContent.find('form');
   if (!$form.length) return;
 
@@ -487,6 +578,12 @@ static prependNewRow(table, rowData) {
 // }
 
 static setupAjaxFormSubmitListener() {
+  if (this.ajaxFormBinding) {
+    this.ajaxFormBinding.attach(document.body);
+
+    return;
+  }
+
   document.body.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-ajax-submit="true"]');
     if (!form) return;
@@ -513,8 +610,12 @@ static setupAjaxFormSubmitListener() {
     const body = new FormData();
     for (const [k, v] of params.entries()) body.append(k, v);
 
-    const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
-    if (csrfToken) body.append('_csrfToken', csrfToken);
+    const csrfToken = DOMMutationBinder.csrfTokenProvider
+      ? DOMMutationBinder.csrfTokenProvider.getToken()
+      : document.querySelector('meta[name="csrfToken"]')?.content;
+    if (csrfToken) {
+      body.append('_csrfToken', csrfToken);
+    }
 
     table?.classList.add('loading');
 
@@ -574,7 +675,9 @@ static setupRowActionListener() {
         return;
       }
 
-      const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
+      const csrfToken = DOMMutationBinder.csrfTokenProvider
+        ? DOMMutationBinder.csrfTokenProvider.getToken()
+        : document.querySelector('meta[name="csrfToken"]')?.content;
 
       try {
         const response = await fetch(url, {
@@ -621,7 +724,9 @@ static setupRowActionListener() {
           return;
         }
 
-        const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
+        const csrfToken = DOMMutationBinder.csrfTokenProvider
+          ? DOMMutationBinder.csrfTokenProvider.getToken()
+          : document.querySelector('meta[name="csrfToken"]')?.content;
 
         try {
           const response = await fetch(url, {
@@ -734,7 +839,9 @@ static setupRowActionListener() {
 
       // Prepare headers (include CSRF automatically if present)
       const headers = {};
-      const csrf = document.querySelector('meta[name="csrfToken"]')?.content;
+      const csrf = DOMMutationBinder.csrfTokenProvider
+        ? DOMMutationBinder.csrfTokenProvider.getToken()
+        : document.querySelector('meta[name="csrfToken"]')?.content;
       if (csrf) headers['X-CSRF-Token'] = csrf;
 
       // If POST/PUT/PATCH and data-options-body is present, send JSON
@@ -919,6 +1026,12 @@ static setupRowActionListener() {
 
   /* Element Processing */
   static processElement(el) {
+    if (this.componentRegistry) {
+      this.componentRegistry.scan(el);
+
+      return;
+    }
+
     this.matchElement(el);
     if (el.querySelectorAll) {
       const selectors = Object.keys(this.handlers).join(',');
@@ -956,7 +1069,7 @@ static setupRowActionListener() {
         header.addEventListener('click', () => {
           const field = header.dataset.field;
           const direction = header.dataset.sortDirection === 'asc' ? 'desc' : 'asc';
-          
+
           header.dataset.sortDirection = direction;
           this.dispatchEvent('sort', { field, direction });
         });
@@ -971,9 +1084,9 @@ static setupRowActionListener() {
         const action = btn.dataset.rowAction;
         const url = btn.dataset.url;
         const rowId = btn.closest('tr').dataset.rowId;
-        
+
         if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
-        
+
         this.handleAction(action, rowId);
       });
     }
@@ -1015,7 +1128,7 @@ static setupRowActionListener() {
 console.log('Select All exists:', !!table.querySelector('.select-all'));
 console.log('Panel:', table.closest('.table-container')?.querySelector('.bulk-actions-panel'));
 
-    const selectAll = table.querySelector('.select-all');    
+    const selectAll = table.querySelector('.select-all');
     if (selectAll) {
       selectAll.addEventListener('change', (e) => {
         table.querySelectorAll('.row-selector').forEach(checkbox => {
@@ -1080,7 +1193,7 @@ static handleBulkAction(action, ids, url) {
   console.log('🔥 Handling bulk action', { action, ids, url });
 
   const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
-  
+
   const event = new CustomEvent('lemon:bulkAction', {
     detail: { action, ids, url },
     bubbles: true
@@ -1101,7 +1214,7 @@ static handleBulkAction(action, ids, url) {
     //     const url = trigger.dataset.url;
     //   }
     //   const mode = trigger.dataset.mode || 'form';
-      
+
     //   // ... your existing modal-loader.js logic ...
     //   $(document).on("click", ".modal-trigger", function (e) {
     //       e.preventDefault();
@@ -1145,7 +1258,17 @@ static handleBulkAction(action, ids, url) {
     //     });
 
     // }
-  static handleModalTrigger(e, trigger) { 
+  static handleModalTrigger(e, trigger) {
+    if (this.modalBinding) {
+      this.modalBinding.handleModalTrigger(e, trigger, {
+        onFormLoaded: (responseData) => {
+          this.bindModalFormSubmit(trigger.closest('[data-datatable]'), responseData.modal);
+        },
+      });
+
+      return;
+    }
+
     e.preventDefault();
 
     const raw = trigger.dataset.url || '';
@@ -1301,10 +1424,32 @@ static handleBulkAction(action, ids, url) {
 
   /* Document Scanning */
   static scanDocument() {
+    if (this.componentRegistry) {
+      this.componentRegistry.scan(document);
+
+      return;
+    }
+
     const selectors = Object.keys(this.handlers).join(',');
     document.querySelectorAll(selectors).forEach(el => {
       if (!el.dataset.binderAttached) this.matchElement(el);
     });
+  }
+
+  static async handleStenAjaxFormSubmit(form) {
+    if (this.ajaxFormBinding) {
+      return this.ajaxFormBinding.handleStenAjaxFormSubmit(form);
+    }
+
+    return null;
+  }
+
+  static resolveAllowedTargets(form) {
+    if (this.ajaxFormBinding) {
+      return this.ajaxFormBinding.resolveAllowedTargets(form);
+    }
+
+    return [];
   }
 }
 
