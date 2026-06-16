@@ -69,6 +69,11 @@ class FormPropertyAssignmentService
             return EditorWriteResult::failure($assignment, 'The form property assignment could not be saved.');
         }
 
+        $warnings = $assignment->get('warnings');
+        if (is_array($warnings)) {
+            $saved->set('warnings', $warnings);
+        }
+
         $saved->set('lexical_entry_id', (int)$form->get('lexical_entry_id'));
 
         return EditorWriteResult::success($saved, 'The form property assignment has been saved.');
@@ -111,6 +116,11 @@ class FormPropertyAssignmentService
         }
         /** @var \LanguageDictionary\Model\Entity\FormPropertyAssignment $saved */
         $saved = $saved;
+
+        $warnings = $assignment->get('warnings');
+        if (is_array($warnings)) {
+            $saved->set('warnings', $warnings);
+        }
 
         $form = $saved->get('form');
         if (!$form instanceof Form) {
@@ -211,6 +221,8 @@ class FormPropertyAssignmentService
             existingAssignmentCount: $existingCount,
         ));
 
+        $assignment->set('warnings', $this->extractSemanticWarnings($result->warnings()));
+
         if ($result->hasErrors()) {
             $this->applySemanticIssues($assignment, $result->errors());
 
@@ -218,6 +230,29 @@ class FormPropertyAssignmentService
         }
 
         return true;
+    }
+
+    /**
+     * @param list<\LemonInterop\Semantic\SemanticValidationIssue> $issues
+     * @return list<array{code: string, path: string|null, message: string}>
+     */
+    private function extractSemanticWarnings(array $issues): array
+    {
+        $warnings = [];
+
+        foreach ($issues as $issue) {
+            if (!$issue instanceof SemanticValidationIssue) {
+                continue;
+            }
+
+            $warnings[] = [
+                'code' => $issue->code,
+                'path' => $issue->path,
+                'message' => $issue->message,
+            ];
+        }
+
+        return $warnings;
     }
 
     /**

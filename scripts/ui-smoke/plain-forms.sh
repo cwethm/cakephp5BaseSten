@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${SCRIPT_DIR}/.ui-smoke.env"
+ASSERT_HTTP="${SCRIPT_DIR}/assert-http.sh"
+EXTRACT_FORM="${SCRIPT_DIR}/extract-form.py"
+
+if [[ -f "${ENV_FILE}" ]]; then
+  # shellcheck disable=SC1090
+  source "${ENV_FILE}"
+fi
+
+BASE_URL="${UI_SMOKE_BASE_URL:-http://127.0.0.1:8765}"
+COOKIE_JAR="${UI_SMOKE_COOKIE_JAR:-${SCRIPT_DIR}/.ui-smoke.cookies}"
+WORK_DIR="${SCRIPT_DIR}/.work"
+mkdir -p "${WORK_DIR}"
+
+build_data_args() {
+  local json_file="$1"
+  local -n out_ref="$2"
+  out_ref=()
+
+  while IFS=$'\t' read -r key value; do
+    out_ref+=(--data-urlencode "${key}=${value}")
+  done < <(jq -r '.fields | to_entries[] | [.key, (.value|tostring)] | @tsv' "${json_file}")
+}
+
+to_absolute_url() {
+  local path="$1"
+  if [[ "${path}" =~ ^https?:// ]]; then
+    echo "${path}"
+  else
+    echo "${BASE_URL}${path}"
+  fi
+}
+
+edit_url="${BASE_URL}/language-dictionary/lexical-entries/${LEXICAL_ENTRY_ID}/forms/${FORM_ID}/edit"
+form_html="${WORK_DIR}/plain-form-edit.html"
+form_json="${WORK_DIR}/plain-form-edit.json"
+response_body="${WORK_DIR}/plain-form-response-body.txt"
+
+curl -sS -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${edit_url}" -o "${form_html}"
+python3 "${EXTRACT_FORM}" --html-file "${form_html}" --form-id "form-editor-form-${FORM_ID}" > "${form_json}"
+
+post_url="$(to_absolute_url "$(jq -r '.action' "${form_json}")")"
+
+declare -a data_args
+build_data_args "${form_json}" data_args
+
+# Ensure deterministic change for update case.
+data_args+=(--data-urlencode "order_index=7")
+
+status="$(curl -sS -o "${response_body}" -w '%{http_code}' \
+  -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" \
+  -X POST \
+  "${data_args[@]}" \
+  "${post_url}")"
+
+"${ASSERT_HTTP}" \
+  "plain-form-update" \
+  "POST" \
+  "${post_url}" \
+  "302|303" \
+  "${status}" \
+  "${response_body}"
+
+echo "[ui-smoke] plain form cases passed."

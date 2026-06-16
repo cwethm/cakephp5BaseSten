@@ -333,6 +333,91 @@ class FormPropertyAssignmentsControllerTest extends TestCase
         $this->assertSame(2, (int)$saved->get('form_id'));
     }
 
+    public function testPropertyAddRejectsFormProtectionTamperingWithUnexpectedField(): void
+    {
+        $this->get('/language-dictionary/forms/1/properties/add');
+        $this->assertResponseOk();
+
+        $form = $this->extractFirstFormSubmission();
+        $payload = $form['fields'];
+        $payload['property_uri'] = 'http://www.lexinfo.net/ontology/3.0/lexinfo#number';
+        $payload['value_uri'] = 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular';
+        $payload['tampered_extra_field'] = '1';
+
+        $csrf = $payload['_csrfToken'] ?? null;
+        if (is_string($csrf) && $csrf !== '') {
+            $this->configRequest(['cookies' => ['csrfToken' => $csrf]]);
+        }
+
+        $this->post($form['action'], $payload);
+
+        $this->assertResponseCode(403);
+    }
+
+    /**
+     * @return array{action: string, fields: array<string, mixed>}
+     */
+    private function extractFirstFormSubmission(): array
+    {
+        $xpath = $this->xpath();
+        $forms = $xpath->query('//form[1]');
+        $this->assertNotFalse($forms);
+        $this->assertGreaterThan(0, $forms->length);
+
+        $form = $forms->item(0);
+        $this->assertNotNull($form);
+
+        $action = (string)$form->attributes?->getNamedItem('action')?->nodeValue;
+        $fields = [];
+
+        $inputs = $xpath->query('.//*[@name]', $form);
+        $this->assertNotFalse($inputs);
+
+        foreach ($inputs as $node) {
+            $name = (string)$node->attributes?->getNamedItem('name')?->nodeValue;
+            if ($name === '') {
+                continue;
+            }
+
+            $nodeName = strtolower($node->nodeName);
+            if ($nodeName === 'select') {
+                $selected = $xpath->query('.//option[@selected]', $node);
+                if ($selected !== false && $selected->length > 0) {
+                    $value = (string)$selected->item(0)?->attributes?->getNamedItem('value')?->nodeValue;
+                } else {
+                    $firstOption = $xpath->query('.//option[1]', $node);
+                    $value = $firstOption !== false && $firstOption->length > 0
+                        ? (string)$firstOption->item(0)?->attributes?->getNamedItem('value')?->nodeValue
+                        : '';
+                }
+                $fields[$name] = $value;
+
+                continue;
+            }
+
+            if ($nodeName === 'textarea') {
+                $fields[$name] = (string)$node->textContent;
+
+                continue;
+            }
+
+            $type = strtolower((string)$node->attributes?->getNamedItem('type')?->nodeValue);
+            if (in_array($type, ['checkbox', 'radio'], true)) {
+                $checked = $node->attributes?->getNamedItem('checked');
+                if ($checked === null) {
+                    continue;
+                }
+            }
+
+            $fields[$name] = (string)$node->attributes?->getNamedItem('value')?->nodeValue;
+        }
+
+        return [
+            'action' => $action,
+            'fields' => $fields,
+        ];
+    }
+
     private function xpath(): DOMXPath
     {
         $html = (string)$this->_response->getBody();
