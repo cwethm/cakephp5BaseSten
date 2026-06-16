@@ -183,6 +183,156 @@ class FormPropertyAssignmentsControllerTest extends TestCase
         );
     }
 
+    public function testPropertyAddValidationDistinguishesMissingPropertyField(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties?response_mode=fragment', [
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('validation', (string)($payload['kind'] ?? ''));
+        $this->assertArrayHasKey('property_uri', (array)($payload['errors'] ?? []));
+    }
+
+    public function testPropertyAddValidationDistinguishesExplicitEmptyPropertyField(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties?response_mode=fragment', [
+            'property_uri' => '',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('validation', (string)($payload['kind'] ?? ''));
+        $this->assertArrayHasKey('property_uri', (array)($payload['errors'] ?? []));
+    }
+
+    public function testPropertyAddNormalizesEmptyStringNullableSourceIdToNull(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties', [
+            'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            'source_id' => '',
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/2/forms/2/edit#properties');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.FormPropertyAssignments')->find()
+            ->where([
+                'form_id' => 2,
+                'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+                'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+        $this->assertNull($saved->get('source_id'));
+    }
+
+    public function testPropertyAddAcceptsExplicitNullNullableSourceId(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties', [
+            'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            'source_id' => null,
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/2/forms/2/edit#properties');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.FormPropertyAssignments')->find()
+            ->where([
+                'form_id' => 2,
+                'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+                'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+        $this->assertNull($saved->get('source_id'));
+    }
+
+    public function testPropertyAddAcceptsStringAndIntegerZeroForSourceId(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties', [
+            'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            'source_id' => '0',
+        ]);
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/2/forms/2/edit#properties');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.FormPropertyAssignments')->find()
+            ->where([
+                'form_id' => 2,
+                'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+                'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            ])
+            ->firstOrFail();
+        $this->assertSame(0, (int)$saved->get('source_id'));
+
+        TableRegistry::getTableLocator()->clear();
+    }
+
+    public function testPropertyAddRejectsEmptyArrayWhereScalarExpected(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties?response_mode=fragment', [
+            'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            'source_id' => [],
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('validation', (string)($payload['kind'] ?? ''));
+        $this->assertArrayHasKey('source_id', (array)($payload['errors'] ?? []));
+    }
+
+    public function testPropertyAddIgnoresMalformedCollectionAndUnexpectedNestedPayload(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/forms/2/properties', [
+            'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+            'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            'dictionaries' => '1,2',
+            'forms' => [
+                'id' => 1,
+            ],
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/2/forms/2/edit#properties');
+
+        $saved = TableRegistry::getTableLocator()->get('LanguageDictionary.FormPropertyAssignments')->find()
+            ->where([
+                'form_id' => 2,
+                'property_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#number',
+                'value_uri' => 'http://www.lexinfo.net/ontology/3.0/lexinfo#singular',
+            ])
+            ->first();
+        $this->assertNotNull($saved);
+        $this->assertSame(2, (int)$saved->get('form_id'));
+    }
+
     private function xpath(): DOMXPath
     {
         $html = (string)$this->_response->getBody();
