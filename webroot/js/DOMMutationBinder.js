@@ -9,6 +9,7 @@ class DOMMutationBinder {
   static modalBinding = null;
   static dependentFieldBinding = null;
   static validationFocusBinding = null;
+  static compatibilityWarningsSeen = new Set();
 
   static handlers = {
     /* DataTables */
@@ -79,6 +80,12 @@ class DOMMutationBinder {
     //   });
     // }
     '.data-table-row-actions [data-action]': (button) => {
+      DOMMutationBinder.warnCompatibilityOnce(
+        'legacy-selector:data-table-row-actions',
+        'Legacy selector .data-table-row-actions [data-action] is in use; prefer canonical binding paths where available.',
+        { selector: '.data-table-row-actions [data-action]' }
+      );
+
       // ✅ Run dependency checks before binding the click
       const { ok, unmet } = DOMMutationBinder.checkDependencies(button);
 
@@ -313,6 +320,51 @@ static checkDependencies(el) {
   return { ok: unmet.length === 0, unmet };
 }
 
+static warnCompatibilityOnce(key, message, metadata = {}) {
+  if (this.compatibilityWarningsSeen.has(key)) {
+    return;
+  }
+
+  this.compatibilityWarningsSeen.add(key);
+  console.warn(`[LemonTools compatibility] ${message}`, metadata);
+}
+
+static resolveCompatibilityContext(el) {
+  const context = el?.dataset?.context ?? '';
+  if (context !== '') {
+    return context;
+  }
+
+  const legacyContext = el?.dataset?.contextDomain ?? '';
+  if (legacyContext !== '') {
+    this.warnCompatibilityOnce(
+      'legacy-attr:data-context-domain',
+      'Legacy data-context-domain alias is in use; prefer data-context.',
+      { element: el }
+    );
+  }
+
+  return legacyContext;
+}
+
+static resolveCompatibilityUrl(el) {
+  const canonicalUrl = el?.dataset?.url ?? '';
+  if (canonicalUrl !== '') {
+    return canonicalUrl;
+  }
+
+  const legacyModalUrl = el?.dataset?.modalUrl ?? '';
+  if (legacyModalUrl !== '') {
+    this.warnCompatibilityOnce(
+      'legacy-attr:data-modal-url',
+      'Legacy data-modal-url alias is in use; prefer data-url.',
+      { element: el }
+    );
+  }
+
+  return legacyModalUrl;
+}
+
 // === Replace existing handleAddRowClick with this ===
 static handleAddRowClick(event, button) {
   event.preventDefault();
@@ -322,11 +374,11 @@ static handleAddRowClick(event, button) {
   const ctx = {
     id: row?.dataset.rowId || button.dataset.id || '',
     model: button.dataset.model || '',
-    context: button.dataset.context || button.dataset.contextDomain || ''
+    context: this.resolveCompatibilityContext(button)
   };
 
   // Accept either data-modal-url or data-url
-  const raw = button.dataset.modalUrl || button.dataset.url || '';
+  const raw = this.resolveCompatibilityUrl(button);
   let url = this.resolveUrlTemplate(raw, ctx);
 
   // If the template didn’t include :context but we have one, append it
@@ -675,7 +727,14 @@ static setupRowActionListener() {
     }
 
     if (action === 'delete') {
-      if (!confirm(`Are you sure you want to delete lexical entry id#: ${rowId}?`)) {
+      const confirmationMessage = DOMMutationBinder.resolveRowDeleteConfirmationMessage({
+        rowId,
+        url,
+        row,
+        detail: e.detail,
+      });
+
+      if (!confirm(confirmationMessage)) {
         return;
       }
 
@@ -712,6 +771,14 @@ static setupRowActionListener() {
       }
     }
   });
+}
+
+static resolveRowDeleteConfirmationMessage(context = {}) {
+  if (window.RowActionMessageResolver && typeof window.RowActionMessageResolver.resolveDeleteConfirmationMessage === 'function') {
+    return window.RowActionMessageResolver.resolveDeleteConfirmationMessage(context);
+  }
+
+  return `Are you sure you want to delete lexical entry id#: ${context.rowId ?? ''}?`;
 }
 
   static setupBulkActionListener() {
@@ -1096,10 +1163,10 @@ static handleBulkAction(action, ids, url) {
 
     e.preventDefault();
 
-    const raw = trigger.dataset.url || '';
+    const raw = this.resolveCompatibilityUrl(trigger);
     const ctx = {
       id: trigger.closest('tr')?.dataset.rowId || trigger.dataset.id || '',
-      context: trigger.dataset.context || trigger.dataset.contextDomain || '',
+      context: this.resolveCompatibilityContext(trigger),
       model: trigger.dataset.model || ''
     };
 
