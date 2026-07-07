@@ -4,6 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PID_FILE="${SCRIPT_DIR}/.server.pid"
 LOG_FILE="${SCRIPT_DIR}/.server.log"
+COOKIE_FILE="${SCRIPT_DIR}/.ui-smoke.cookies"
+WORK_DIR="${SCRIPT_DIR}/.work"
+WORK_FILE="${WORK_DIR}/stop-cleanup-sentinel.tmp"
 OUTPUT_FILE="$(mktemp)"
 
 cleanup() {
@@ -21,7 +24,7 @@ cleanup() {
     done < <(lsof -t -iTCP:8765 -sTCP:LISTEN -Pn 2>/dev/null || true)
   fi
 
-  rm -f "${PID_FILE}" "${LOG_FILE}" "${OUTPUT_FILE}"
+  rm -f "${PID_FILE}" "${LOG_FILE}" "${COOKIE_FILE}" "${WORK_FILE}" "${OUTPUT_FILE}"
 }
 trap cleanup EXIT
 
@@ -32,6 +35,9 @@ fi
 
 "${SCRIPT_DIR}/start-server.sh" >"${OUTPUT_FILE}" 2>&1
 "${SCRIPT_DIR}/wait-for-server.sh" >>"${OUTPUT_FILE}" 2>&1
+mkdir -p "${WORK_DIR}"
+printf 'sentinel' > "${COOKIE_FILE}"
+printf 'sentinel' > "${WORK_FILE}"
 "${SCRIPT_DIR}/stop-server.sh" >>"${OUTPUT_FILE}" 2>&1
 
 if [[ -f "${PID_FILE}" ]]; then
@@ -42,6 +48,18 @@ fi
 
 if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
   echo "stop-server.sh left the smoke server port occupied." >&2
+  cat "${OUTPUT_FILE}" >&2
+  exit 1
+fi
+
+if [[ -f "${COOKIE_FILE}" ]]; then
+  echo "stop-server.sh left smoke cookies behind." >&2
+  cat "${OUTPUT_FILE}" >&2
+  exit 1
+fi
+
+if [[ -f "${WORK_FILE}" ]]; then
+  echo "stop-server.sh left smoke work artifacts behind." >&2
   cat "${OUTPUT_FILE}" >&2
   exit 1
 fi

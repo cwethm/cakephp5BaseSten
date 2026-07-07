@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 PID_FILE="${SCRIPT_DIR}/.server.pid"
+COOKIE_FILE="${SCRIPT_DIR}/.ui-smoke.cookies"
+WORK_DIR="${SCRIPT_DIR}/.work"
 
 kill_smoke_listener() {
   local listener_pid="$1"
@@ -26,26 +28,35 @@ kill_smoke_listener() {
   return 0
 }
 
+cleanup_runtime_artifacts() {
+  rm -f "${COOKIE_FILE}"
+  if [[ -d "${WORK_DIR}" ]]; then
+    find "${WORK_DIR}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  fi
+}
+
+pid=""
 if [[ ! -f "${PID_FILE}" ]]; then
-  echo "UI smoke server pid file not found; nothing to stop."
-  exit 0
+  echo "UI smoke server pid file not found; checking for stale listeners and cleaning runtime artifacts."
+else
+  pid="$(cat "${PID_FILE}")"
 fi
 
-pid="$(cat "${PID_FILE}")"
 if [[ -z "${pid}" ]]; then
   rm -f "${PID_FILE}"
-  echo "UI smoke server pid file empty; cleaned up."
-  exit 0
-fi
-
-if kill -0 "${pid}" >/dev/null 2>&1; then
-  kill "${pid}" >/dev/null 2>&1 || true
-  for _ in {1..20}; do
-    if ! kill -0 "${pid}" >/dev/null 2>&1; then
-      break
-    fi
-    sleep 0.2
-  done
+  if [[ -f "${PID_FILE}" ]]; then
+    echo "UI smoke server pid file empty; cleaned up."
+  fi
+else
+  if kill -0 "${pid}" >/dev/null 2>&1; then
+    kill "${pid}" >/dev/null 2>&1 || true
+    for _ in {1..20}; do
+      if ! kill -0 "${pid}" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.2
+    done
+  fi
 fi
 
 if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
@@ -56,4 +67,5 @@ if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
 fi
 
 rm -f "${PID_FILE}"
+cleanup_runtime_artifacts
 echo "UI smoke server stopped."
