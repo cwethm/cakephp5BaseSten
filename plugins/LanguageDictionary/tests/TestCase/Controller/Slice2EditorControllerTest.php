@@ -253,6 +253,7 @@ class Slice2EditorControllerTest extends TestCase
 
         $payload = json_decode((string)$this->_response->getBody(), true);
         $this->assertIsArray($payload);
+        $this->assertFragmentEnvelopeHasRequiredFields($payload);
         $this->assertTrue((bool)$payload['success']);
         $this->assertSame('success', (string)$payload['kind']);
         $this->assertSame('The representation has been saved.', (string)$payload['message']);
@@ -301,6 +302,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertResponseCode(422);
         $payload = json_decode((string)$this->_response->getBody(), true);
         $this->assertIsArray($payload);
+        $this->assertFragmentEnvelopeHasRequiredFields($payload);
         $this->assertFalse((bool)$payload['success']);
         $this->assertSame('validation', (string)$payload['kind']);
         $this->assertSame('Please correct the highlighted fields.', (string)$payload['message']);
@@ -309,6 +311,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertArrayHasKey('value', (array)($payload['errors'] ?? []));
 
         $fragment = $payload['fragments'][0] ?? [];
+        $this->assertFragmentHasRequiredFields($fragment);
         $this->assertSame('representation-form', (string)($fragment['key'] ?? ''));
         $this->assertSame('#representation-modal-body', (string)($fragment['target'] ?? ''));
         $this->assertSame('replace-inner', (string)($fragment['mode'] ?? ''));
@@ -337,6 +340,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertResponseCode(409);
         $payload = json_decode((string)$this->_response->getBody(), true);
         $this->assertIsArray($payload);
+        $this->assertFragmentEnvelopeHasRequiredFields($payload);
         $this->assertFalse((bool)$payload['success']);
         $this->assertSame('conflict', (string)$payload['kind']);
         $this->assertSame('This record was changed by another editor.', (string)$payload['message']);
@@ -344,6 +348,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame('#representation-conflict-summary', (string)($payload['state']['focusTarget'] ?? ''));
 
         $fragment = $payload['fragments'][0] ?? [];
+        $this->assertFragmentHasRequiredFields($fragment);
         $this->assertSame('conflict-form', (string)($fragment['key'] ?? ''));
         $this->assertSame('#representation-modal-body', (string)($fragment['target'] ?? ''));
         $this->assertSame('replace-inner', (string)($fragment['mode'] ?? ''));
@@ -351,6 +356,24 @@ class Slice2EditorControllerTest extends TestCase
         $fragmentXPath = $this->xpathForHtml((string)($fragment['html'] ?? ''));
         $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-conflict-summary"]')->length);
         $this->assertSame(1, $fragmentXPath->query('//form')->length);
+    }
+
+    public function testRepresentationPatchFallsBackToPlainResponseWhenFragmentModeNotRequested(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $submitted = 'Explicit plain response fallback';
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=plain', [
+            'value' => $submitted,
+            'is_preferred' => true,
+        ]);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit');
+
+        $representation = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
+        $this->assertSame($submitted, $representation->representation);
     }
 
     public function testRepresentationEditRejectsChildOutsideRouteForm(): void
@@ -381,5 +404,25 @@ class Slice2EditorControllerTest extends TestCase
         libxml_use_internal_errors($previous);
 
         return new DOMXPath($document);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function assertFragmentEnvelopeHasRequiredFields(array $payload): void
+    {
+        foreach (['success', 'kind', 'message', 'resource', 'fragments', 'state', 'errors', 'warnings'] as $field) {
+            $this->assertArrayHasKey($field, $payload);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $fragment
+     */
+    private function assertFragmentHasRequiredFields(array $fragment): void
+    {
+        foreach (['key', 'target', 'mode', 'html'] as $field) {
+            $this->assertArrayHasKey($field, $fragment);
+        }
     }
 }
