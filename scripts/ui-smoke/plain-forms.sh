@@ -39,6 +39,36 @@ edit_url="${BASE_URL}/language-dictionary/lexical-entries/${LEXICAL_ENTRY_ID}/fo
 form_html="${WORK_DIR}/plain-form-edit.html"
 form_json="${WORK_DIR}/plain-form-edit.json"
 response_body="${WORK_DIR}/plain-form-response-body.txt"
+login_html="${WORK_DIR}/plain-login.html"
+login_json="${WORK_DIR}/plain-login.json"
+login_response_body="${WORK_DIR}/plain-login-response-body.txt"
+
+rm -f "${COOKIE_JAR}"
+
+login_url="${BASE_URL}/login"
+curl -sS -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${login_url}" -o "${login_html}"
+python3 "${EXTRACT_FORM}" --html-file "${login_html}" --form-id "loginForm" > "${login_json}"
+
+login_post_url="$(to_absolute_url "$(jq -r '.action' "${login_json}")")"
+
+declare -a login_data_args
+build_data_args "${login_json}" login_data_args
+login_data_args+=(--data-urlencode "Users[email]=${UI_SMOKE_LOGIN_USER:-admin}")
+login_data_args+=(--data-urlencode "Users[password]=${UI_SMOKE_LOGIN_PASSWORD:-123456}")
+
+login_status="$(curl -sS -o "${login_response_body}" -w '%{http_code}' \
+  -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" \
+  -X POST \
+  "${login_data_args[@]}" \
+  "${login_post_url}")"
+
+"${ASSERT_HTTP}" \
+  "plain-login" \
+  "POST" \
+  "${login_post_url}" \
+  "302|303" \
+  "${login_status}" \
+  "${login_response_body}"
 
 curl -sS -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${edit_url}" -o "${form_html}"
 python3 "${EXTRACT_FORM}" --html-file "${form_html}" --form-id "form-editor-form-${FORM_ID}" > "${form_json}"

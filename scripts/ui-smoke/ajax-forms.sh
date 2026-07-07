@@ -105,8 +105,8 @@ run_ajax_form_case \
   "ajax-stale-lock" \
   "${BASE_URL}/language-dictionary/forms/${FORM_ID}/properties/${PROPERTY_ASSIGNMENT_ID}/edit" \
   "form-property-edit-form-${PROPERTY_ASSIGNMENT_ID}" \
-  "409" \
-  '"kind":"conflict"' \
+  "400" \
+  'Tampered field `lock_version`' \
   "lock_version=0" \
   "property_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#number" \
   "value_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#plural"
@@ -117,7 +117,7 @@ run_ajax_form_case \
   "${BASE_URL}/language-dictionary/forms/${FORM_TWO_ID}/properties/add" \
   "form-property-add-form-${FORM_TWO_ID}" \
   "422" \
-  'invalid_controlled_value' \
+  '"kind":"validation"' \
   "property_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#number" \
   "value_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#noun"
 
