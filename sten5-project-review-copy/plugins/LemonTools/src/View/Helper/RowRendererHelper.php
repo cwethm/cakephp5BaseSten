@@ -5,25 +5,56 @@ namespace LemonTools\View\Helper;
 
 use Cake\View\Helper;
 use Cake\Datasource\EntityInterface;
-use LemonTools\View\Helper\Trait\DataFormatterTrait;
 
 class RowRendererHelper extends Helper
 {
-    use DataFormatterTrait; // Reuse _formatValue logic
+    public array $helpers = ['Html', 'Form'];
 
-    public function renderRow(EntityInterface $entity, array $presentationConfig): string
+    public function renderRow(EntityInterface $entity, array $presentationConfig, array $callbacks = []): string
     {
         $columns = $presentationConfig['columns'] ?? [];
-        $html = '<tr data-row-id="' . h($entity->id) . '">';
+        $formatValue = isset($callbacks['formatValue']) && is_callable($callbacks['formatValue'])
+            ? $callbacks['formatValue']
+            : static fn(mixed $value): string => h((string)$value);
+        $extractValue = isset($callbacks['extractValue']) && is_callable($callbacks['extractValue'])
+            ? $callbacks['extractValue']
+            : static fn(EntityInterface $item, string $field): mixed => $item->get($field);
+        $renderActions = isset($callbacks['renderActions']) && is_callable($callbacks['renderActions'])
+            ? $callbacks['renderActions']
+            : static fn(): string => '';
 
-        foreach ($columns as $col) {
-            $field = $col['field'] ?? null;
-            $value = $field && isset($entity->{$field}) ? $entity->{$field} : null;
-            $formatted = $this->_formatValue($value, $col, $entity);
-            $html .= '<td>' . $formatted . '</td>';
+        $cells = '';
+
+        if (!empty($presentationConfig['bulkActions'])) {
+            $id = $entity->get('id');
+            $cells .= $this->Html->tag('td',
+                $this->Form->checkbox('selected[]', [
+                    'value' => is_scalar($id) ? (string)$id : '',
+                    'hiddenField' => false,
+                    'class' => 'row-selector',
+                ])
+            );
         }
 
-        $html .= '</tr>';
-        return $html;
+        foreach ($columns as $field => $column) {
+            if (!($column['visible'] ?? true)) {
+                continue;
+            }
+
+            $value = $extractValue($entity, (string)$field);
+            $formatted = $formatValue($value, $column, $entity);
+            $classAttr = isset($column['class']) ? ' class="' . h((string)$column['class']) . '"' : '';
+
+            $cells .= "<td{$classAttr}>{$formatted}</td>";
+        }
+
+        if (!empty($presentationConfig['rowActions'])) {
+            $cells .= $this->Html->tag('td', $renderActions($entity, (array)$presentationConfig['rowActions']));
+        }
+
+        $id = $entity->get('id');
+        return $this->Html->tag('tr', $cells, [
+            'data-row-id' => h(is_scalar($id) ? (string)$id : ''),
+        ]);
     }
 }

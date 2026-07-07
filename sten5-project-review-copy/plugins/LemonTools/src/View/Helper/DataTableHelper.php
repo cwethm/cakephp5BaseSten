@@ -32,6 +32,16 @@ class DataTableHelper extends Helper
 
     protected array $presentationConfig = [];
     protected array $searchOptions = [];
+    protected ?RowRendererHelper $rowRendererHelper = null;
+
+    protected function rowRenderer(): RowRendererHelper
+    {
+        if ($this->rowRendererHelper === null) {
+            $this->rowRendererHelper = new RowRendererHelper($this->getView());
+        }
+
+        return $this->rowRendererHelper;
+    }
 
     protected function defaultConfig(): array
     {
@@ -178,42 +188,14 @@ protected function _renderBulkActions(array $config): string
 
     protected function _renderRow($item, array $config): string
     {
-        $cells = '';
-        
-        // Bulk action checkbox
-        if (!empty($config['bulkActions'])) {
-            $cells .= $this->Html->tag('td',
-                $this->Form->checkbox('selected[]', [
-                    'value' => $item->id,
-                    'hiddenField' => false,
-                    'class' => 'row-selector'
-                ])
-            );
-        }
-        foreach ($config['columns'] as $field => $column) {
-            if (!($column['visible'] ?? true)) continue;
-
-            // If callable formatter, pass entity directly
-            if (isset($column['formatter']) && is_callable($column['formatter'])) {
-                $formatted = $this->_formatValue(null, $column, $item);
-            } else {
-                $value = $this->_extractValue($item, $field);
-                $formatted = $this->_formatValue($value, $column, $item);
-            }
-
-            $classAttr = isset($column['class']) ? ' class="' . h($column['class']) . '"' : '';
-
-            $cells .= "<td{$classAttr}>{$formatted}</td>";
-
+        if (!$item instanceof \Cake\Datasource\EntityInterface) {
+            return '';
         }
 
-
-        if (!empty($config['rowActions'])) {
-            $cells .= $this->Html->tag('td', $this->_renderActions($item, $config['rowActions']));
-        }
-
-        return $this->Html->tag('tr', $cells, [
-            'data-row-id' => h($item->id ?? '')
+        return $this->rowRenderer()->renderRow($item, $config, [
+            'extractValue' => fn($entity, string $field) => $this->_extractValue($entity, $field),
+            'formatValue' => fn($value, array $column, $entity) => $this->_formatValue($value, $column, $entity),
+            'renderActions' => fn($entity, array $actions) => $this->_renderActions($entity, $actions),
         ]);
     }
 

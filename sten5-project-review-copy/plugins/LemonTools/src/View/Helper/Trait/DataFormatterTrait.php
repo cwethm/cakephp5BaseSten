@@ -18,7 +18,7 @@ trait DataFormatterTrait
             $value = $item->{$column['field']};
         }
 
-        if (is_callable($formatter)) {
+        if (!is_string($formatter) && is_callable($formatter)) {
             $result = $formatter($item);
             return is_scalar($result) ? (string)$result : '';
         }
