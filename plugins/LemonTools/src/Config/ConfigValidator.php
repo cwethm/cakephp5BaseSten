@@ -54,8 +54,11 @@ final class ConfigValidator
         $normalized['dataTableName'] ??= Inflector::underscore($model);
 
         foreach (array_keys($normalized) as $key) {
+            if (array_key_exists($key, DataTablePresentationConfig::DEPRECATED_KEYS)) {
+                throw new InvalidArgumentException(DataTablePresentationConfig::DEPRECATED_KEYS[$key]);
+            }
             if (!in_array($key, DataTablePresentationConfig::ALLOWED_TOP_LEVEL_KEYS, true)) {
-                $this->warnings[] = sprintf('Unknown top-level key "%s" in DataTablePresentationConfig.', $key);
+                throw new InvalidArgumentException(sprintf('Unknown top-level key "%s" in DataTablePresentationConfig.', $key));
             }
         }
 
@@ -97,8 +100,14 @@ final class ConfigValidator
             }
 
             foreach (array_keys($column) as $columnKey) {
+                if ((string)$columnKey === 'options') {
+                    throw new InvalidArgumentException(sprintf('columns.%s.options is deprecated. Use columns.%s.formatterOptions.', $field, $field));
+                }
+                if ((string)$columnKey === 'type') {
+                    continue;
+                }
                 if (!in_array((string)$columnKey, DataTablePresentationConfig::ALLOWED_COLUMN_KEYS, true)) {
-                    $this->warnings[] = sprintf('Unknown column key "%s" on column "%s".', (string)$columnKey, $field);
+                    throw new InvalidArgumentException(sprintf('Unknown column key "%s" on column "%s".', (string)$columnKey, $field));
                 }
             }
 
