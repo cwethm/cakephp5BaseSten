@@ -13,8 +13,20 @@ fi
 
 BASE_URL="${UI_SMOKE_BASE_URL:-http://127.0.0.1:8765}"
 COOKIE_JAR="${UI_SMOKE_COOKIE_JAR:-${SCRIPT_DIR}/.ui-smoke.cookies}"
+LOGIN_USER="${UI_SMOKE_LOGIN_USER:-}"
+LOGIN_PASSWORD="${UI_SMOKE_LOGIN_PASSWORD:-}"
 WORK_DIR="${SCRIPT_DIR}/.work"
 mkdir -p "${WORK_DIR}"
+
+if [[ -z "${LOGIN_USER}" ]]; then
+  echo "UI_SMOKE_LOGIN_USER must be set in ${ENV_FILE} (run scripts/ui-smoke/setup.sh to regenerate defaults)." >&2
+  exit 1
+fi
+
+if [[ -z "${LOGIN_PASSWORD}" ]]; then
+  echo "UI_SMOKE_LOGIN_PASSWORD must be set in ${ENV_FILE} (run scripts/ui-smoke/setup.sh to regenerate defaults)." >&2
+  exit 1
+fi
 
 build_data_args() {
   local json_file="$1"
@@ -53,8 +65,8 @@ login_post_url="$(to_absolute_url "$(jq -r '.action' "${login_json}")")"
 
 declare -a login_data_args
 build_data_args "${login_json}" login_data_args
-login_data_args+=(--data-urlencode "Users[email]=${UI_SMOKE_LOGIN_USER:-admin}")
-login_data_args+=(--data-urlencode "Users[password]=${UI_SMOKE_LOGIN_PASSWORD:-123456}")
+login_data_args+=(--data-urlencode "Users[email]=${LOGIN_USER}")
+login_data_args+=(--data-urlencode "Users[password]=${LOGIN_PASSWORD}")
 
 login_status="$(curl -sS -o "${login_response_body}" -w '%{http_code}' \
   -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" \
