@@ -82,4 +82,18 @@ class ApplicationTest extends TestCase
         $middleware->seek(2);
         $this->assertInstanceOf(RoutingMiddleware::class, $middleware->current());
     }
+
+    public function testServePortIsAvailableForLocalStartup(): void
+    {
+        $socket = @stream_socket_server('tcp://127.0.0.1:8765', $errorCode, $errorMessage);
+
+        $this->assertNotFalse(
+            $socket,
+            sprintf('Port 8765 must be free for composer run serve: %s (%d)', $errorMessage, $errorCode)
+        );
+
+        if (is_resource($socket)) {
+            fclose($socket);
+        }
+    }
 }
