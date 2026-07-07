@@ -40,6 +40,21 @@ describe('Integration: modal validation cycle', () => {
     };
   }
 
+  function duplicateIds(root) {
+    const counts = new Map();
+    root.querySelectorAll('[id]').forEach((el) => {
+      const id = String(el.id || '');
+      if (id === '') {
+        return;
+      }
+      counts.set(id, (counts.get(id) || 0) + 1);
+    });
+
+    return Array.from(counts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([id]) => id);
+  }
+
   test('loads modal form, keeps modal open on 422, closes on success, and restores focus to payload target', async () => {
     document.body.innerHTML = `
       <div id="form-1-representations">Original Representations</div>
@@ -92,11 +107,13 @@ describe('Integration: modal validation cycle', () => {
     const modalSavedSpy = vi.fn();
     const modalClosedSpy = vi.fn();
     const validationSpy = vi.fn();
+    const fragmentReplacedSpy = vi.fn();
 
     document.addEventListener('sten:modal:opened', modalOpenedSpy);
     document.addEventListener('sten:modal:saved', modalSavedSpy);
     document.addEventListener('sten:modal:closed', modalClosedSpy);
     document.addEventListener('sten:validation:failed', validationSpy);
+    document.addEventListener('sten:fragment:replaced', fragmentReplacedSpy);
 
     let submitCount = 0;
     const fetchSpy = vi.fn(async (url, options = {}) => {
@@ -233,6 +250,8 @@ describe('Integration: modal validation cycle', () => {
       expect(String(loadUrl)).toContain('/language-dictionary/forms/1/representations/1/edit');
       expect(loadOptions.headers['X-Sten-Response-Mode']).toBe('fragment');
       expect(document.querySelector('#representation-modal-body form')).toBeTruthy();
+      expect(document.querySelectorAll('#representation-modal-body form').length).toBe(1);
+      expect(duplicateIds(document.querySelector('#representation-modal-body'))).toEqual([]);
 
       const firstForm = document.querySelector('#representation-form-in-modal');
       const validationPromise = new Promise((resolve) => {
@@ -243,6 +262,8 @@ describe('Integration: modal validation cycle', () => {
 
       expect(validationSpy).toHaveBeenCalledTimes(1);
       expect(document.activeElement?.id).toBe('representation-value');
+      expect(document.querySelectorAll('#representation-modal-body form').length).toBe(1);
+      expect(duplicateIds(document.querySelector('#representation-modal-body'))).toEqual([]);
       expect(hideSpy).toHaveBeenCalledTimes(0);
       expect(modalSavedSpy).toHaveBeenCalledTimes(0);
       expect(modalClosedSpy).toHaveBeenCalledTimes(0);
@@ -263,6 +284,7 @@ describe('Integration: modal validation cycle', () => {
       await successPromise;
 
       expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fragmentReplacedSpy).toHaveBeenCalled();
       expect(hideSpy).toHaveBeenCalledTimes(1);
       expect(modalSavedSpy).toHaveBeenCalledTimes(1);
       expect(modalClosedSpy).toHaveBeenCalledTimes(1);
@@ -277,6 +299,7 @@ describe('Integration: modal validation cycle', () => {
       document.removeEventListener('sten:modal:saved', modalSavedSpy);
       document.removeEventListener('sten:modal:closed', modalClosedSpy);
       document.removeEventListener('sten:validation:failed', validationSpy);
+      document.removeEventListener('sten:fragment:replaced', fragmentReplacedSpy);
     }
   });
 });

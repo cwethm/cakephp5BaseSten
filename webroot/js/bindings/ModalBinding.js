@@ -18,12 +18,84 @@
       this.modalSelector = options.modalSelector || '#dynamicModal';
       this.modalBodySelector = options.modalBodySelector || '#dynamicModalBody';
       this.modalTitleSelector = options.modalTitleSelector || '#dynamicModalLabel';
+      this.onCompatibilityWarning = typeof options.onCompatibilityWarning === 'function'
+        ? options.onCompatibilityWarning
+        : null;
       this.logger = options.logger || console;
 
       this.activeTrigger = null;
       this.pendingFocusTarget = null;
       this.modalLifecycleBound = false;
       this.boundOnRequestSuccess = this.onRequestSuccess.bind(this);
+    }
+
+    emitCompatibilityWarning(key, message, metadata = {}) {
+      if (this.onCompatibilityWarning) {
+        this.onCompatibilityWarning(key, message, metadata);
+      }
+    }
+
+    resolveCompatibilityContext(trigger) {
+      const canonical = String(trigger?.dataset?.context || '').trim();
+      if (canonical !== '') {
+        return canonical;
+      }
+
+      const legacy = String(trigger?.dataset?.contextDomain || '').trim();
+      if (legacy !== '') {
+        this.emitCompatibilityWarning(
+          'legacy-attr:data-context-domain',
+          'Legacy data-context-domain alias is in use; prefer data-context.',
+          { element: trigger },
+        );
+      }
+
+      return legacy;
+    }
+
+    resolveTriggerRequest(trigger, options = {}) {
+      const allowLegacyModalUrl = options.allowLegacyModalUrl === true;
+
+      let raw = String(trigger?.dataset?.stenEndpoint || '').trim();
+      if (raw === '') {
+        raw = String(trigger?.dataset?.url || '').trim();
+      }
+      if (raw === '') {
+        raw = String(trigger?.dataset?.remoteUrl || '').trim();
+      }
+      if (raw === '') {
+        raw = String(trigger?.getAttribute?.('href') || '').trim();
+      }
+
+      if (raw === '' && allowLegacyModalUrl) {
+        const legacyModalUrl = String(trigger?.dataset?.modalUrl || '').trim();
+        if (legacyModalUrl !== '') {
+          this.emitCompatibilityWarning(
+            'legacy-attr:data-modal-url',
+            'Legacy data-modal-url alias is in use; prefer data-url.',
+            { element: trigger },
+          );
+          raw = legacyModalUrl;
+        }
+      }
+
+      const context = this.resolveCompatibilityContext(trigger);
+      const ctx = {
+        id: trigger?.closest?.('tr')?.dataset?.rowId || trigger?.dataset?.id || '',
+        context,
+        model: trigger?.dataset?.model || '',
+      };
+
+      let url = this.resolveUrlTemplate(raw, ctx);
+      if (ctx.context && !/:context\b/.test(raw)) {
+        url += '/' + encodeURIComponent(ctx.context);
+      }
+
+      return {
+        raw,
+        ctx,
+        url,
+      };
     }
 
     createDefaultOptions() {
@@ -219,21 +291,8 @@
 
       this.activeTrigger = trigger;
 
-      const raw = trigger.dataset.stenEndpoint
-        || trigger.dataset.url
-        || trigger.dataset.remoteUrl
-        || trigger.getAttribute('href')
-        || '';
-      const ctx = {
-        id: trigger.closest('tr')?.dataset.rowId || trigger.dataset.id || '',
-        context: trigger.dataset.context || trigger.dataset.contextDomain || '',
-        model: trigger.dataset.model || '',
-      };
-
-      let url = this.resolveUrlTemplate(raw, ctx);
-      if (ctx.context && !/:context\b/.test(raw)) {
-        url += '/' + encodeURIComponent(ctx.context);
-      }
+      const request = this.resolveTriggerRequest(trigger, { allowLegacyModalUrl: false });
+      const url = request.url;
 
       const options = this.resolveModalOptions(trigger);
 

@@ -54,6 +54,21 @@ describe('Integration: dependent fields modal rebind', () => {
     `;
   }
 
+  function duplicateIds(root) {
+    const counts = new Map();
+    root.querySelectorAll('[id]').forEach((el) => {
+      const id = String(el.id || '');
+      if (id === '') {
+        return;
+      }
+      counts.set(id, (counts.get(id) || 0) + 1);
+    });
+
+    return Array.from(counts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([id]) => id);
+  }
+
   test('dependent controls continue working after modal fragment replacement', async () => {
     document.body.innerHTML = `
       <div id="representation-modal-body">
@@ -134,6 +149,9 @@ describe('Integration: dependent fields modal rebind', () => {
     ], {
       allowedTargets: ['#representation-modal-body'],
     });
+
+    expect(document.querySelectorAll('#representation-modal-body form').length).toBe(1);
+    expect(duplicateIds(document.querySelector('#representation-modal-body'))).toEqual([]);
 
     const languageB = document.querySelector('#representation-language-id-b');
     const varietyB = document.querySelector('#representation-language-variety-id-b');

@@ -253,6 +253,7 @@ class DOMMutationBinder {
         resolveUrlTemplate: (url, ctx) => this.resolveUrlTemplate(url, ctx),
         hydrateSelectedValues: (root) => this.hydrateSelectedValues(root),
         processElement: (el) => this.processElement(el),
+        onCompatibilityWarning: (key, message, metadata) => this.warnCompatibilityOnce(key, message, metadata),
         logger: console,
       });
     }
@@ -329,62 +330,52 @@ static warnCompatibilityOnce(key, message, metadata = {}) {
   console.warn(`[LemonTools compatibility] ${message}`, metadata);
 }
 
-static resolveCompatibilityContext(el) {
-  const context = el?.dataset?.context ?? '';
-  if (context !== '') {
-    return context;
+static resolveModalTriggerRequest(el, options = {}) {
+  if (this.modalBinding && typeof this.modalBinding.resolveTriggerRequest === 'function') {
+    return this.modalBinding.resolveTriggerRequest(el, options);
   }
 
-  const legacyContext = el?.dataset?.contextDomain ?? '';
-  if (legacyContext !== '') {
+  const canonicalContext = el?.dataset?.context || '';
+  const legacyContext = el?.dataset?.contextDomain || '';
+  if (!canonicalContext && legacyContext) {
     this.warnCompatibilityOnce(
       'legacy-attr:data-context-domain',
       'Legacy data-context-domain alias is in use; prefer data-context.',
       { element: el }
     );
   }
+  const context = canonicalContext || legacyContext;
 
-  return legacyContext;
-}
-
-static resolveCompatibilityUrl(el) {
-  const canonicalUrl = el?.dataset?.url ?? '';
-  if (canonicalUrl !== '') {
-    return canonicalUrl;
-  }
-
-  const legacyModalUrl = el?.dataset?.modalUrl ?? '';
-  if (legacyModalUrl !== '') {
+  const canonicalUrl = el?.dataset?.url || '';
+  const legacyModalUrl = el?.dataset?.modalUrl || '';
+  if (!canonicalUrl && legacyModalUrl && options.allowLegacyModalUrl === true) {
     this.warnCompatibilityOnce(
       'legacy-attr:data-modal-url',
       'Legacy data-modal-url alias is in use; prefer data-url.',
       { element: el }
     );
   }
+  const raw = canonicalUrl || legacyModalUrl || el?.getAttribute?.('href') || '';
+  const ctx = {
+    id: el?.closest?.('tr')?.dataset?.rowId || el?.dataset?.id || '',
+    model: el?.dataset?.model || '',
+    context,
+  };
 
-  return legacyModalUrl;
+  let url = this.resolveUrlTemplate(raw, ctx);
+  if (ctx.context && !/:context\b/.test(raw)) {
+    url += '/' + encodeURIComponent(ctx.context);
+  }
+
+  return { raw, ctx, url };
 }
 
 // === Replace existing handleAddRowClick with this ===
 static handleAddRowClick(event, button) {
   event.preventDefault();
 
-  // Gather context from DOM
-  const row = button.closest('tr');
-  const ctx = {
-    id: row?.dataset.rowId || button.dataset.id || '',
-    model: button.dataset.model || '',
-    context: this.resolveCompatibilityContext(button)
-  };
-
-  // Accept either data-modal-url or data-url
-  const raw = this.resolveCompatibilityUrl(button);
-  let url = this.resolveUrlTemplate(raw, ctx);
-
-  // If the template didn’t include :context but we have one, append it
-  if (ctx.context && !/:context\b/.test(raw)) {
-    url += '/' + encodeURIComponent(ctx.context);
-  }
+  const request = this.resolveModalTriggerRequest(button, { allowLegacyModalUrl: true });
+  const url = request.url;
 
   const mode = button.dataset.modalMode || 'form';
 
@@ -1163,18 +1154,8 @@ static handleBulkAction(action, ids, url) {
 
     e.preventDefault();
 
-    const raw = this.resolveCompatibilityUrl(trigger);
-    const ctx = {
-      id: trigger.closest('tr')?.dataset.rowId || trigger.dataset.id || '',
-      context: this.resolveCompatibilityContext(trigger),
-      model: trigger.dataset.model || ''
-    };
-
-    let url = DOMMutationBinder.resolveUrlTemplate(raw, ctx);
-    // Back-compat: if template didn’t include :context but we have one, append
-    if (ctx.context && !/:context\b/.test(raw)) {
-      url += '/' + encodeURIComponent(ctx.context);
-    }
+    const request = this.resolveModalTriggerRequest(trigger, { allowLegacyModalUrl: true });
+    const url = request.url;
 
     const mode = trigger.dataset.mode || 'form';
 
