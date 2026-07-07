@@ -10,6 +10,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+"${SCRIPT_DIR}/check-start-server-port-guard.sh"
+"${SCRIPT_DIR}/check-stop-server-cleanup.sh"
+
 "${SCRIPT_DIR}/setup.sh"
 
 if [[ -f "${ENV_FILE}" ]]; then
