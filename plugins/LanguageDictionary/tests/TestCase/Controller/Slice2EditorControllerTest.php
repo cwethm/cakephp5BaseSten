@@ -209,7 +209,11 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-variety-id" and @data-sten-component="dependent-field"]')->length);
         $this->assertGreaterThan(0, $xpath->query('//*[@id="representation-language-variety-id" and @data-sten-endpoint="/language-dictionary/options/orthographies"]')->length);
 
+        $this->assertSame(1, $xpath->query('//form//input[@name="_csrfToken"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//form//input[starts-with(@name, "_Token[")]')->length);
+
         $this->assertSame(0, $xpath->query('//*[@name="form_id"]')->length);
+        $this->assertNoDuplicateElementIds($xpath);
     }
 
     public function testRepresentationPatchUsesRouteFormAndPreservesUnicode(): void
@@ -324,7 +328,12 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-language-id" and @data-sten-component="dependent-field"]')->length);
         $this->assertSame(1, $fragmentXPath->query('//*[@id="representation-language-variety-id" and @data-sten-component="dependent-field"]')->length);
         $this->assertSame(1, $fragmentXPath->query('//*[@data-sten-component="ajax-form"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//form[@data-sten-response-mode="fragment"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//form[@data-sten-refresh-target="#form-1-representations"]')->length);
+        $this->assertSame(1, $fragmentXPath->query('//form//input[@name="_csrfToken"]')->length);
+        $this->assertGreaterThan(0, $fragmentXPath->query('//form//input[starts-with(@name, "_Token[")]')->length);
         $this->assertSame(0, $fragmentXPath->query('//*[@name="form_id"]')->length);
+        $this->assertNoDuplicateElementIds($fragmentXPath);
     }
 
     public function testRepresentationPatchConflictReturnsConflictEnvelopeAndFormFragment(): void
@@ -424,5 +433,29 @@ class Slice2EditorControllerTest extends TestCase
         foreach (['key', 'target', 'mode', 'html'] as $field) {
             $this->assertArrayHasKey($field, $fragment);
         }
+    }
+
+    private function assertNoDuplicateElementIds(DOMXPath $xpath): void
+    {
+        $nodes = $xpath->query('//*[@id]');
+        $this->assertNotFalse($nodes);
+
+        $counts = [];
+        foreach ($nodes as $node) {
+            $id = (string)$node->attributes?->getNamedItem('id')?->nodeValue;
+            if ($id === '') {
+                continue;
+            }
+            $counts[$id] = ($counts[$id] ?? 0) + 1;
+        }
+
+        $duplicates = [];
+        foreach ($counts as $id => $count) {
+            if ($count > 1) {
+                $duplicates[] = $id;
+            }
+        }
+
+        $this->assertSame([], $duplicates, 'Duplicate IDs found: ' . implode(', ', $duplicates));
     }
 }
