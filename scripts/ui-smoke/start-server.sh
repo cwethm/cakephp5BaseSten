@@ -27,6 +27,15 @@ if [[ -f "${PID_FILE}" ]]; then
   rm -f "${PID_FILE}"
 fi
 
+port_is_open() {
+  (exec 3<>/dev/tcp/127.0.0.1/8765) >/dev/null 2>&1
+}
+
+if port_is_open; then
+  echo "UI smoke server cannot start: 127.0.0.1:8765 is already in use. Stop the existing server or free the port, then rerun scripts/ui-smoke/start-server.sh." >&2
+  exit 1
+fi
+
 SMOKE_DB="${UI_SMOKE_DB:-cakephp_ui_smoke}"
 
 cd "${ROOT_DIR}"
