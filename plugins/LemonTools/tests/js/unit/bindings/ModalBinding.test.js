@@ -104,4 +104,23 @@ describe('ModalBinding', () => {
     document.removeEventListener('sten:modal:saved', modalSavedSpy);
     document.removeEventListener('sten:modal:closed', modalClosedSpy);
   });
+
+  test('normalizes canonical and legacy context aliases through static resolver', async () => {
+    const canonicalOnly = document.createElement('button');
+    canonicalOnly.dataset.context = 'canonical-context';
+    canonicalOnly.dataset.contextDomain = 'legacy-context';
+
+    expect(ModalBinding.resolveCompatibilityContextValue(canonicalOnly)).toEqual({
+      context: 'canonical-context',
+      usedLegacyAlias: false,
+    });
+
+    const legacyOnly = document.createElement('button');
+    legacyOnly.dataset.context_domain = 'legacy-underscore-context';
+
+    expect(ModalBinding.resolveCompatibilityContextValue(legacyOnly)).toEqual({
+      context: 'legacy-underscore-context',
+      usedLegacyAlias: true,
+    });
+  });
 });

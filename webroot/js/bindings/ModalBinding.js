@@ -2,6 +2,22 @@
   'use strict';
 
   class ModalBinding {
+    static resolveCompatibilityContextValue(trigger) {
+      const canonical = String(trigger?.dataset?.context || '').trim();
+      if (canonical !== '') {
+        return {
+          context: canonical,
+          usedLegacyAlias: false,
+        };
+      }
+
+      const legacy = String(trigger?.dataset?.contextDomain || trigger?.dataset?.context_domain || '').trim();
+      return {
+        context: legacy,
+        usedLegacyAlias: legacy !== '',
+      };
+    }
+
     constructor(options = {}) {
       this.resolveUrlTemplate = typeof options.resolveUrlTemplate === 'function'
         ? options.resolveUrlTemplate
@@ -36,13 +52,8 @@
     }
 
     resolveCompatibilityContext(trigger) {
-      const canonical = String(trigger?.dataset?.context || '').trim();
-      if (canonical !== '') {
-        return canonical;
-      }
-
-      const legacy = String(trigger?.dataset?.contextDomain || trigger?.dataset?.context_domain || '').trim();
-      if (legacy !== '') {
+      const resolved = ModalBinding.resolveCompatibilityContextValue(trigger);
+      if (resolved.usedLegacyAlias) {
         this.emitCompatibilityWarning(
           'legacy-attr:data-context-domain',
           'Legacy data-context-domain alias is in use; prefer data-context.',
@@ -50,7 +61,7 @@
         );
       }
 
-      return legacy;
+      return resolved.context;
     }
 
     resolveTriggerRequest(trigger, options = {}) {

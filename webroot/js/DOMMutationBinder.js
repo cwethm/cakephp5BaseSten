@@ -335,16 +335,27 @@ static resolveModalTriggerRequest(el, options = {}) {
     return this.modalBinding.resolveTriggerRequest(el, options);
   }
 
-  const canonicalContext = el?.dataset?.context || '';
-  const legacyContext = el?.dataset?.contextDomain || el?.dataset?.context_domain || '';
-  if (!canonicalContext && legacyContext) {
+  const contextResolver =
+    window.ModalBinding && typeof window.ModalBinding.resolveCompatibilityContextValue === 'function'
+      ? window.ModalBinding.resolveCompatibilityContextValue
+      : (trigger) => {
+          const canonical = String(trigger?.dataset?.context || '').trim();
+          if (canonical !== '') {
+            return { context: canonical, usedLegacyAlias: false };
+          }
+
+          const legacy = String(trigger?.dataset?.contextDomain || trigger?.dataset?.context_domain || '').trim();
+          return { context: legacy, usedLegacyAlias: legacy !== '' };
+        };
+  const resolvedContext = contextResolver(el);
+  if (resolvedContext.usedLegacyAlias) {
     this.warnCompatibilityOnce(
       'legacy-attr:data-context-domain',
       'Legacy data-context-domain alias is in use; prefer data-context.',
       { element: el }
     );
   }
-  const context = canonicalContext || legacyContext;
+  const context = resolvedContext.context;
 
   const canonicalUrl = el?.dataset?.url || '';
   const legacyModalUrl = el?.dataset?.modalUrl || '';
