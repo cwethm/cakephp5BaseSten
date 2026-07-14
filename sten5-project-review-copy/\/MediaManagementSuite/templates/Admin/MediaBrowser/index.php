@@ -1,1 +1,0 @@
-MediaBrowser index view placeholder

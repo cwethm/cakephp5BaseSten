@@ -1,1 +1,0 @@
-FileAssetsTable code placeholder

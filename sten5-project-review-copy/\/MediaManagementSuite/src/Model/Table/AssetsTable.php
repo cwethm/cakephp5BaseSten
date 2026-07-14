@@ -1,1 +1,0 @@
-AssetsTable code placeholder

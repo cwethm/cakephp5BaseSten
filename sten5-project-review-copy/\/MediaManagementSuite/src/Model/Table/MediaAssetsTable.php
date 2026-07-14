@@ -1,1 +1,0 @@
-MediaAssetsTable code placeholder
