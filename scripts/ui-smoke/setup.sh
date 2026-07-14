@@ -65,6 +65,7 @@ $connection = ConnectionManager::get('default');
     $requiredTables = [
         'languages',
         'lexical_entries',
+        'form_roles',
         'forms',
         'form_representations',
         'form_property_assignments',
@@ -89,8 +90,21 @@ $connection = ConnectionManager::get('default');
     $connection->execute('DELETE FROM form_property_assignments WHERE id IN (900001)');
     $connection->execute('DELETE FROM form_representations WHERE id IN (900001)');
     $connection->execute('DELETE FROM forms WHERE id IN (900001, 900002)');
+    $connection->execute('DELETE FROM form_roles WHERE id IN (910001, 910002)');
     $connection->execute('DELETE FROM lexical_entries WHERE id IN (900001)');
     $connection->execute('SET FOREIGN_KEY_CHECKS=1');
+
+    $connection->insert('form_roles', [
+        'id' => 910001,
+        'code' => 'smoke-source',
+        'label' => 'Smoke Source Form',
+    ]);
+
+    $connection->insert('form_roles', [
+        'id' => 910002,
+        'code' => 'smoke-variant',
+        'label' => 'Smoke Variant Form',
+    ]);
 
     $connection->insert('lexical_entries', [
         'id' => 900001,
