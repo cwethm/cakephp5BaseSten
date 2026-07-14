@@ -170,6 +170,26 @@ class DynamicFormHelper extends Helper
         );
     }
 
+    public function checkboxControl(string $field, bool $checked = false, array $options = []): string
+    {
+        $submittedField = trim($field);
+        $this->normalizeFieldName($field);
+
+        $id = $options['id'] ?? $this->fieldDomId($field);
+        $value = $options['value'] ?? '1';
+        $class = $options['class'] ?? 'form-check-input';
+
+        return sprintf(
+            '<input type="hidden" name="%s" value="0"><input type="checkbox" name="%s" value="%s" id="%s" class="%s"%s>',
+            h($submittedField),
+            h($submittedField),
+            h((string)$value),
+            h((string)$id),
+            h((string)$class),
+            $checked ? ' checked' : '',
+        );
+    }
+
     private function stringifyValue(mixed $value): string
     {
         if ($value === null) {

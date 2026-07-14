@@ -782,4 +782,111 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->selectControl('   ', ['a' => 'Alpha']);
     }
+
+    public function testCheckboxControlRendersHiddenFallbackBeforeCheckbox(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active');
+
+        $hiddenPosition = strpos($result, '<input type="hidden" name="active" value="0">');
+        $checkboxPosition = strpos($result, 'type="checkbox"');
+
+        $this->assertNotFalse($hiddenPosition);
+        $this->assertNotFalse($checkboxPosition);
+        $this->assertLessThan($checkboxPosition, $hiddenPosition);
+    }
+
+    public function testCheckboxControlRendersBootstrapCheckbox(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active');
+
+        $this->assertStringContainsString('type="checkbox"', $result);
+        $this->assertStringContainsString('name="active"', $result);
+        $this->assertStringContainsString('value="1"', $result);
+        $this->assertStringContainsString('id="dynamic-form-active"', $result);
+        $this->assertStringContainsString('class="form-check-input"', $result);
+    }
+
+    public function testCheckboxControlIsUncheckedByDefault(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active');
+
+        $this->assertStringNotContainsString(' checked', $result);
+    }
+
+    public function testCheckboxControlMarksCheckedWhenRequested(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active', true);
+
+        $this->assertStringContainsString(' checked', $result);
+    }
+
+    public function testCheckboxControlPreservesBracketNotationForBothInputs(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('forms[0][is_canonical]');
+
+        $this->assertStringContainsString('<input type="hidden" name="forms[0][is_canonical]" value="0">', $result);
+        $this->assertSame(2, substr_count($result, 'name="forms[0][is_canonical]"'));
+        $this->assertStringContainsString('id="dynamic-form-forms-0-is_canonical"', $result);
+    }
+
+    public function testCheckboxControlAllowsIdOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active', false, ['id' => 'custom-checkbox-id']);
+
+        $this->assertStringContainsString('id="custom-checkbox-id"', $result);
+    }
+
+    public function testCheckboxControlAllowsCheckedValueOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->checkboxControl('active', false, ['value' => 'yes']);
+
+        $this->assertStringContainsString('value="yes"', $result);
+        $this->assertStringContainsString('value="0"', $result);
+    }
+
+    public function testCheckboxControlRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->checkboxControl('   ');
+    }
 }
