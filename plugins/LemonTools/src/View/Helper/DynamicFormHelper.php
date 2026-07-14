@@ -29,4 +29,11 @@ class DynamicFormHelper extends Helper
 
         return $normalized ?? trim($field);
     }
+
+    public function fieldPathSegments(string $field): array
+    {
+        $normalized = $this->normalizeFieldName($field);
+
+        return array_values(array_filter(explode('.', $normalized), static fn (string $segment): bool => $segment !== ''));
+    }
 }

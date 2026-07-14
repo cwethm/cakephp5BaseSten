@@ -80,4 +80,55 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->normalizeFieldName('   ');
     }
+
+    public function testFieldPathSegmentsPreservesSingleSegment(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(['name'], $helper->fieldPathSegments('name'));
+    }
+
+    public function testFieldPathSegmentsSplitsDotNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(['forms', '0', 'name'], $helper->fieldPathSegments('forms.0.name'));
+    }
+
+    public function testFieldPathSegmentsNormalizesBracketNotationBeforeSplitting(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(['forms', '0', 'name'], $helper->fieldPathSegments('forms[0][name]'));
+    }
+
+    public function testFieldPathSegmentsIgnoresSurroundingWhitespace(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(['forms', '0', 'name'], $helper->fieldPathSegments('  forms[0][name]  '));
+    }
+
+    public function testFieldPathSegmentsRejectsBlankValueThroughNormalization(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->fieldPathSegments('   ');
+    }
 }
