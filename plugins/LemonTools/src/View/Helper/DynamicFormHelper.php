@@ -36,4 +36,9 @@ class DynamicFormHelper extends Helper
 
         return array_values(array_filter(explode('.', $normalized), static fn (string $segment): bool => $segment !== ''));
     }
+
+    public function fieldDomId(string $field): string
+    {
+        return 'dynamic-form-' . implode('-', $this->fieldPathSegments($field));
+    }
 }

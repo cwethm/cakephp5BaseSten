@@ -131,4 +131,55 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->fieldPathSegments('   ');
     }
+
+    public function testFieldDomIdPreservesSingleSegment(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('dynamic-form-name', $helper->fieldDomId('name'));
+    }
+
+    public function testFieldDomIdSplitsDotNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('dynamic-form-forms-0-name', $helper->fieldDomId('forms.0.name'));
+    }
+
+    public function testFieldDomIdNormalizesBracketNotationBeforeJoining(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('dynamic-form-forms-0-name', $helper->fieldDomId('forms[0][name]'));
+    }
+
+    public function testFieldDomIdIgnoresSurroundingWhitespace(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('dynamic-form-forms-0-name', $helper->fieldDomId('  forms[0][name]  '));
+    }
+
+    public function testFieldDomIdRejectsBlankValue(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->fieldDomId('   ');
+    }
 }
