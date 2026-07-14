@@ -1,4 +1,4 @@
-# Copilot Prompts — DynamicFormHelper Next Queue
+# Copilot Prompts — DynamicFormHelper Follow-Up Queue
 
 Completed:
 
@@ -13,10 +13,10 @@ Completed:
 
 Recommended slices, in order:
 
-1. Orphan template cleanup for `templates/element/plugin/LemonTools/BUNOtthisnotmoremodal_form.php`.
-2. DynamicFormHelper second render method, only after orphan cleanup.
-3. Extract `hiddenControl` value stringification only when a second renderer needs it.
-4. Document `scripts/ui-smoke/run-full-workflow.sh` if not already documented.
+1. `16-orphan-dynamicform-template-cleanup.md`
+2. `17-dynamicformhelper-text-control.md`
+3. `18-dynamicformhelper-value-stringifier-extraction.md`
+4. `19-document-full-workflow-smoke-command.md`
 
 Run one prompt at a time.
 
