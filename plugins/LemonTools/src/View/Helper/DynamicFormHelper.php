@@ -48,7 +48,7 @@ class DynamicFormHelper extends Helper
         $this->normalizeFieldName($field);
 
         $id = $options['id'] ?? $this->fieldDomId($field);
-        $stringValue = $value === null ? '' : (is_scalar($value) ? (string)$value : (json_encode($value) ?: ''));
+        $stringValue = $this->stringifyValue($value);
 
         return sprintf(
             '<input type="hidden" name="%s" value="%s" id="%s">',
@@ -64,7 +64,7 @@ class DynamicFormHelper extends Helper
         $this->normalizeFieldName($field);
 
         $id = $options['id'] ?? $this->fieldDomId($field);
-        $stringValue = $value === null ? '' : (is_scalar($value) ? (string)$value : (json_encode($value) ?: ''));
+        $stringValue = $this->stringifyValue($value);
 
         $classAttribute = '';
         if (isset($options['class']) && $options['class'] !== '') {
@@ -78,5 +78,18 @@ class DynamicFormHelper extends Helper
             h((string)$id),
             $classAttribute,
         );
+    }
+
+    private function stringifyValue(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (is_scalar($value)) {
+            return (string)$value;
+        }
+
+        return json_encode($value) ?: '';
     }
 }

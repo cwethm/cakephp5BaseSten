@@ -372,6 +372,43 @@ class DynamicFormHelperContractTest extends TestCase
         $this->assertStringContainsString('value="&lt;Alice &amp; Bob&gt;"', $result);
     }
 
+    public function testTextControlStringifiesNullValueAsEmptyString(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('name', null);
+
+        $this->assertStringContainsString('value=""', $result);
+    }
+
+    public function testTextControlStringifiesScalarNonStringValues(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertStringContainsString('value="42"', $helper->textControl('count', 42));
+        $this->assertStringContainsString('value="3.5"', $helper->textControl('ratio', 3.5));
+        $this->assertStringContainsString('value="1"', $helper->textControl('active', true));
+        $this->assertStringContainsString('value=""', $helper->textControl('active', false));
+    }
+
+    public function testTextControlStringifiesNonScalarValuesAsJson(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('meta', ['key' => 'value']);
+
+        $this->assertStringContainsString('value="{&quot;key&quot;:&quot;value&quot;}"', $result);
+    }
+
     public function testTextControlRejectsBlankFieldName(): void
     {
         $view = new View();
