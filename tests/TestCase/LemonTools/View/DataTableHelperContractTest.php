@@ -73,6 +73,24 @@ class DataTableHelperContractTest extends TestCase
         $this->assertStringNotContainsString('alpha</td>', $html);
     }
 
+    public function testUnknownFormatterFallsBackToEscapedRawValueWithoutBreakingTableRendering(): void
+    {
+        $html = $this->helper->create($this->rows, [
+            'model' => 'LexicalEntries',
+            'dataTableName' => 'lexical_entries',
+            'columns' => [
+                'name' => [
+                    'label' => 'Name',
+                    'formatter' => 'not_registered',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString('alpha', $html);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+    }
+
     public function testEscapingPreventsRawScriptInjection(): void
     {
         $html = $this->helper->create($this->rows, [
