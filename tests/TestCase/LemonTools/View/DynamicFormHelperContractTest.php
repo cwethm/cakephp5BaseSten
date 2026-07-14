@@ -911,4 +911,38 @@ class DynamicFormHelperContractTest extends TestCase
         $this->assertStringContainsString('aria-describedby="dynamic-form-name-help"', $result);
         $this->assertStringContainsString('<div id="dynamic-form-name-help" class="form-text">Legal name</div>', $result);
     }
+
+    public function testTextFieldMarkupContract(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $minimal = $helper->textField('name', 'Alice');
+
+        $this->assertSame(
+            '<div class="mb-3">'
+                . '<label for="dynamic-form-name" class="form-label">Name</label>'
+                . '<input type="text" name="name" value="Alice" id="dynamic-form-name" class="form-control">'
+                . '</div>',
+            $minimal,
+        );
+
+        $full = $helper->textField('user_name', 'Alice <"Smith">', [
+            'help' => 'Your <legal> name',
+            'required' => true,
+        ]);
+
+        $this->assertSame(
+            '<div class="mb-3">'
+                . '<label for="dynamic-form-user_name" class="form-label">User name</label>'
+                . '<input type="text" name="user_name" value="Alice &lt;&quot;Smith&quot;&gt;"'
+                . ' id="dynamic-form-user_name" class="form-control"'
+                . ' aria-describedby="dynamic-form-user_name-help" required>'
+                . '<div id="dynamic-form-user_name-help" class="form-text">Your &lt;legal&gt; name</div>'
+                . '</div>',
+            $full,
+        );
+    }
 }
