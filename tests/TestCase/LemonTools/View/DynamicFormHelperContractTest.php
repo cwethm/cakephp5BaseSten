@@ -650,4 +650,103 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->textField('name', 'Alice', ['label' => '   ']);
     }
+
+    public function testSelectControlRendersBasicSelect(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('role', ['a' => 'Alpha', 'b' => 'Beta']);
+
+        $this->assertStringContainsString('<select name="role" id="dynamic-form-role" class="form-select">', $result);
+        $this->assertStringContainsString('</select>', $result);
+    }
+
+    public function testSelectControlRendersEscapedOptions(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('role', ['<a&b>' => '<Alpha & Beta>']);
+
+        $this->assertStringContainsString('<option value="&lt;a&amp;b&gt;">&lt;Alpha &amp; Beta&gt;</option>', $result);
+    }
+
+    public function testSelectControlMarksSelectedOption(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('role', ['a' => 'Alpha', 'b' => 'Beta'], 'b');
+
+        $this->assertStringContainsString('<option value="a">Alpha</option>', $result);
+        $this->assertStringContainsString('<option value="b" selected>Beta</option>', $result);
+    }
+
+    public function testSelectControlRendersBlankOptionWhenEmptyProvided(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $withEmpty = $helper->selectControl('role', ['a' => 'Alpha'], null, ['empty' => '-- select role --']);
+        $withoutEmpty = $helper->selectControl('role', ['a' => 'Alpha']);
+
+        $this->assertStringContainsString('<option value="">-- select role --</option>', $withEmpty);
+        $this->assertStringNotContainsString('value=""', $withoutEmpty);
+    }
+
+    public function testSelectControlPreservesBracketNotationForSubmittedName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('forms[0][role]', ['a' => 'Alpha']);
+
+        $this->assertStringContainsString('name="forms[0][role]"', $result);
+    }
+
+    public function testSelectControlUsesDeterministicDomIdByDefault(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('forms[0][role]', ['a' => 'Alpha']);
+
+        $this->assertStringContainsString('id="dynamic-form-forms-0-role"', $result);
+    }
+
+    public function testSelectControlAllowsIdOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->selectControl('role', ['a' => 'Alpha'], null, ['id' => 'custom-select-id']);
+
+        $this->assertStringContainsString('id="custom-select-id"', $result);
+    }
+
+    public function testSelectControlRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->selectControl('   ', ['a' => 'Alpha']);
+    }
 }

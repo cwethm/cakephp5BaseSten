@@ -138,6 +138,38 @@ class DynamicFormHelper extends Helper
         return sprintf('<div class="mb-3">%s%s%s</div>', $label, $input, $helpHtml);
     }
 
+    public function selectControl(string $field, array $choices, mixed $selected = null, array $options = []): string
+    {
+        $submittedField = trim($field);
+        $this->normalizeFieldName($field);
+
+        $id = $options['id'] ?? $this->fieldDomId($field);
+        $class = $options['class'] ?? 'form-select';
+
+        $optionsHtml = '';
+        if (isset($options['empty']) && $options['empty'] !== '') {
+            $optionsHtml .= sprintf('<option value="">%s</option>', h((string)$options['empty']));
+        }
+
+        foreach ($choices as $choiceValue => $choiceLabel) {
+            $isSelected = $selected !== null && (string)$choiceValue === (string)$selected;
+            $optionsHtml .= sprintf(
+                '<option value="%s"%s>%s</option>',
+                h((string)$choiceValue),
+                $isSelected ? ' selected' : '',
+                h((string)$choiceLabel),
+            );
+        }
+
+        return sprintf(
+            '<select name="%s" id="%s" class="%s">%s</select>',
+            h($submittedField),
+            h((string)$id),
+            h((string)$class),
+            $optionsHtml,
+        );
+    }
+
     private function stringifyValue(mixed $value): string
     {
         if ($value === null) {
