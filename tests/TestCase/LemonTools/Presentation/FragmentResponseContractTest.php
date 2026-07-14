@@ -12,6 +12,14 @@ use LemonTools\Presentation\FragmentSpec;
 
 class FragmentResponseContractTest extends TestCase
 {
+    public function testFragmentSpecRejectsBlankRequiredFields(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('FragmentSpec key, target, and mode must be non-empty strings.');
+
+        new FragmentSpec('   ', '#representation-modal-body', 'replace-inner', '<div></div>');
+    }
+
     public function testFragmentResponseToArrayIncludesRequiredEnvelopeFieldsWhenOptionalDataIsMissing(): void
     {
         $payload = new FragmentResponse(

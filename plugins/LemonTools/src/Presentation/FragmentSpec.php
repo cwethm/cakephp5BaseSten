@@ -14,6 +14,9 @@ final readonly class FragmentSpec
         public string $mode,
         public string $html,
     ) {
+        if (trim($this->key) === '' || trim($this->target) === '' || trim($this->mode) === '') {
+            throw new \InvalidArgumentException('FragmentSpec key, target, and mode must be non-empty strings.');
+        }
     }
 
     /**
