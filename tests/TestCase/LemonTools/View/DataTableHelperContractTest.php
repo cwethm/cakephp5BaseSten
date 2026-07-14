@@ -9,11 +9,6 @@ use Cake\TestSuite\TestCase;
 use Cake\View\View;
 use LemonTools\View\Helper\DataTableHelper;
 
-require_once __DIR__ . '/../../../../sten5-project-review-copy/plugins/LemonTools/src/View/Helper/Traits/ConfigTrait.php';
-require_once __DIR__ . '/../../../../sten5-project-review-copy/plugins/LemonTools/src/View/Helper/Trait/DataFormatterTrait.php';
-require_once __DIR__ . '/../../../../sten5-project-review-copy/plugins/LemonTools/src/View/Helper/RowRendererHelper.php';
-require_once __DIR__ . '/../../../../sten5-project-review-copy/plugins/LemonTools/src/View/Helper/DataTableHelper.php';
-
 class DataTableHelperContractTest extends TestCase
 {
     private DataTableHelper $helper;
