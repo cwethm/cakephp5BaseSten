@@ -91,6 +91,23 @@ class DataTableHelperContractTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
     }
 
+    public function testCallableFormatterExecutesAndHelperEscapesResult(): void
+    {
+        $html = $this->helper->create($this->rows, [
+            'model' => 'LexicalEntries',
+            'dataTableName' => 'lexical_entries',
+            'columns' => [
+                'name' => [
+                    'label' => 'Callable',
+                    'formatter' => static fn(EntityInterface $item): string => '<b>' . (string)$item->get('name') . '</b>',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString('&lt;b&gt;alpha&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>alpha</b>', $html);
+    }
+
     public function testEscapingPreventsRawScriptInjection(): void
     {
         $html = $this->helper->create($this->rows, [
