@@ -18,7 +18,7 @@ This repository currently contains three distinct DAM realities:
 - Significant direct JS/jQuery/UI coupling.
 - Direct shell-command invocation for metadata extraction.
 
-3. Transitional/review copy at sten5-project-review-copy/plugins/DigitalAssetManager:
+3. Transitional/review copy in the repository-root review-copy staging folder (`plugins/DigitalAssetManager` subtree):
 - Partial modernization attempts.
 - Additional helper/component/service experiments.
 - Not yet a canonical source of truth.

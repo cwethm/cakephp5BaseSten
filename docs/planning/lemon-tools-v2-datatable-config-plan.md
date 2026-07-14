@@ -502,7 +502,7 @@ Migrate existing templates one by one, in dependency order:
 2. `LexicalEntries/index.php` (most complete existing config file)
 3. `Forms/index.php`
 4. Remaining plugin index templates
-5. Remove `sten5-project-review-copy/` from repository after migration verified
+5. Remove the repository-root review-copy staging folder after migration is verified
 
 ---
 

@@ -909,7 +909,7 @@ There are no tests for `DynamicFormHelper`, `ModalController`, `DOMMutationBinde
 - `cd-accordion-menu` **CSS:** `CategoryTreeHelper` uses the class `cd-accordion-menu`. Is this from a third-party stylesheet, a local stylesheet, or a planned component?
 - **Backup files in source tree:** Multiple files prefixed with `~~bu-` and `~~~bu-` are committed to `webroot/js/` and plugin folders. These should be removed from the repository (or moved to a local scratch branch) to avoid confusion about which files are active.
 - **RDF graph files:** `webroot/rdf/lemon.rdf` and `lexinfo.ttl` are public-webroot files. Should these be accessible without authentication? If they contain proprietary schema information, they should be moved to a non-web-accessible path.
-- `sten5-project-review-copy` **directory:** A full project copy exists in the repository root. This is likely a development artifact and should be removed (or `.gitignore`d) to prevent it from being deployed to production.
+- review-copy staging **directory:** A full project copy exists in the repository root. This is likely a development artifact and should be removed (or `.gitignore`d) to prevent it from being deployed to production.
 - **Bootstrap version lock:** Bootstrap 5.3.2 is loaded from a local `plugins/` path, but the admin layout also loads Bootstrap Icons from a CDN. Is the intent to eliminate all CDN dependencies for offline/air-gapped deployments?
 
 ---
