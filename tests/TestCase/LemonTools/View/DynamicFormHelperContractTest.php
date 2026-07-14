@@ -419,4 +419,90 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->textControl('   ', 'value');
     }
+
+    public function testLabelForRendersBootstrapLabel(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->labelFor('name', 'Name');
+
+        $this->assertStringContainsString('<label', $result);
+        $this->assertStringContainsString('for="dynamic-form-name"', $result);
+        $this->assertStringContainsString('class="form-label"', $result);
+        $this->assertStringContainsString('>Name</label>', $result);
+    }
+
+    public function testLabelForUsesDeterministicDomIdForBracketNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->labelFor('forms[0][name]', 'Name');
+
+        $this->assertStringContainsString('for="dynamic-form-forms-0-name"', $result);
+    }
+
+    public function testLabelForEscapesLabelText(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->labelFor('name', '<Name & More>');
+
+        $this->assertStringContainsString('>&lt;Name &amp; More&gt;</label>', $result);
+    }
+
+    public function testLabelForAllowsForOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->labelFor('forms[0][name]', 'Name', ['for' => 'custom-target-id']);
+
+        $this->assertStringContainsString('for="custom-target-id"', $result);
+    }
+
+    public function testLabelForAllowsClassOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->labelFor('name', 'Name', ['class' => 'visually-hidden']);
+
+        $this->assertStringContainsString('class="visually-hidden"', $result);
+        $this->assertStringNotContainsString('form-label', $result);
+    }
+
+    public function testLabelForRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->labelFor('   ', 'Name');
+    }
+
+    public function testLabelForRejectsBlankLabelText(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->labelFor('name', '   ');
+    }
 }

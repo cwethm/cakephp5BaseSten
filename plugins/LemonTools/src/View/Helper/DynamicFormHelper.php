@@ -80,6 +80,26 @@ class DynamicFormHelper extends Helper
         );
     }
 
+    public function labelFor(string $field, string $text, array $options = []): string
+    {
+        $this->normalizeFieldName($field);
+
+        $labelText = trim($text);
+        if ($labelText === '') {
+            throw new InvalidArgumentException('Label text cannot be blank.');
+        }
+
+        $for = $options['for'] ?? $this->fieldDomId($field);
+        $class = $options['class'] ?? 'form-label';
+
+        return sprintf(
+            '<label for="%s" class="%s">%s</label>',
+            h((string)$for),
+            h((string)$class),
+            h($labelText),
+        );
+    }
+
     private function stringifyValue(mixed $value): string
     {
         if ($value === null) {
