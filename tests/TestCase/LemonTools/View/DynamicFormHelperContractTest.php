@@ -651,6 +651,39 @@ class DynamicFormHelperContractTest extends TestCase
         $helper->textField('name', 'Alice', ['label' => '   ']);
     }
 
+    public function testTextFieldLabelForAlwaysMatchesInputId(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        foreach (['name', 'forms[0][name]', 'order_index'] as $field) {
+            $result = $helper->textField($field, 'value');
+
+            $this->assertSame(1, preg_match('/<label for="([^"]+)"/', $result, $forMatch));
+            $this->assertSame(1, preg_match('/<input [^>]*id="([^"]+)"/', $result, $idMatch));
+            $this->assertSame($forMatch[1], $idMatch[1]);
+        }
+    }
+
+    public function testTextFieldIdOverrideAppliesToHelpIdAndAriaDescribedby(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice', [
+            'id' => 'custom-field-id',
+            'help' => 'Helpful hint',
+        ]);
+
+        $this->assertStringContainsString('id="custom-field-id-help"', $result);
+        $this->assertStringContainsString('aria-describedby="custom-field-id-help"', $result);
+        $this->assertStringNotContainsString('dynamic-form-name-help', $result);
+    }
+
     public function testSelectControlRendersBasicSelect(): void
     {
         $view = new View();

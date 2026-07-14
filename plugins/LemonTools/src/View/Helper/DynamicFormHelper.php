@@ -128,7 +128,7 @@ class DynamicFormHelper extends Helper
         $helpHtml = '';
         $helpText = isset($options['help']) ? trim((string)$options['help']) : '';
         if ($helpText !== '') {
-            $helpId = $this->fieldDomId($field) . '-help';
+            $helpId = (string)$domId . '-help';
             $inputOptions['aria-describedby'] = $helpId;
             $helpHtml = sprintf('<div id="%s" class="form-text">%s</div>', h($helpId), h($helpText));
         }
