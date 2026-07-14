@@ -889,4 +889,26 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->checkboxControl('   ');
     }
+
+    public function testViewContextCanaryRendersTextFieldThroughRegisteredHelper(): void
+    {
+        $view = new View();
+        $view->loadHelper('LemonTools.DynamicForm');
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->DynamicForm;
+
+        $this->assertInstanceOf(DynamicFormHelper::class, $helper);
+        $this->assertSame($helper, $view->helpers()->get('DynamicForm'));
+        $this->assertSame($view, $helper->getView());
+
+        $result = $helper->textField('name', 'Alice', ['help' => 'Legal name']);
+
+        $this->assertStringContainsString('<div class="mb-3">', $result);
+        $this->assertStringContainsString('<label for="dynamic-form-name" class="form-label">Name</label>', $result);
+        $this->assertStringContainsString('class="form-control"', $result);
+        $this->assertStringContainsString('value="Alice"', $result);
+        $this->assertStringContainsString('aria-describedby="dynamic-form-name-help"', $result);
+        $this->assertStringContainsString('<div id="dynamic-form-name-help" class="form-text">Legal name</div>', $result);
+    }
 }
