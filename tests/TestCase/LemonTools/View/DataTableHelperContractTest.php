@@ -55,6 +55,24 @@ class DataTableHelperContractTest extends TestCase
         $this->assertStringContainsString('custom:alpha', $html);
     }
 
+    public function testFormatterLookupSupportsRegisteredTruncateFormatter(): void
+    {
+        $html = $this->helper->create($this->rows, [
+            'model' => 'LexicalEntries',
+            'dataTableName' => 'lexical_entries',
+            'columns' => [
+                'name' => [
+                    'label' => 'Name',
+                    'formatter' => 'truncate',
+                    'options' => ['length' => 3],
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString('alp...', $html);
+        $this->assertStringNotContainsString('alpha</td>', $html);
+    }
+
     public function testEscapingPreventsRawScriptInjection(): void
     {
         $html = $this->helper->create($this->rows, [
