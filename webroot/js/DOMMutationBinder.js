@@ -119,7 +119,7 @@ class DOMMutationBinder {
         const ctx = {
           id: rowId,
           model: button.dataset.model || '',
-          context: button.dataset.context || button.dataset.contextDomain || ''
+          context: button.dataset.context || button.dataset.contextDomain || button.dataset.context_domain || ''
         };
         const url = DOMMutationBinder.resolveUrlTemplate(rawUrl, ctx);
 
@@ -336,7 +336,7 @@ static resolveModalTriggerRequest(el, options = {}) {
   }
 
   const canonicalContext = el?.dataset?.context || '';
-  const legacyContext = el?.dataset?.contextDomain || '';
+  const legacyContext = el?.dataset?.contextDomain || el?.dataset?.context_domain || '';
   if (!canonicalContext && legacyContext) {
     this.warnCompatibilityOnce(
       'legacy-attr:data-context-domain',

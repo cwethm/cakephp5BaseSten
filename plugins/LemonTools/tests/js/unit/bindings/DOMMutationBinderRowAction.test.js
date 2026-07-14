@@ -6,6 +6,7 @@ describe('DOMMutationBinder compatibility aliases', () => {
   let previousConfirm;
   let previousWarn;
   let previousModalBinding;
+  let modalLoadSpy;
 
   beforeEach(async () => {
     previousFetch = globalThis.fetch;
@@ -23,11 +24,14 @@ describe('DOMMutationBinder compatibility aliases', () => {
 
     globalThis.confirm = vi.fn(() => false);
     console.warn = vi.fn();
+    modalLoadSpy = vi.fn((_url, _mode, callback) => {
+      callback({ modal: [] });
+    });
 
     window.ModalBinding = class {
       constructor() {}
-      loadModalContent(_url, _mode, callback) {
-        callback({ modal: [] });
+      loadModalContent(url, mode, callback) {
+        modalLoadSpy(url, mode, callback);
       }
       handleModalTrigger(e) {
         if (e && typeof e.preventDefault === 'function') {
@@ -170,5 +174,34 @@ describe('DOMMutationBinder compatibility aliases', () => {
     expect(warningMessages).toContain(
       '[LemonTools compatibility] Legacy data-context-domain alias is in use; prefer data-context.',
     );
+  });
+
+  test('legacy data-context_domain alias maps to canonical context for add-row modal URL resolution', async () => {
+    document.body.innerHTML = `
+      <div id="dynamicModal"><div id="dynamicModalBody"></div></div>
+      <table>
+        <tbody>
+          <tr id="row-42" data-row-id="42">
+            <td>
+              <button
+                id="legacy-add-row-underscore"
+                data-datatable-add-row="true"
+                data-modal-url="/language-dictionary/forms/:id/edit"
+                data-context_domain="lemon:LexicalEntry"
+              >Add</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+
+    document.querySelector('#legacy-add-row-underscore').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+
+    expect(modalLoadSpy).toHaveBeenCalledTimes(1);
+    expect(modalLoadSpy.mock.calls[0][0]).toBe('/language-dictionary/forms/42/edit/lemon%3ALexicalEntry');
   });
 });

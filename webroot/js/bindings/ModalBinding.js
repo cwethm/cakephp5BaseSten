@@ -41,7 +41,7 @@
         return canonical;
       }
 
-      const legacy = String(trigger?.dataset?.contextDomain || '').trim();
+      const legacy = String(trigger?.dataset?.contextDomain || trigger?.dataset?.context_domain || '').trim();
       if (legacy !== '') {
         this.emitCompatibilityWarning(
           'legacy-attr:data-context-domain',
