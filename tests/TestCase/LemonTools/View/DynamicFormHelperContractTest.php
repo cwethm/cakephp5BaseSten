@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Test\TestCase\LemonTools\View;
 
+use InvalidArgumentException;
 use Cake\TestSuite\TestCase;
 use Cake\View\View;
 use LemonTools\View\Helper\DynamicFormHelper;
@@ -26,5 +27,57 @@ class DynamicFormHelperContractTest extends TestCase
         $helper = $view->loadHelper('LemonTools.DynamicForm');
 
         $this->assertTrue($helper->isAvailable());
+    }
+
+    public function testNormalizeFieldNamePreservesSimpleNames(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('name', $helper->normalizeFieldName('name'));
+    }
+
+    public function testNormalizeFieldNamePreservesDotNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('forms.0.name', $helper->normalizeFieldName('forms.0.name'));
+    }
+
+    public function testNormalizeFieldNameConvertsBracketNotationToDotNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('forms.0.name', $helper->normalizeFieldName('forms[0][name]'));
+        $this->assertSame('translations.2.text', $helper->normalizeFieldName('translations[2][text]'));
+    }
+
+    public function testNormalizeFieldNameTrimsWhitespace(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame('forms.0.name', $helper->normalizeFieldName('  forms[0][name]  '));
+    }
+
+    public function testNormalizeFieldNameRejectsBlankValue(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->normalizeFieldName('   ');
     }
 }

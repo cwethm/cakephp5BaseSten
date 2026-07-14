@@ -4,11 +4,29 @@ declare(strict_types=1);
 namespace LemonTools\View\Helper;
 
 use Cake\View\Helper;
+use InvalidArgumentException;
 
 class DynamicFormHelper extends Helper
 {
     public function isAvailable(): bool
     {
         return true;
+    }
+
+    public function normalizeFieldName(string $field): string
+    {
+        $normalized = trim($field);
+        if ($normalized === '') {
+            throw new InvalidArgumentException('Field name cannot be blank.');
+        }
+
+        if (strpos($normalized, '[') === false) {
+            return $normalized;
+        }
+
+        $normalized = preg_replace('/\]/', '', $normalized);
+        $normalized = preg_replace('/\[/', '.', $normalized);
+
+        return $normalized ?? trim($field);
     }
 }
