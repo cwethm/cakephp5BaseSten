@@ -293,4 +293,93 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->hiddenControl('   ', 'value');
     }
+
+    public function testTextControlRendersBasicTextInput(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('name', 'Alice');
+
+        $this->assertStringContainsString('<input', $result);
+        $this->assertStringContainsString('type="text"', $result);
+        $this->assertStringContainsString('name="name"', $result);
+        $this->assertStringContainsString('id="dynamic-form-name"', $result);
+        $this->assertStringContainsString('value="Alice"', $result);
+    }
+
+    public function testTextControlPreservesBracketNotationForSubmittedName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('forms[0][name]', 'Root');
+
+        $this->assertStringContainsString('name="forms[0][name]"', $result);
+    }
+
+    public function testTextControlUsesDeterministicDomIdByDefault(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('forms[0][name]', 'Root');
+
+        $this->assertStringContainsString('id="dynamic-form-forms-0-name"', $result);
+    }
+
+    public function testTextControlAllowsIdOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('forms[0][name]', 'Root', ['id' => 'custom-text-id']);
+
+        $this->assertStringContainsString('id="custom-text-id"', $result);
+    }
+
+    public function testTextControlRendersClassOptionWhenProvided(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $withClass = $helper->textControl('name', 'Alice', ['class' => 'form-control']);
+        $withoutClass = $helper->textControl('name', 'Alice');
+
+        $this->assertStringContainsString('class="form-control"', $withClass);
+        $this->assertStringNotContainsString('class=', $withoutClass);
+    }
+
+    public function testTextControlEscapesValue(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textControl('name', '<Alice & Bob>');
+
+        $this->assertStringContainsString('value="&lt;Alice &amp; Bob&gt;"', $result);
+    }
+
+    public function testTextControlRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->textControl('   ', 'value');
+    }
 }

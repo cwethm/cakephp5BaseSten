@@ -57,4 +57,26 @@ class DynamicFormHelper extends Helper
             h((string)$id),
         );
     }
+
+    public function textControl(string $field, mixed $value = '', array $options = []): string
+    {
+        $submittedField = trim($field);
+        $this->normalizeFieldName($field);
+
+        $id = $options['id'] ?? $this->fieldDomId($field);
+        $stringValue = $value === null ? '' : (is_scalar($value) ? (string)$value : (json_encode($value) ?: ''));
+
+        $classAttribute = '';
+        if (isset($options['class']) && $options['class'] !== '') {
+            $classAttribute = sprintf(' class="%s"', h((string)$options['class']));
+        }
+
+        return sprintf(
+            '<input type="text" name="%s" value="%s" id="%s"%s>',
+            h($submittedField),
+            h($stringValue),
+            h((string)$id),
+            $classAttribute,
+        );
+    }
 }
