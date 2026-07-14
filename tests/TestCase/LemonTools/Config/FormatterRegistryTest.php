@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Test\TestCase\LemonTools\Config;
 
 use Cake\TestSuite\TestCase;
+use InvalidArgumentException;
 use LemonTools\Config\FormatterRegistry;
 
 class FormatterRegistryTest extends TestCase
@@ -26,5 +27,15 @@ class FormatterRegistryTest extends TestCase
                 sprintf('Formatter "%s" should default to non-safe output.', $name)
             );
         }
+    }
+
+    public function testFormatRejectsUnknownFormatterName(): void
+    {
+        $registry = new FormatterRegistry();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown formatter "not_registered".');
+
+        $registry->format('not_registered', 'value');
     }
 }
