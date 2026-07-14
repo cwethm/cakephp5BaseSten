@@ -71,12 +71,21 @@ class DynamicFormHelper extends Helper
             $classAttribute = sprintf(' class="%s"', h((string)$options['class']));
         }
 
+        $ariaAttribute = '';
+        if (isset($options['aria-describedby']) && $options['aria-describedby'] !== '') {
+            $ariaAttribute = sprintf(' aria-describedby="%s"', h((string)$options['aria-describedby']));
+        }
+
+        $requiredAttribute = !empty($options['required']) ? ' required' : '';
+
         return sprintf(
-            '<input type="text" name="%s" value="%s" id="%s"%s>',
+            '<input type="text" name="%s" value="%s" id="%s"%s%s%s>',
             h($submittedField),
             h($stringValue),
             h((string)$id),
             $classAttribute,
+            $ariaAttribute,
+            $requiredAttribute,
         );
     }
 
@@ -98,6 +107,35 @@ class DynamicFormHelper extends Helper
             h((string)$class),
             h($labelText),
         );
+    }
+
+    public function textField(string $field, mixed $value = '', array $options = []): string
+    {
+        $segments = $this->fieldPathSegments($field);
+        $domId = $options['id'] ?? $this->fieldDomId($field);
+
+        $labelText = $options['label'] ?? ucfirst(str_replace('_', ' ', (string)end($segments)));
+        $label = $this->labelFor($field, $labelText, ['for' => $domId]);
+
+        $inputOptions = [
+            'id' => $domId,
+            'class' => $options['class'] ?? 'form-control',
+        ];
+        if (!empty($options['required'])) {
+            $inputOptions['required'] = true;
+        }
+
+        $helpHtml = '';
+        $helpText = isset($options['help']) ? trim((string)$options['help']) : '';
+        if ($helpText !== '') {
+            $helpId = $this->fieldDomId($field) . '-help';
+            $inputOptions['aria-describedby'] = $helpId;
+            $helpHtml = sprintf('<div id="%s" class="form-text">%s</div>', h($helpId), h($helpText));
+        }
+
+        $input = $this->textControl($field, $value, $inputOptions);
+
+        return sprintf('<div class="mb-3">%s%s%s</div>', $label, $input, $helpHtml);
     }
 
     private function stringifyValue(mixed $value): string

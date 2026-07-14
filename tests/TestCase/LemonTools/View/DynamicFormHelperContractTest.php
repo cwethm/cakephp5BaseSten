@@ -505,4 +505,149 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->labelFor('name', '   ');
     }
+
+    public function testTextFieldRendersBootstrapFieldGroup(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice');
+
+        $this->assertStringContainsString('<div class="mb-3">', $result);
+        $this->assertStringContainsString('for="dynamic-form-name"', $result);
+        $this->assertStringContainsString('class="form-label"', $result);
+        $this->assertStringContainsString('name="name"', $result);
+        $this->assertStringContainsString('id="dynamic-form-name"', $result);
+        $this->assertStringContainsString('value="Alice"', $result);
+        $this->assertStringContainsString('class="form-control"', $result);
+    }
+
+    public function testTextFieldUsesDeterministicIdsForBracketNotation(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('forms[0][name]', 'Root');
+
+        $this->assertStringContainsString('for="dynamic-form-forms-0-name"', $result);
+        $this->assertStringContainsString('id="dynamic-form-forms-0-name"', $result);
+        $this->assertStringContainsString('name="forms[0][name]"', $result);
+    }
+
+    public function testTextFieldDefaultsLabelFromLastSegment(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertStringContainsString('>Name</label>', $helper->textField('forms[0][name]', 'Root'));
+        $this->assertStringContainsString('>Order index</label>', $helper->textField('order_index', '3'));
+    }
+
+    public function testTextFieldAllowsExplicitLabel(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice', ['label' => 'Full Name']);
+
+        $this->assertStringContainsString('>Full Name</label>', $result);
+    }
+
+    public function testTextFieldEscapesExplicitLabel(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice', ['label' => '<Name & More>']);
+
+        $this->assertStringContainsString('>&lt;Name &amp; More&gt;</label>', $result);
+    }
+
+    public function testTextFieldAppliesIdOverrideToLabelForAndInputId(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice', ['id' => 'custom-field-id']);
+
+        $this->assertStringContainsString('for="custom-field-id"', $result);
+        $this->assertStringContainsString('id="custom-field-id"', $result);
+        $this->assertStringNotContainsString('dynamic-form-name', $result);
+    }
+
+    public function testTextFieldRendersHelpTextWithDeterministicIdAndAria(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice', ['help' => 'Use your <legal> name & surname']);
+
+        $this->assertStringContainsString('id="dynamic-form-name-help"', $result);
+        $this->assertStringContainsString('class="form-text"', $result);
+        $this->assertStringContainsString('Use your &lt;legal&gt; name &amp; surname', $result);
+        $this->assertStringContainsString('aria-describedby="dynamic-form-name-help"', $result);
+    }
+
+    public function testTextFieldOmitsHelpAndAriaWhenNoHelpProvided(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->textField('name', 'Alice');
+
+        $this->assertStringNotContainsString('form-text', $result);
+        $this->assertStringNotContainsString('aria-describedby', $result);
+    }
+
+    public function testTextFieldAddsRequiredAttributeWhenRequested(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $withRequired = $helper->textField('name', 'Alice', ['required' => true]);
+        $withoutRequired = $helper->textField('name', 'Alice');
+
+        $this->assertStringContainsString(' required', $withRequired);
+        $this->assertStringNotContainsString(' required', $withoutRequired);
+    }
+
+    public function testTextFieldRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->textField('   ', 'value');
+    }
+
+    public function testTextFieldRejectsBlankExplicitLabel(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->textField('name', 'Alice', ['label' => '   ']);
+    }
 }
