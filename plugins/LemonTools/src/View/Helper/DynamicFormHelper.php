@@ -41,4 +41,20 @@ class DynamicFormHelper extends Helper
     {
         return 'dynamic-form-' . implode('-', $this->fieldPathSegments($field));
     }
+
+    public function hiddenControl(string $field, mixed $value, array $options = []): string
+    {
+        $submittedField = trim($field);
+        $this->normalizeFieldName($field);
+
+        $id = $options['id'] ?? $this->fieldDomId($field);
+        $stringValue = $value === null ? '' : (is_scalar($value) ? (string)$value : (json_encode($value) ?: ''));
+
+        return sprintf(
+            '<input type="hidden" name="%s" value="%s" id="%s">',
+            h($submittedField),
+            h($stringValue),
+            h((string)$id),
+        );
+    }
 }

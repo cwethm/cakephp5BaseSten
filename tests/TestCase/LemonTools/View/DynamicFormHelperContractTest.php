@@ -182,4 +182,78 @@ class DynamicFormHelperContractTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $helper->fieldDomId('   ');
     }
+
+    public function testHiddenControlRendersBasicHiddenInput(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->hiddenControl('name', 'Alice');
+
+        $this->assertStringContainsString('<input', $result);
+        $this->assertStringContainsString('type="hidden"', $result);
+        $this->assertStringContainsString('name="name"', $result);
+        $this->assertStringContainsString('value="Alice"', $result);
+    }
+
+    public function testHiddenControlPreservesBracketNotationForSubmittedName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->hiddenControl('forms[0][name]', 'Root');
+
+        $this->assertStringContainsString('name="forms[0][name]"', $result);
+    }
+
+    public function testHiddenControlUsesDeterministicDomIdByDefault(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->hiddenControl('forms[0][name]', 'Root');
+
+        $this->assertStringContainsString('id="dynamic-form-forms-0-name"', $result);
+    }
+
+    public function testHiddenControlAllowsIdOverride(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->hiddenControl('forms[0][name]', 'Root', ['id' => 'custom-hidden-id']);
+
+        $this->assertStringContainsString('id="custom-hidden-id"', $result);
+    }
+
+    public function testHiddenControlEscapesValue(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $result = $helper->hiddenControl('name', '<Alice & Bob>');
+
+        $this->assertStringContainsString('value="&lt;Alice &amp; Bob&gt;"', $result);
+    }
+
+    public function testHiddenControlRejectsBlankFieldName(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->hiddenControl('   ', 'value');
+    }
 }
