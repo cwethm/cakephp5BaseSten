@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Copyright 2010 - 2017, Cake Development Corporation (https://www.cakedc.com)
  *
@@ -44,9 +46,11 @@ class UserHelper extends Helper
      */
     public function logout(?string $message = null, array $options = []): string
     {
-        return $this->AuthLink->link(empty($message) ? __d('Usermgmt/Users', 'Logout') : $message, [
-            'plugin' => 'Usermgmt/Users', 'controller' => 'Users', 'action' => 'logout'
-        ], $options);
+        return $this->AuthLink->link(
+            empty($message) ? __d('Usermgmt/Users', 'Logout') : $message,
+            ['plugin' => 'Usermgmt/Users', 'controller' => 'Users', 'action' => 'logout'],
+            $options,
+        );
     }
 
     /**
@@ -61,8 +65,9 @@ class UserHelper extends Helper
             return null;
         }
 
-        $profileUrl = "/myprofile";
-        $label = __d('Usermgmt/Users', '{0}', $this->AuthLink->link($this->getView()->getRequest()->getSession()->read('Auth.User.first_name') ?: $this->getView()->getRequest()->getSession()->read('Auth.User.username'), $profileUrl));
+        $session = $this->getView()->getRequest()->getSession();
+        $name = $session->read('Auth.User.first_name') ?: $session->read('Auth.User.username');
+        $label = __d('Usermgmt/Users', '{0}', $this->AuthLink->link($name, '/myprofile'));
 
         return $this->Html->tag('span', $label, ['class' => 'welcome']);
     }

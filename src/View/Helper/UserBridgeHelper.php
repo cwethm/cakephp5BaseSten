@@ -1,5 +1,7 @@
 <?php
-/* src/View/Helper/UserHelper.php (using other users helpers) */
+declare(strict_types=1);
+
+/* src/View/Helper/UserBridgeHelper.php (using other plugin's helpers) */
 
 namespace App\View\Helper;
 

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Copyright 2010 - 2017, Cake Development Corporation (https://www.cakedc.com)
  *
@@ -42,8 +44,6 @@ class AuthLinkHelper extends HtmlHelper
         $countedelements = count($temparr);
 
         switch ($countedelements) {
-            case 0:
-                return false;
             case 4:
                 $newarr['moreparams'] = $temparr[3];
             // no break
@@ -74,7 +74,7 @@ class AuthLinkHelper extends HtmlHelper
      * 'allowed' to manage if the link should be displayed, default is null to check isAuthorized
      * @return string
      */
-    public function link($title, $url = null, array $options = []): string
+    public function link(string $title, string|array|null $url = null, array $options = []): string
     {
         $linkOptions = $options;
         unset($linkOptions['before'], $linkOptions['after'], $linkOptions['allowed']);
