@@ -1,19 +1,19 @@
 <?php
-declare(strict_types=1);
-
-/* src/View/Helper/UserBridgeHelper.php (using other plugin's helpers) */
+/* src/View/Helper/UserHelper.php (using other users helpers) */
 
 namespace App\View\Helper;
 
 use Cake\View\Helper;
 
-/**
- * @extends Helper<\Cake\View\View>
- */
 class UserBridgeHelper extends Helper
 {
-    /**
-     * @var array<string>
-     */
-    public array $helpers = ['Usermgmt.UserAuth'];
+    public $helpers = ['Usermgmt.UserAuth', , 'CakeDC/Users.AuthLink'];
+ 	
+ 	public function initialize()
+    {
+        parent::initialize();
+        if ( !EMPTY($this->Plugins('CakeDC/Users')) ) {
+            $this->loadHelper('CakeDC/Users.User');
+        }
+    }
 }
