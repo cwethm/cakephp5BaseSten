@@ -5,15 +5,13 @@ namespace App\View\Helper;
 
 use Cake\View\Helper;
 
+/**
+ * @extends Helper<\Cake\View\View>
+ */
 class UserBridgeHelper extends Helper
 {
-    public $helpers = ['Usermgmt.UserAuth', , 'CakeDC/Users.AuthLink'];
- 	
- 	public function initialize()
-    {
-        parent::initialize();
-        if ( !EMPTY($this->Plugins('CakeDC/Users')) ) {
-            $this->loadHelper('CakeDC/Users.User');
-        }
-    }
+    /**
+     * @var array<string>
+     */
+    public array $helpers = ['Usermgmt.UserAuth'];
 }

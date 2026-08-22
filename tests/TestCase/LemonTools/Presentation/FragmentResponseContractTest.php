@@ -6,6 +6,7 @@ namespace App\Test\TestCase\LemonTools\Presentation;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\TestSuite\TestCase;
+use InvalidArgumentException;
 use LemonTools\Presentation\FragmentResponse;
 use LemonTools\Presentation\FragmentResponseComposer;
 use LemonTools\Presentation\FragmentSpec;
@@ -14,7 +15,7 @@ class FragmentResponseContractTest extends TestCase
 {
     public function testFragmentSpecRejectsBlankRequiredFields(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('FragmentSpec key, target, and mode must be non-empty strings.');
 
         new FragmentSpec('   ', '#representation-modal-body', 'replace-inner', '<div></div>');
