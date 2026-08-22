@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace App\Test\TestCase\LemonTools\View;
 
+use InvalidArgumentException;
 use Cake\TestSuite\TestCase;
 use Cake\View\View;
-use InvalidArgumentException;
 use LemonTools\View\Helper\DynamicFormHelper;
 
 class DynamicFormHelperContractTest extends TestCase

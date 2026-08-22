@@ -24,7 +24,7 @@ class FormatterRegistryTest extends TestCase
         foreach ($registry->list() as $name) {
             $this->assertFalse(
                 $registry->isSafeHtml($name),
-                sprintf('Formatter "%s" should default to non-safe output.', $name),
+                sprintf('Formatter "%s" should default to non-safe output.', $name)
             );
         }
     }

@@ -5,7 +5,6 @@ namespace App\Test\TestCase\LemonTools\Config;
 
 use Cake\TestSuite\TestCase;
 use InvalidArgumentException;
-use LemonTools\Config\CompatibilityLayer;
 use LemonTools\Config\ConfigValidator;
 
 class ConfigValidatorTest extends TestCase
@@ -164,7 +163,7 @@ class ConfigValidatorTest extends TestCase
 
     public function testValidateAndNormalizeAcceptsCompatibilityAliasesAfterLayerNormalization(): void
     {
-        $layer = new CompatibilityLayer();
+        $layer = new \LemonTools\Config\CompatibilityLayer();
         $validator = new ConfigValidator();
 
         $input = [

@@ -7,16 +7,13 @@ use Cake\Datasource\EntityInterface;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Cake\View\View;
-use DateTimeImmutable;
 use LemonTools\View\Helper\DataTableHelper;
 
 class DataTableHelperContractTest extends TestCase
 {
     private DataTableHelper $helper;
 
-    /**
-     * @var list<\Cake\ORM\Entity>
-     */
+    /** @var list<\Cake\ORM\Entity> */
     private array $rows;
 
     public function setUp(): void
@@ -31,8 +28,8 @@ class DataTableHelperContractTest extends TestCase
         };
 
         $this->rows = [
-            new Entity(['id' => 1, 'name' => 'alpha', 'created' => new DateTimeImmutable('2026-01-02')]),
-            new Entity(['id' => 2, 'name' => '<script>alert(1)</script>', 'created' => new DateTimeImmutable('2026-01-03')]),
+            new Entity(['id' => 1, 'name' => 'alpha', 'created' => new \DateTimeImmutable('2026-01-02')]),
+            new Entity(['id' => 2, 'name' => '<script>alert(1)</script>', 'created' => new \DateTimeImmutable('2026-01-03')]),
         ];
     }
 
