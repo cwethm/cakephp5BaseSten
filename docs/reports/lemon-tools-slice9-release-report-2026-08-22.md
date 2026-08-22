@@ -305,7 +305,7 @@ the command is not a test-counting runner or did not emit a duration.
 | Automated browser | none configured | 0 | untested | — | NOT CONFIGURED |
 | PHPCS | `vendor/bin/phpcs plugins/LemonTools plugins/LanguageDictionary` | 75 files reported | 105 errors / 171 warnings | 1.49s | FAIL |
 | PHPStan | `vendor/bin/phpstan analyse plugins/LemonTools/src plugins/LanguageDictionary/src` | level 8 | 56 errors | not emitted | FAIL |
-| GitHub Actions PHP 8.5 highest | `vendor/bin/phpunit` | 161 / 464 | 5 / 0 / 0 | 0.228s | FAIL |
+| GitHub Actions PHP 8.5 highest | `vendor/bin/phpunit` | 161 / 464 | 5 / 0 / 0 | 0.142s | FAIL |
 | GitHub Actions PHP 8.2 lowest | Composer lowest install, then PHPUnit | bootstrap only | `Migrations\BaseMigration` not found | — | FAIL |
 | GitHub Actions static analysis | Composer install, PHPCS, PHPStan | PHPCS skipped; global PHPStan could not bootstrap | dependency install error | — | FAIL |
 
@@ -338,7 +338,8 @@ PHPStan's 56 findings include:
 
 ### GitHub Actions evidence
 
-PR #42 ran the repository's existing matrix after publication:
+GitHub Actions run `32568251090` tested PR #42 at
+`d2a2d83ceaf9e067ca919287d0e329af8ce91c75`:
 
 - PHP 8.2 `lowest` resolves compatible lowest dependencies, but PHPUnit stops
   in `tests/bootstrap.php` because a migration extending
@@ -351,11 +352,16 @@ PR #42 ran the repository's existing matrix after publication:
   `PagesControllerTest` failures. The common cause is an unprovisioned
   `user_settings` table in the SQLite test database, producing HTTP 500
   responses instead of the expected page/error/CSRF responses.
+- `.github/workflows/ci.yml` declares PHP 8.5 `highest` twice, so the run has
+  two byte-identical failing 8.5 jobs. The report table records one result
+  because both jobs execute the same command and fail identically.
 
 This pull request does not change Composer requirements/lock data, workflows,
 PHP application/test code, or database schemas. Its `package.json` change is
 not used by these PHP-only jobs. The failures are therefore not attributable
-to the PR diff, although the base branch was not independently rerun.
+to the PR diff. The base branch was not independently rerun: this workflow
+does not run on pushes to `main`, and only exposes manual or pull-request
+execution for that branch.
 
 ## HTTP smoke evidence
 
@@ -505,7 +511,9 @@ they require a separate dependency audit rather than an automatic upgrade.
 - the PHP 8.2 `lowest` migration bootstrap is incompatible with the resolved
   lowest dependency set;
 - the PHP 8.2 coding-standard job is incompatible with the committed dependency
-  lock.
+  lock;
+- the duplicated PHP 8.5 `highest` matrix row wastes CI capacity and may
+  represent a lost intended compatibility row.
 
 ## Required adjustments before rerunning Slice 9
 
@@ -526,7 +534,9 @@ they require a separate dependency audit rather than an automatic upgrade.
 9. Repair the PHP 8.2 `lowest` migration bootstrap, align the coding-standard
    PHP version with the committed lock, and provision the Usermgmt schema in
    the CI test database.
-10. Rerun every Slice 9 command and replace this decision only when every
+10. Remove the duplicated PHP 8.5 matrix row or restore the intended distinct
+    compatibility row.
+11. Rerun every Slice 9 command and replace this decision only when every
    blocking gate passes.
 
 ## Final decision
