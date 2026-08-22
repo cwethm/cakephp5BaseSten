@@ -1,47 +1,69 @@
-# Copilot Prompts — DynamicFormHelper Follow-Up Queue
+# Copilot Prompt Status and Queue
 
-## Completed queue (active history)
+This file is the authoritative prompt ledger for LemonTools and
+DynamicFormHelper follow-up work.
 
-1. `10-dynamicformhelper-field-path-segments.md` — done (`bcfdf457`)
-2. `11-dynamicformhelper-field-dom-id.md` — done (`0349e49e`)
-3. `12-dynamicformhelper-render-boundary-discovery.md` — done (discovery only)
-4. `13-dynamicformhelper-hidden-control.md` — done (`40ad26c1`)
-5. `14-full-workflow-include-editor-workflows.md` — done (`6dcda62d`)
-6. `15-dynamicformhelper-active-responsibility-audit.md` — done (`65fd0996`)
-7. `16-orphan-dynamicform-template-cleanup.md` — done (`7055334c`)
-8. `17-dynamicformhelper-text-control.md` — done (`e90e1dca`)
-9. `18-dynamicformhelper-value-stringifier-extraction.md` — done (`72d490a5`)
-10. `19-document-full-workflow-smoke-command.md` — done (`179f2f09`)
-11. `21-dynamicformhelper-label-for.md` — done (`30f2e5ff`)
-12. `22-dynamicformhelper-select-control.md` — done (`cbb7c7a1`)
-13. `23-dynamicformhelper-checkbox-control.md` — done (`caaeddee`)
-14. `24-dynamicformhelper-a11y-help-required.md` — done (`de500a51`)
-15. `25-dynamicformhelper-view-context-canary.md` — done (`0f7d82c9`)
-16. `26-dynamicformhelper-markup-contract.md` — done (`302a398c`)
-17. `27-dynamicformhelper-ux-docs.md` — done (`9862284e`)
-18. `28b-admin-template.md` — done (audit result captured in follow-up prompts)
-19. `29-delete-orphan-admin.md` — done (`1d326aba`)
-20. `30-delete.md` — done (queue reconciled and canary path bootstrapped)
-21. `28a-dynamic-form-helper-live-template.md` — done (selected canary path recorded)
-22. `28-dynamuichelper-live.md` — done (live canary template verified; added selectControl increment)
+Read and follow docs/COPILOT_ENGINEERING_PROTOCOL.md before running any prompt.
+Run one prompt at a time and stop after its commit and final report.
 
-## Current state
+## Completed foundation prompts
 
-- Prompt `30-delete.md` has been reconciled and completed.
-- Prompt `28a-dynamic-form-helper-live-template.md` now selects the active canary path.
-- First plugin-owned live canary surface exists at `/lemon-tools/canary/dynamic-form`.
-- The canary now exercises both `textField()` and `selectControl()` in live rendering with integration coverage.
+| Prompt | Result | Evidence |
+| --- | --- | --- |
+| 01 - formatter unknown/strict contract | fallback and strict rejection covered | d1e3972f, 7b19521c |
+| 02 - callable formatter contract | callable formatters covered | f2e1d316 |
+| 03 - one DOMMutationBinder extraction | context alias resolver extracted into ModalBinding | a5a62147 |
+| 04 - editor form_role_id persistence | deterministic fixture and persistence smoke coverage | bbaeba1b, fa8ac2db |
+| 05 - editor canonical persistence | canonical persistence smoke coverage | acd4f908 |
+| 06 - active DynamicFormHelper discovery | active helper contract established | 04c26a40 |
+| 07 - review-copy deletion readiness | historical staging identified and isolated | 0e6b03d1, e0019607 |
+| 08 - full workflow orchestrator | wrapper added | f24dc373 |
+| 09 - prompt folder curation | active queue established | f93caa20 |
 
-## Next queue
+The short same-numbered wrapper files are historical launch prompts. Prefer the
+more descriptive prompt file when both remain in the directory.
 
-1. Next follow-up prompt: add one tiny behavior-preservation assertion for the live canary response contract.
-2. Then add the next smallest safe plugin-owned canary control increment only if assertions remain stable.
+## Completed DynamicFormHelper prompts
 
-Run one prompt at a time.
-Stop after each commit/report.
+| Prompt | Result | Evidence |
+| --- | --- | --- |
+| 10 - field path segments | implemented and tested | bcfdf457 |
+| 11 - field DOM ID | implemented and tested | 0349e49e |
+| 12 - render boundary discovery | completed as a read-only audit | no code commit |
+| 13 - hidden control | implemented and tested | 40ad26c1 |
+| 14 - full workflow editor checks | added to the orchestrator | 6dcda62d |
+| 15 - active responsibility audit | completed with contract coverage | 65fd0996 |
+| 16 - orphan modal template cleanup | removed | 7055334c |
+| 17 - text control | implemented and tested | e90e1dca |
+| 18 - value stringifier extraction | implemented and tested | 72d490a5 |
+| 19 - full workflow command documentation | documented | 179f2f09 |
+| 21A - label renderer | implemented and tested | 30f2e5ff |
+| 21 - text field group | implemented and tested | 424b6612 |
+| 22 - select control | implemented and tested | cbb7c7a1 |
+| 23 - checkbox control | implemented and tested | caaeddee |
+| 24 - accessibility hardening | implemented and tested | de500a51 |
+| 25 - view-context canary | implemented and tested | 0f7d82c9 |
+| 26 - markup contract | documented | 302a398c |
+| 27 - UX contract | documented | 9862284e |
+| 28B - Admin reachability audit | completed as a read-only audit | recorded in 2da7ddb7 |
+| 29 - orphan Admin templates | removed | 1d326aba |
 
-## Working assumptions
+## Prompt status notes
 
-- DynamicFormHelper exists in active `plugins/LemonTools`.
-- Review-copy paths must not be referenced.
-- Keep slices tiny, test-first, and fully validated.
+- Prompt 28 is currently paused. See docs/copilot-prompts/28-dynamicformhelper-live-template-canary.md.
+- Prompt 30 is designed and gated behind Slice 9 readiness. See docs/copilot-prompts/30-dynamicformhelper-owned-representation-lookup-fragment.md.
+
+## Current queue
+
+1. Resolve blockers in docs/reports/lemon-tools-slice9-release-report-2026-08-22.md.
+2. Rerun the complete gate and publish a READY FOR RELEASE or NOT READY decision.
+3. After explicit user approval, run Prompt 30: docs/copilot-prompts/30-dynamicformhelper-owned-representation-lookup-fragment.md.
+
+## Active boundaries
+
+- sten5-project-review-copy and the orphan templates/Admin tree are deleted.
+- DynamicFormHelper exists only in active plugins/LemonTools paths.
+- Do not reference deleted review-copy paths.
+- Do not migrate fields inside FormProtection-bound live POST forms.
+- The next adoption slice must own a new isolated fragment and tests, not replace a control in an existing signed form.
+- Keep slices small, test-first, and fully validated.

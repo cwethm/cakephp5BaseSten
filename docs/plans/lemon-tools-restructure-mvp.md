@@ -1561,12 +1561,20 @@ All first-release bindings coexist correctly on one real editor page.
 
 ## Slice 9 — Release hardening
 
+Latest executed gate:
+`docs/reports/lemon-tools-slice9-release-report-2026-08-22.md`
+(`NOT READY FOR RELEASE`).
+
 Run:
+
+`tests/TestCase/LemonTools` is an isolated diagnostic subset of the root
+`tests/TestCase` suite. It is kept here for fast LemonTools-specific feedback,
+not as additional coverage.
 
 ```bash
 vendor/bin/phpunit plugins/LanguageDictionary/tests/TestCase
 vendor/bin/phpunit plugins/LemonInterop/tests/TestCase
-vendor/bin/phpunit plugins/LemonTools/tests/TestCase
+vendor/bin/phpunit tests/TestCase/LemonTools
 vendor/bin/phpunit
 npm run test:lemon-tools
 scripts/ui-smoke/run-all.sh
@@ -1608,8 +1616,8 @@ vendor/bin/phpunit plugins/LanguageDictionary/tests/TestCase
 echo "== LemonInterop PHP tests =="
 vendor/bin/phpunit plugins/LemonInterop/tests/TestCase
 
-echo "== LemonTools PHP tests =="
-vendor/bin/phpunit plugins/LemonTools/tests/TestCase
+echo "== LemonTools PHP tests (diagnostic subset of root) =="
+vendor/bin/phpunit tests/TestCase/LemonTools
 
 echo "== Root PHP tests =="
 vendor/bin/phpunit
