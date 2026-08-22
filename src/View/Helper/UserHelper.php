@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Copyright 2010 - 2017, Cake Development Corporation (https://www.cakedc.com)
  *
@@ -11,74 +13,79 @@
 
 namespace App\View\Helper;
 
-use Cake\Core\Configure;
-use Cake\Event\Event;
-use Cake\Utility\Hash;
-use Cake\Utility\Inflector;
 use Cake\View\Helper;
 
 /**
  * User helper
+ *
+ * @extends \Cake\View\Helper<\Cake\View\View>
+ * @property \Cake\View\Helper\HtmlHelper $Html
+ * @property \Cake\View\Helper\FormHelper $Form
+ * @property \App\View\Helper\AuthLinkHelper $AuthLink
  */
 class UserHelper extends Helper
 {
-    public $helpers = ['Html', 'Form', 'AuthLink'];
+    /**
+     * @var array<string>
+     */
+    public array $helpers = ['Html', 'Form', 'AuthLink'];
 
     /**
      * Default configuration.
      *
-     * @var array
+     * @var array<string, mixed>
      */
-    protected $_defaultConfig = [];
- 
+    protected array $_defaultConfig = [];
 
     /**
      * Logout link
      *
-     * @param null $message logout message info.
-     * @param array $options Array with option data.
+     * @param string|null $message logout message info.
+     * @param array<string, mixed> $options Array with option data.
      * @return string
      */
-    public function logout($message = null, $options = [])
+    public function logout(?string $message = null, array $options = []): string
     {
-        return $this->AuthLink->link(empty($message) ? __d('Usermgmt/Users', 'Logout') : $message, [
-            'plugin' => 'Usermgmt/Users', 'controller' => 'Users', 'action' => 'logout'
-        ], $options);
+        return $this->AuthLink->link(
+            empty($message) ? __d('Usermgmt/Users', 'Logout') : $message,
+            ['plugin' => 'Usermgmt/Users', 'controller' => 'Users', 'action' => 'logout'],
+            $options,
+        );
     }
 
     /**
      * Welcome display
-     * @return mixed
+     *
+     * @return string|null
      */
-    public function welcome()
+    public function welcome(): ?string
     {
-        $userId = $this->request->session()->read('Auth.User.id');
+        $userId = $this->getView()->getRequest()->getSession()->read('Auth.User.id');
         if (empty($userId)) {
-            return;
+            return null;
         }
 
-        $profileUrl = "/myprofile";
-       // $label = __d('CakeDC/Users', 'Welcome, {0}', $this->AuthLink->link($this->request->session()->read('Auth.User.first_name') ?: $this->request->session()->read('Auth.User.username'), $profileUrl));
-        $label = __d('Usermgmt/Users', '{0}', $this->AuthLink->link($this->request->session()->read('Auth.User.first_name') ?: $this->request->session()->read('Auth.User.username'), $profileUrl));
+        $session = $this->getView()->getRequest()->getSession();
+        $name = $session->read('Auth.User.first_name') ?: $session->read('Auth.User.username');
+        $label = __d('Usermgmt/Users', '{0}', $this->AuthLink->link($name, '/myprofile'));
 
         return $this->Html->tag('span', $label, ['class' => 'welcome']);
     }
 
     /**
      * get logged in user_id
-     * @return int
+     *
+     * @return int|null
      */
-    public function getId()
+    public function getId(): ?int
     {
-        $userId = $this->request->session()->read('Auth.User.id');
+        $userId = $this->getView()->getRequest()->getSession()->read('Auth.User.id');
         if (empty($userId)) {
-            return;
+            return null;
         }
-        else
-        {
-        	return $userId;
-        }
-    } 
+
+        return (int)$userId;
+    }
 
     /**
      * Generate a link if the target url is authorized for the logged in user
@@ -86,15 +93,15 @@ class UserHelper extends Helper
      * @deprecated Since 3.2.1. Use AuthLinkHelper::link() instead
      *
      * @param string $title link's title.
-     * @param string|array|null $url url that the user is making request.
-     * @param array $options Array with option data.
+     * @param string|array<string, mixed>|null $url url that the user is making request.
+     * @param array<string, mixed> $options Array with option data.
      * @return string
      */
-    public function link($title, $url = null, array $options = [])
+    public function link(string $title, string|array|null $url = null, array $options = []): string
     {
         trigger_error(
             'UserHelper::link() deprecated since 3.2.1. Use AuthLinkHelper::link() instead',
-            E_USER_DEPRECATED
+            E_USER_DEPRECATED,
         );
 
         return $this->AuthLink->link($title, $url, $options);
@@ -105,16 +112,16 @@ class UserHelper extends Helper
      *
      * @deprecated Since 3.2.1. Use AuthLinkHelper::link() instead
      *
-     * @param string|array|null $url url that the user is making request.
+     * @param string|array<string, mixed>|null $url url that the user is making request.
      * @return bool
      */
-    public function isAuthorized($url = null)
+    public function isAuthorized(string|array|null $url = null): bool
     {
         trigger_error(
             'UserHelper::isAuthorized() deprecated since 3.2.1. Use AuthLinkHelper::isAuthorized() instead',
-            E_USER_DEPRECATED
+            E_USER_DEPRECATED,
         );
 
         return $this->AuthLink->isAuthorized($url);
-    } 
+    }
 }

@@ -89,7 +89,7 @@ class ApplicationTest extends TestCase
 
         $this->assertNotFalse(
             $socket,
-            sprintf('Port 8765 must be free for composer run serve: %s (%d)', $errorMessage, $errorCode)
+            sprintf('Port 8765 must be free for composer run serve: %s (%d)', $errorMessage, $errorCode),
         );
 
         if (is_resource($socket)) {
