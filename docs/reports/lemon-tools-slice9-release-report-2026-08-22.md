@@ -19,6 +19,9 @@ Blocking gates:
    `cakephp_test` migration path for the LanguageDictionary suite.
 5. Automated real-browser and keyboard accessibility coverage is not
    configured.
+6. The GitHub Actions PHP 8.2 jobs cannot install the locked dependencies.
+7. The GitHub Actions PHP 8.5 job does not provision the Usermgmt test schema
+   required by the root controller tests.
 
 The corrected LemonTools PHPUnit and JavaScript entry points pass. Root
 PHPUnit, LemonInterop PHPUnit, JavaScript unit/integration, HTTP smoke, full
@@ -299,6 +302,9 @@ the command is not a test-counting runner or did not emit a duration.
 | Automated browser | none configured | 0 | untested | — | NOT CONFIGURED |
 | PHPCS | `vendor/bin/phpcs plugins/LemonTools plugins/LanguageDictionary` | 75 files reported | 105 errors / 171 warnings | 1.49s | FAIL |
 | PHPStan | `vendor/bin/phpstan analyse plugins/LemonTools/src plugins/LanguageDictionary/src` | level 8 | 56 errors | not emitted | FAIL |
+| GitHub Actions PHP 8.5 highest | `vendor/bin/phpunit` | 161 / 464 | 5 / 0 / 0 | 0.228s | FAIL |
+| GitHub Actions PHP 8.2 lowest | Composer install, then PHPUnit | not started | dependency install error | — | FAIL |
+| GitHub Actions static analysis | Composer install, PHPCS, PHPStan | PHPCS skipped; global PHPStan could not bootstrap | dependency install error | — | FAIL |
 
 ### LanguageDictionary failures
 
@@ -326,6 +332,25 @@ PHPStan's 56 findings include:
 - missing generic `Cake\View\Helper` view types;
 - an unused `ConfigTrait`;
 - helper and table configuration arrays without sufficiently precise types.
+
+### GitHub Actions evidence
+
+PR #42 ran the repository's existing matrix after publication:
+
+- PHP 8.2 `lowest` cannot install `composer.lock` because locked PHPUnit 12
+  transitive packages require PHP 8.3 or newer.
+- the coding-standard/static-analysis job also uses PHP 8.2, so Composer fails
+  before project PHPCS runs; the subsequent global PHPStan invocation then
+  lacks the CakePHP vendor bootstrap.
+- PHP 8.5 `highest` installs successfully but root PHPUnit has five
+  `PagesControllerTest` failures. The common cause is an unprovisioned
+  `user_settings` table in the SQLite test database, producing HTTP 500
+  responses instead of the expected page/error/CSRF responses.
+
+This pull request does not change Composer requirements/lock data, workflows,
+PHP application/test code, or database schemas. Its `package.json` change is
+not used by these PHP-only jobs. The failures are therefore not attributable
+to the PR diff, although the base branch was not independently rerun.
 
 ## HTTP smoke evidence
 
@@ -415,7 +440,20 @@ fragment-response defect requiring a focused regression test before release.
 
 ## Environment reproducibility
 
-The gate required environment work not captured by a repository blueprint:
+The repository contains a canonical container environment:
+
+```text
+.devcontainer/Dockerfile
+.devcontainer/compose.yaml
+.devcontainer/devcontainer.json
+.devcontainer/setup.sh
+```
+
+It provides PHP 8.3, MySQL 8.4, Composer setup, the app/test databases, base
+schema import, and Usermgmt schema import. The Slice 9 run used a direct VM
+setup rather than that container path.
+
+The direct-VM gate required:
 
 - PHP 8.3 and extensions;
 - Composer;
@@ -424,6 +462,11 @@ The gate required environment work not captured by a repository blueprint:
 - Composer and npm dependencies;
 - LanguageDictionary test migrations, including baseline migration state;
 - IPv4 reachability at `127.0.0.1:8765`.
+
+The devcontainer covers the runtime, dependencies, MySQL, base databases, and
+Usermgmt schema. It does not yet cover the LanguageDictionary test migration
+state used by G1. GitHub Actions uses a separate SQLite path and does not invoke
+the devcontainer setup.
 
 An IPv6-only `localhost` binding caused the smoke waiter to time out until the
 environment was corrected to serve the documented IPv4 address.
@@ -450,13 +493,16 @@ they require a separate dependency audit rather than an automatic upgrade.
 - remaining LanguageDictionary editor slices are outside this release vertical;
 - DynamicFormHelper has contract coverage but no safe live production fragment;
 - the master release script described by the plan is not yet present;
-- test-database provisioning and IPv4 smoke setup are not reproducible from a
-  clean checkout without manual preparation.
+- LanguageDictionary test migrations and IPv4 smoke setup are not reproducible
+  from a clean direct-VM checkout without manual preparation;
+- GitHub Actions' SQLite path does not run the Usermgmt provisioning already
+  implemented by `.devcontainer/setup.sh`;
+- the PHP 8.2 CI matrix is incompatible with the committed dependency lock.
 
 ## Required adjustments before rerunning Slice 9
 
-1. Add deterministic `cakephp_test` provisioning/migration instructions or
-   automation.
+1. Extend the canonical setup path with deterministic LanguageDictionary
+   `cakephp_test` provisioning/migrations.
 2. Fix the two representation PATCH fragment-response failures and add smoke
    coverage that distinguishes FormProtection tampering from a valid 409 lock
    conflict.
@@ -469,7 +515,9 @@ they require a separate dependency audit rather than an automatic upgrade.
    conflict, focus-restoration, and keyboard workflows.
 7. Add the planned master test script after the commands and setup are stable.
 8. Audit npm advisories and record accepted, fixed, or deferred outcomes.
-9. Rerun every Slice 9 command and replace this decision only when every
+9. Align the GitHub Actions PHP matrix with the committed lock and provision
+   the Usermgmt schema in the CI test database.
+10. Rerun every Slice 9 command and replace this decision only when every
    blocking gate passes.
 
 ## Final decision
