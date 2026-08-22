@@ -13,7 +13,6 @@ namespace App\View\Helper;
 
 use Cake\Utility\Hash;
 use Cake\View\Helper\HtmlHelper;
-use Usermgmt\View\Helper\UserAuthHelper;
 
 /**
  * AuthLink helper
