@@ -1,139 +1,113 @@
-# Prompt 29 — Delete Orphan Admin Templates
+# Prompt 30 — Reconcile Queue and Start Next Safe Canary Slice
 
 Read and obey `docs/COPILOT_ENGINEERING_PROTOCOL.md`.
 
 ## Goal
 
-Delete the unreachable orphan `templates/Admin/` tree.
+The queue drifted: prompts 16-29 were completed, but `README.md` and this file did
+not match that state. Start the next slice by selecting a safe, reachable live
+template canary for `DynamicFormHelper` without violating FormProtection
+constraints.
 
-This follows the read-only Prompt 28B audit, which found:
+This is a read-only discovery and planning slice.
 
-* `templates/Admin/` has no reachable controller/action route today;
-* there are no Admin-prefix routes;
-* there are no corresponding app Admin controllers;
-* DAM plugin routes use plugin templates, not `templates/Admin`;
-* the Admin templates are unreferenced in source, plugins, config, tests, scripts, and docs;
-* the tree came from the old `sten5-project-review-copy` reconstruction and is stale carryover;
-* future DAM work should be built in the DAM plugin, not by wiring these old app-level Admin templates.
+Do not edit runtime templates in this prompt.
+Do not modify `DynamicFormHelper` in this prompt.
 
-This is a cleanup slice, not a feature slice.
+---
 
-Do not wire routes.
-Do not create controllers.
-Do not modify DAM plugin code.
-Do not modify DynamicFormHelper.
+## Why this slice exists
+
+- Prompt 28 depends on 28A audit output, but `28a-dynamic-form-helper-live-template.md`
+  is empty.
+- Prompt 29 removed orphan app-level Admin templates.
+- A new canary must come from active plugin-owned templates or another verified
+  reachable path.
 
 ---
 
 ## Scope
 
-Allowed deletion target:
+Allowed files:
 
-```text
-templates/Admin/
-```
+- `docs/copilot-prompts/README.md`
+- `docs/copilot-prompts/28a-dynamic-form-helper-live-template.md`
+- `docs/copilot-prompts/30-delete.md`
 
-Allowed command:
+Optional report file:
 
-```bash
-git rm -r templates/Admin
-```
+- `docs/plans/dynamicformhelper-live-canary-selection.md`
 
 Do not touch:
 
-* `plugins/DigitalAssetManager/`
-* `plugins/LanguageDictionary/`
-* `plugins/LemonTools/`
-* `src/Controller/`
-* `config/routes.php`
-* `src/View/AppView.php`
-* DynamicFormHelper
-* tests, unless a no-reference check reveals a necessary tiny guard
-* smoke scripts
-* JavaScript
-* prompt docs
-* deleted review-copy paths
+- runtime templates
+- AppView
+- plugin controllers/models
+- JavaScript
+- smoke scripts
 
 ---
 
-## Required pre-delete verification
+## Required investigation
 
-Before deleting, rerun reference checks:
+Run read-only checks:
 
 ```bash
 git status --short --branch
 
-find templates/Admin -type f | sort
+grep -RIn --exclude-dir=.git --exclude-dir=vendor --exclude-dir=tmp \
+  "loadHelper\('LemonTools.DynamicForm'\)|LemonTools.DynamicForm|DynamicForm->" \
+  src templates plugins tests config 2>/dev/null | sed -n '1,260p'
 
-grep -RIn --exclude-dir=vendor --exclude-dir=.git --exclude-dir=tmp --exclude-dir=sten5-project-review-copy \
-  "Admin/Assets\\|Admin/MediaBrowser\\|Admin/AssetMetadata\\|Admin/Attachments\\|templates/Admin\\|MediaBrowserController\\|AssetMetadataController" \
-  src plugins config templates tests scripts docs 2>/dev/null | grep -v copilot-prompts || true
+grep -RIn --exclude-dir=.git --exclude-dir=vendor --exclude-dir=tmp \
+  "Form->create\(|Form->control\(|BootstrapUI.Form" \
+  templates plugins 2>/dev/null | sed -n '1,260p'
 ```
 
-If any active references appear, stop and report them.
+Answer:
 
-If no active references appear, delete only `templates/Admin/`.
+1. Which reachable templates could host a tiny canary?
+2. Which candidates are unsafe due to FormProtection-bound POST forms?
+3. Is there a GET/filter/search fragment where canary risk is lower?
+4. What exact template path and field/control should Prompt 28 use?
+5. Which existing test/smoke command protects that path?
+
+If no safe candidate exists, stop and recommend a new plugin-owned fragment
+explicitly designed for DynamicFormHelper use from the start.
 
 ---
 
-## Implementation
+## Deliverable
 
-Delete the orphan tree:
+Populate `28a-dynamic-form-helper-live-template.md` with concrete audit outputs:
 
-```bash
-git rm -r templates/Admin
-```
+- selected template path (or explicit no-safe-candidate finding);
+- selected field/control;
+- helper method;
+- test/smoke coverage;
+- reason this canary preserves behavior and security constraints.
 
-Do not edit anything else.
+Then update queue status in `README.md`.
 
 ---
 
 ## Validation
 
-Run:
+For this prompt, validation is document consistency + evidence quality.
 
-```bash
-./scripts/check-review-copy-test-boundary.sh
-composer run test
-npm run test:lemon-tools:integration
-npx vitest run plugins/LemonTools/tests/js/integration/WholePageRoundRobin.integration.test.js
-bash scripts/ui-smoke/run-all.sh
-```
-
-If the repo has the full workflow wrapper available and credentials are configured, also run:
-
-```bash
-bash scripts/ui-smoke/run-full-workflow.sh
-```
-
-Verify cleanup:
-
-```bash
-if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
-  echo 'PORT_8765_LISTENING=yes'
-  lsof -iTCP:8765 -sTCP:LISTEN -Pn
-else
-  echo 'PORT_8765_LISTENING=no'
-fi
-
-if [ -f scripts/ui-smoke/.server.pid ]; then
-  echo '.server.pid_exists=yes'
-  cat scripts/ui-smoke/.server.pid
-else
-  echo '.server.pid_exists=no'
-fi
-```
+If you edit only docs, full test gates are optional; if any runtime code changes
+occur, run the full gate from the engineering protocol.
 
 ---
 
 ## Commit
 
-Commit only the deletion of `templates/Admin/`.
+Commit docs only.
 
 Suggested commit message:
 
 ```text
-Remove orphan Admin templates
+Reconcile prompt queue and start canary selection
 ```
 
 ---
@@ -142,16 +116,7 @@ Remove orphan Admin templates
 
 Include:
 
-* pre-delete reference check results;
-* exact files deleted;
-* confirmation no routes/controllers/DAM plugin/DynamicFormHelper files were touched;
-* validation results;
-* cleanup verification;
-* commit hash;
-* remaining local-only noise;
-* recommended next slice.
-
-Recommended next slice should not be live DynamicFormHelper adoption unless a new safe fragment exists. Prefer either:
-
-* commit/update prompt docs; or
-* plan a new DAM/plugin fragment where DynamicFormHelper can be used from the start.
+- queue inconsistency discovered;
+- files updated;
+- candidate(s) found or explicit no-safe-candidate decision;
+- recommended immediate next slice.

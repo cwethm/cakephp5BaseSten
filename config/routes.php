@@ -62,6 +62,12 @@ return function (RouteBuilder $routes): void {
          */
         $builder->connect('/pages/*', 'Pages::display');
 
+        // LemonTools canary endpoint for first live DynamicFormHelper usage.
+        $builder->connect(
+            '/lemon-tools/canary/dynamic-form',
+            ['plugin' => 'LemonTools', 'controller' => 'Canary', 'action' => 'dynamicForm'],
+        );
+
         /*
          * Connect catchall routes for all controllers.
          *

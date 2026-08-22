@@ -20,17 +20,17 @@ This prompt follows the read-only audit from Prompt 28A.
 
 Use the audit’s selected canary:
 
-* Selected template: `[PASTE EXACT TEMPLATE PATH FROM AUDIT]`
-* Selected field/control: `[PASTE EXACT FIELD OR CONTROL FROM AUDIT]`
-* Helper method to use: `[PASTE METHOD: hiddenControl/textControl/textField/selectControl/checkboxControl]`
-* Existing coverage: `[PASTE TEST OR SMOKE COVERAGE FROM AUDIT]`
+* Selected template: `plugins/LemonTools/templates/Canary/dynamic_form.php`
+* Selected field/control: `canary[name]`
+* Helper method to use: `textField()`
+* Existing coverage: `tests/TestCase/LemonTools/Controller/CanaryControllerTest.php`
 
 ## Scope
 
 Allowed files:
 
-* `[PASTE EXACT TEMPLATE PATH FROM AUDIT]`
-* `[PASTE EXACT TEST FILE FROM AUDIT, IF NEEDED]`
+* `plugins/LemonTools/templates/Canary/dynamic_form.php`
+* `tests/TestCase/LemonTools/Controller/CanaryControllerTest.php`
 
 Optional only if the audit proved it is necessary:
 
