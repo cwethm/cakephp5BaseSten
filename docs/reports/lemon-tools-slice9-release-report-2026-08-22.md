@@ -19,8 +19,11 @@ Blocking gates:
    `cakephp_test` migration path for the LanguageDictionary suite.
 5. Automated real-browser and keyboard accessibility coverage is not
    configured.
-6. The GitHub Actions PHP 8.2 jobs cannot install the locked dependencies.
-7. The GitHub Actions PHP 8.5 job does not provision the Usermgmt test schema
+6. The GitHub Actions PHP 8.2 `lowest` job cannot load
+   `Migrations\BaseMigration` during test bootstrap.
+7. The GitHub Actions PHP 8.2 coding-standard job cannot install the locked
+   dependencies.
+8. The GitHub Actions PHP 8.5 job does not provision the Usermgmt test schema
    required by the root controller tests.
 
 The corrected LemonTools PHPUnit and JavaScript entry points pass. Root
@@ -303,7 +306,7 @@ the command is not a test-counting runner or did not emit a duration.
 | PHPCS | `vendor/bin/phpcs plugins/LemonTools plugins/LanguageDictionary` | 75 files reported | 105 errors / 171 warnings | 1.49s | FAIL |
 | PHPStan | `vendor/bin/phpstan analyse plugins/LemonTools/src plugins/LanguageDictionary/src` | level 8 | 56 errors | not emitted | FAIL |
 | GitHub Actions PHP 8.5 highest | `vendor/bin/phpunit` | 161 / 464 | 5 / 0 / 0 | 0.228s | FAIL |
-| GitHub Actions PHP 8.2 lowest | Composer install, then PHPUnit | not started | dependency install error | — | FAIL |
+| GitHub Actions PHP 8.2 lowest | Composer lowest install, then PHPUnit | bootstrap only | `Migrations\BaseMigration` not found | — | FAIL |
 | GitHub Actions static analysis | Composer install, PHPCS, PHPStan | PHPCS skipped; global PHPStan could not bootstrap | dependency install error | — | FAIL |
 
 ### LanguageDictionary failures
@@ -337,10 +340,12 @@ PHPStan's 56 findings include:
 
 PR #42 ran the repository's existing matrix after publication:
 
-- PHP 8.2 `lowest` cannot install `composer.lock` because locked PHPUnit 12
-  transitive packages require PHP 8.3 or newer.
-- the coding-standard/static-analysis job also uses PHP 8.2, so Composer fails
-  before project PHPCS runs; the subsequent global PHPStan invocation then
+- PHP 8.2 `lowest` resolves compatible lowest dependencies, but PHPUnit stops
+  in `tests/bootstrap.php` because a migration extending
+  `Migrations\BaseMigration` is loaded without that class being available.
+- the coding-standard/static-analysis job uses PHP 8.2 with the committed lock.
+  Composer fails because locked PHPUnit 12 transitive packages require PHP 8.3
+  or newer. Project PHPCS is skipped; the subsequent global PHPStan invocation
   lacks the CakePHP vendor bootstrap.
 - PHP 8.5 `highest` installs successfully but root PHPUnit has five
   `PagesControllerTest` failures. The common cause is an unprovisioned
@@ -497,7 +502,10 @@ they require a separate dependency audit rather than an automatic upgrade.
   from a clean direct-VM checkout without manual preparation;
 - GitHub Actions' SQLite path does not run the Usermgmt provisioning already
   implemented by `.devcontainer/setup.sh`;
-- the PHP 8.2 CI matrix is incompatible with the committed dependency lock.
+- the PHP 8.2 `lowest` migration bootstrap is incompatible with the resolved
+  lowest dependency set;
+- the PHP 8.2 coding-standard job is incompatible with the committed dependency
+  lock.
 
 ## Required adjustments before rerunning Slice 9
 
@@ -515,8 +523,9 @@ they require a separate dependency audit rather than an automatic upgrade.
    conflict, focus-restoration, and keyboard workflows.
 7. Add the planned master test script after the commands and setup are stable.
 8. Audit npm advisories and record accepted, fixed, or deferred outcomes.
-9. Align the GitHub Actions PHP matrix with the committed lock and provision
-   the Usermgmt schema in the CI test database.
+9. Repair the PHP 8.2 `lowest` migration bootstrap, align the coding-standard
+   PHP version with the committed lock, and provision the Usermgmt schema in
+   the CI test database.
 10. Rerun every Slice 9 command and replace this decision only when every
    blocking gate passes.
 
