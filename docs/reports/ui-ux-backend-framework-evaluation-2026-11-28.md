@@ -80,7 +80,11 @@ customisable framework where any new Action/View:
   that check is read-then-write, so concurrent saves can both succeed, and is
   the cause of the failing 409 test, "blocker #1". Unverified by me.)
 - F10 (Verified) `app/src/Model/Behavior` and `Controller/Component` contain
-  only `.gitkeep`; the only behavior used is `Timestamp`.
+  only `.gitkeep`. In LanguageDictionary the only behavior used is
+  `Timestamp`. Usermgmt also attaches `Usermgmt.Searching` via
+  `SearchComponent` (`plugins/Usermgmt/src/Controller/Component/SearchComponent.php:49-50`),
+  so this finding is scoped to the app and LanguageDictionary, not the whole
+  codebase.
 - F11 (Verified) `phpunit.xml.dist` lists suites `app`, `DigitalAssetManager`,
   `LemonInterop` only. LanguageDictionary tests do not run in CI, and
   LemonTools has no PHP tests.
@@ -137,8 +141,11 @@ Order matters; each step lists its reason.
 - D2: Shared behaviors live in `App\Model\Behavior` until a second app needs
   them. Alternative: a `StenCore` plugin now.
 - D3: Generators last (P11), after a manual second reuse (P10).
-- Q1: Is `src/` or `app/src/` authoritative? (see
-  `docs/plans/review-copy-source-of-truth-decision.md`)
+- Q1: Is `src/` or `app/src/` authoritative? Still open. `composer.json`
+  maps `App\` to `src/`, which suggests `src/`, but no decision records it.
+  Note `docs/plans/review-copy-source-of-truth-decision.md` is a different
+  question: it decides that `sten5-project-review-copy` is staging rather than
+  runtime source, and says nothing about `src/` vs `app/src/`.
 - Q2: Is the `lock_version` race real? Needs a concurrent-save test (P0/P2).
 - Q3: Should the `data-sten-*` vocabulary be defined as a documented schema
   before P8/P9, so JS and PHP share one source?
