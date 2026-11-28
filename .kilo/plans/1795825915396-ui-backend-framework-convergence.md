@@ -1,251 +1,216 @@
-# UI/UX ↔ Backend Framework: Convergence Plan
+# Official Plan: UI/UX ↔ Backend Framework Convergence
 
-Status: planning only, nothing implemented. Branch `kilo/dynamic-shade-cxz`.
-Implementer must follow `docs/COPILOT_ENGINEERING_PROTOCOL.md` (test-first, one
-slice at a time, full gate green + owner approval between slices).
+Status: **approved for future execution; nothing implemented.** Date 2026-11-28.
+Execute under `docs/COPILOT_ENGINEERING_PROTOCOL.md`: test-first, one slice per
+session, full gate green and owner approval before the next slice.
 
-## 1. Goal and strategy
+## 1. Goal
 
-Goal: every future Action/View is built the same way, from reusable CakePHP
-constructs (Behaviors, Table rules/finders, Components, Views, Helpers, named
-routes) plus the LemonTools client contract, with minimal per-entity code.
+Every future Action/View is built the same way from CakePHP constructs
+(Behaviors, Table validators/rules/finders, Components, View classes, Helpers,
+named routes) plus the LemonTools client contract (`data-sten-*`, fragment
+envelope, `sten:*` events), with minimal per-entity code.
 
-Owner strategy (kept): views are rebuilt only once the framework is ready; the
-LanguageDictionary **edit page is the testbed** that proves each increment.
+Acceptance goals:
+- **G1** one markup contract (`data-sten-*`), shared by PHP helpers and JS bindings;
+- **G2** one response contract (fragment envelope) from one component;
+- **G3** each rule in its CakePHP layer; thin controllers;
+- **G4** a new editor needs only domain code + templates;
+- **G5** presentation from validated config/specs;
+- **G6** safe by default (FormProtection, field allow-lists, atomic locking, no swallowed errors);
+- **G7** conventions enforced in CI.
 
-Diagnosis: direction is right, method needs tuning. Generic protocol logic was
-written *inside the testbed* (`LanguageDictionary\Controller\AppController`)
-instead of in the framework, so the testbed proves the editor, not the framework.
+## 2. Strategy and rules
 
-### Adoption rules (every slice)
-1. **Same-slice adoption.** A generic capability lands in the framework (LemonTools
-   or `App\Model\Behavior`) and is consumed by the testbed in the same slice.
-2. **Testbed holds domain code only:** routes, Table rules/finders, services,
-   spec construction, templates. No generic helpers in domain plugins.
-3. **Two consumers = done.** Primary: FormRepresentations editor. Second:
-   FormPropertyAssignments editor (already uses add/edit/delete fragment flow and
-   `lock_version`). A unit is done when both use it with no copied code.
-4. **Gaps found in the testbed become framework tasks,** never local patches.
+Views are rebuilt only after the framework is ready. The LanguageDictionary edit
+page is the **testbed**. Current problem: generic protocol logic was written in
+the testbed (`LanguageDictionary\Controller\AppController`), so the testbed proves
+the editor, not the framework.
 
-## 2. Evidence summary
+Rules for every slice:
+1. **Same-slice adoption:** a generic unit lands in LemonTools (or
+   `App\Model\Behavior`) and is used by the testbed in the same slice.
+2. **Testbed = domain code only:** routes, Table rules/finders, services, spec
+   construction, templates.
+3. **Done = two consumers:** FormRepresentations editor and
+   FormPropertyAssignments editor use the unit with no copied code.
+4. **Testbed gaps become framework tasks,** not local patches.
 
-Built, not yet used by testbed (expected; each gets an adoption slice):
-`FieldPresentationSpec`, `OptionPresentationSpec`, `ActionPresentationSpec`,
-`FormPresentationConfig`, `FeedbackSpec`, `FragmentResponseComponent`,
-`DataTablePresentationConfig`+`ConfigValidator` (DataTableHelper ignores them and
-emits legacy `data-datatable`/`data-model`/`context_model`), `DynamicFormHelper`.
+## 3. Prerequisites (before slice 0)
 
-Duplicated: fragment-mode detection ×3 (`FragmentResponseComposer`, unused LD
-`ResponseModeComponent`, LD `AppController`); option queries in
-`DependentOptionsController` and `FormRepresentationsController`; `toNullableInt`
-×3; lock-error parsing in `AppController::extractErrors` and
-`templates/FormRepresentations/edit_for_form.php:15-33`; two JSON shapes
-(fragment envelope vs `{type,target,empty,options}`).
+- PHP 8.3 (composer lock requires ≥ 8.3), `composer install`, Node 20 + `npm ci`,
+  MySQL 8.0 with `default` and `test` connections (`config/app_local.php`).
+- `scripts/ui-smoke/.ui-smoke.env` for smoke suites.
+- Copy this plan to `docs/plans/ui-backend-framework-convergence.md` and commit.
+- Owner decision R1 (§8) recorded.
 
-CakePHP conventions bypassed:
-- Optimistic lock enforced only in `LexicalEntriesTable::beforeSave` and racy
-  (SELECT `:282`, then unconditional UPDATE); 9 other `lock_version` tables rely on
-  per-action controller checks.
-- Validation in controller (`buildRepresentationValidationResult`), uniqueness in
-  service (`wouldCreateSecondPreferredRepresentation`) instead of validator/`buildRules`.
-- Allowed fields duplicated (service `ALLOWED_FIELDS` vs entity `$_accessible`);
-  `$_accessible` exposes `creator_id`, `modifier_id`, `created`, `modified`.
-- No `_name` routes; URL literals `'/language-dictionary/…'` in templates/controllers.
-- Fragments rendered by `new AppView(...)` by hand.
-- 21 `catch (Throwable)` blocks in LD return empty results.
-- Runtime schema probing (`removeUnavailableOptionalColumns`, `hasPhysicalTable`);
-  migrations guarded with `hasColumn` (drift-tolerant).
+## 4. Key evidence (verified 2026-11-28)
 
-**Test schema root cause (new, verify in task 0):** `tests/bootstrap.php:60` runs
-`(new Migrator())->run()` = app migrations only. LD migrations
-(`plugins/LanguageDictionary/config/Migrations`) are never applied to the test DB,
-and CakePHP 5 ignores fixture `$fields` (e.g. `FormRepresentationsFixture.php:10`).
-So LD test schema is whatever pre-exists in `cakephp_test`. This explains release
-blocker #4 and plausibly blocker #1: the conflict test (`Slice2EditorControllerTest:339`,
-submits `lock_version=0` vs fixture `1`) only returns 200 if the column is absent.
+- Test schema: `tests/bootstrap.php:60` runs `(new Migrator())->run()` = app
+  migrations only; LanguageDictionary migrations never reach the test DB, and
+  CakePHP 5 ignores fixture `$fields`. `phpunit.xml.dist` has no LanguageDictionary
+  suite; `composer.json` has no `LanguageDictionary\Test\` autoload. Likely cause of
+  release blockers #4 and #1 (conflict test `Slice2EditorControllerTest:339` gets
+  200 only if `lock_version` is missing).
+- Lock race: `LexicalEntriesTable.php:282` SELECT then unconditional UPDATE; 9
+  other `lock_version` tables rely on per-action controller checks.
+- Protocol duplicated: fragment detection ×3; `extractErrors`/`resolveFailureStatus`/
+  `resolveFocusTarget`/`buildResource` in LD `AppController`; manual
+  `new AppView(...)` rendering; `FragmentResponseComponent` unused.
+- Validation in controller/service; `$_accessible` exposes `creator_id`,
+  `modifier_id`, `created`, `modified` on 7 entities; no named routes; 21
+  `catch (Throwable)` in LD; runtime schema probing.
+- `DynamicFormHelper` renders with `sprintf` and never calls FormHelper
+  (`DynamicFormHelper.php:47-191`), so FormProtection never registers its fields.
+- `DataTableHelper` ignores `DataTablePresentationConfig` and emits legacy attributes.
+- `app/` is an orphan CakePHP skeleton; `src/` is authoritative (`App\` → `src/`).
 
-## 3. Target architecture
+## 5. Target architecture
 
-| Layer | Construct | Owns | Home |
-|---|---|---|---|
-| Persistence invariants | Behaviors `OptimisticLock`, `Authorship` | atomic `UPDATE … WHERE lock_version=?`, `stale` error, creator/modifier stamping | `App\Model\Behavior` |
-| Domain rules | `validationDefault`, `buildRules`, finders (`selectable`, `optionList`) | validation, uniqueness, option queries | domain plugin |
-| Write orchestration | Service → `EditorWriteResult` | multi-entity transactions | domain plugin |
-| HTTP protocol | `LemonTools.FragmentResponse` component | mode detection, 200/422/409/403/404 mapping, error map (`{}` when empty), resource, focus target, envelope | LemonTools |
-| Fragment rendering | `LemonTools\View\FragmentView` | layout-less, script-free component HTML | LemonTools |
-| Markup | FormHelper (BootstrapUI) + `ModalLauncher`, `DataTable`, small `StenAttrs` helper | `data-sten-*`, ids, a11y | LemonTools |
-| Client | `DOMMutationBinder` + `webroot/js/{core,bindings}` | behaviour only | LemonTools (hosted in app webroot) |
-| URLs | named routes, `Router::url(['_name'=>…])`, `data-sten-url-template` | endpoints | domain plugin |
+| Layer | Construct | Home |
+|---|---|---|
+| Persistence invariants | `OptimisticLockBehavior`, `AuthorshipBehavior` | `App\Model\Behavior` |
+| Domain rules | `validationDefault`, `buildRules`, finders | domain plugin Tables |
+| Semantic rules | LemonInterop validator called by service | LemonInterop / service |
+| Write orchestration | service returning a `WriteOutcome` | domain plugin |
+| HTTP protocol | `FragmentResponseComponent::respond(WriteOutcome, FragmentPlan)` | LemonTools |
+| Fragment rendering | `LemonTools\View\FragmentView` | LemonTools |
+| Markup | BootstrapUI FormHelper via `DynamicFormHelper`, `ModalLauncher`, `DataTable`, `StenAttributes` constants | LemonTools |
+| Client | `DOMMutationBinder` + `webroot/js/{core,bindings}` | LemonTools (hosted in app webroot) |
+| URLs | named routes | domain plugin |
 
-Target controller action shape (≈15 lines): load scoped entity → service →
-`$this->FragmentResponse->respond($result, $plan)` / plain redirect.
+Target controller action: load scoped entity → service → `respond()` or plain redirect.
 
-## 4. Ordered slices
+## 6. Slices (in order)
 
-Each slice: failing tests first; adoption rules apply; validation per §6.
+**S0. Deterministic testbed tests** (config/test only).
+- Add `LanguageDictionary` suite to `phpunit.xml.dist`.
+- Add `"LanguageDictionary\\Test\\": "plugins/LanguageDictionary/tests/"` to
+  `autoload-dev`; `composer dump-autoload`.
+- `tests/bootstrap.php`: `(new Migrator())->runMany([[], ['plugin' => 'LanguageDictionary']])`
+  (confirm signature in installed `cakephp/migrations`).
+- Run from an empty test DB; write `docs/reports/ld-suite-baseline-<date>.md` with
+  each failure and cause.
+- Done: LD suite runs in CI; remaining failures are code defects.
 
-**0. Deterministic testbed tests (no production code).**
-- Add testsuite `LanguageDictionary` → `plugins/LanguageDictionary/tests/TestCase/`
-  in `phpunit.xml.dist`.
-- `composer.json` `autoload-dev`: add `"LanguageDictionary\\Test\\": "plugins/LanguageDictionary/tests/"`
-  (currently absent; only `App\Test`, `Cake\Test`, `LemonInterop\Test`), then `composer dump-autoload`.
-- `tests/bootstrap.php`: replace `run()` with
-  `(new Migrator())->runMany([[], ['plugin' => 'LanguageDictionary']])`
-  (verify signature in installed `cakephp/migrations` 4.x; vendor not present in planning sandbox).
-- Usermgmt schema (CI blocker #8) is out of scope here; note it in the report.
-- Run suite; record failures and causes in a short report under `docs/reports/`.
-- Accept: suite runs in CI from a clean DB; failures (if any) are real code defects.
+**S1. Repo hygiene** (owner approval for deletions).
+- Delete `app/`, `src/View/~AppView.php`, `webroot/js/~~bu-*`, `webroot/js/_core/~~*`,
+  `webroot/js/metadata (Copy).js` after reference greps.
+- Remove PSR-4 root `plugins/cakephp-lemon-tools-main/src/` and `plugins/*.zip`.
 
-**1. OptimisticLockBehavior.**
-- Mechanism (Behaviors cannot add WHERE to the ORM's own UPDATE): in `beforeSave`
-  for non-new entities, run
-  `updateAll(['lock_version' => $v + 1], [pk => $id, 'lock_version' => $v])`
-  where `$v` = submitted/original `lock_version`. `save()` is atomic by default, so
-  this runs inside the save transaction and holds the row lock until commit.
-  - 0 affected rows → `setError('lock_version', ['stale' => …])`, `$event->stopPropagation()`,
-    return false.
-  - 1 row → `$entity->set('lock_version', $v + 1)` and mark clean for that field.
-  - New entities: default `lock_version = 1`.
-  - Guard: throw if the table's save is run with `atomic => false`.
-- Test the race deterministically: load entity, bump the row via `updateAll` in the
-  test, then save → `stale` error and row unchanged.
-- Known interaction: release report notes the stale-lock *smoke* returns 400 from
-  FormProtection. `lock_version` is a signed hidden field; the smoke must submit the
-  rendered value from an older page load, not edit the field. Fix the smoke, not the lock.
-- Attach to all 10 `lock_version` tables; remove `LexicalEntriesTable::beforeSave`
-  lock code and `AppController::buildStaleLockConflictResult`.
-- Tests: behavior unit (stale, fresh, new entity default 1); representation and
-  property-assignment conflict → 409.
+**S2. OptimisticLockBehavior.**
+- `beforeSave` (non-new): `updateAll(['lock_version' => $v+1], [pk => $id, 'lock_version' => $v])`
+  inside the atomic save. 0 rows → `lock_version` error `stale`, stop save;
+  1 row → set `$v+1`. New entity → 1. Throw if `atomic => false`.
+- Attach to all 10 `lock_version` tables; delete the `LexicalEntriesTable::beforeSave`
+  lock block and `AppController::buildStaleLockConflictResult`.
+- Fix the stale-lock smoke to submit an old rendered value (not edit the signed field).
+- Tests: stale / fresh / new; deterministic race (bump row mid-test); both editors → 409.
 
-**2. Fragment protocol in `FragmentResponseComponent`.**
-- Move `extractErrors`, `resolveFailureStatus`, `resolveFocusTarget`, `buildResource`
-  (entity-based, domain-neutral) into the component; add
-  `respond(WriteOutcome $result, FragmentPlan $plan): Response`.
-- `FragmentPlan` (LemonTools, `final readonly`), proposed fields:
-  - `string $resourceType`
-  - `Closure(EditorWriteResult): list<FragmentSpec> $onSuccess` (e.g. re-render collection)
-  - `Closure(EditorWriteResult): FragmentSpec $onFailure` (form fragment, used for 422 and 409)
-  - `array<string,string> $focusMap`, `?string $focusFallback`
-  - `?string $successFocus`, `bool $closeModalOnSuccess = true`
-  - `array<string,string> $messages` (`success`/`validation`/`conflict` overrides)
-- `EditorWriteResult` is LanguageDictionary-owned today; LemonTools must not import it.
-  Introduce `LemonTools\Presentation\WriteOutcome` interface
-  (`isSuccess()`, `getEntity()`, `getMessage()`); `EditorWriteResult` implements it.
-- Encode empty `errors` as `{}`. Client-safe: `ValidationFocusBinding.js:57`
-  already treats any object (incl. `[]`) as a map, so this is a contract fix only.
-- Delete LD `ResponseModeComponent`, `AppController::prefersFragmentResponse`,
-  `composeFragmentResponse`.
-- Consumers: FormRepresentations + FormPropertyAssignments controllers.
-- Tests: component unit per status; contract test `"errors":{}`; existing editor tests green.
+**S3. Fragment protocol.**
+- `LemonTools\Presentation\WriteOutcome` interface (`isSuccess`, `getEntity`,
+  `getMessage`); `EditorWriteResult` implements it.
+- `FragmentPlan` (`final readonly`): `resourceType`, `onSuccess` closure →
+  `list<FragmentSpec>`, `onFailure` closure → `FragmentSpec`, `focusMap`,
+  `focusFallback`, `successFocus`, `closeModalOnSuccess`, `messages`.
+- Move error map, status mapping (422/409), focus, resource into
+  `FragmentResponseComponent`; empty `errors` encodes `{}`.
+- Delete LD `ResponseModeComponent`, `prefersFragmentResponse`, `composeFragmentResponse`
+  and the four moved helpers. PropertyAssignments delete uses mode `remove`.
+- Tests: component per status; envelope contract incl. `"errors":{}`.
 
-**3. FragmentView.**
-- `viewBuilder()->setClassName('LemonTools.Fragment')`, no layout, strips `<script>`.
-- Replace `renderPluginTemplate/Element`.
-- Test: fragment HTML has no layout markers (closes "modal returned whole layout").
+**S4. FragmentView.**
+- Layout-less, script-stripping view; replace `renderPluginTemplate/Element`.
+- Test: no layout markup in fragments.
 
-**4. Validation and rules into the ORM.**
-- Placement rule (goes into the recipe):
-  - field-level → `validationDefault`;
-  - integrity/uniqueness/ownership → `buildRules`;
-  - semantic (ontology) constraints → LemonInterop validator called by the service,
-    mapped to entity errors (stays in service — LemonInterop is the authority);
-  - controllers never validate.
-- Representations: `value` required → validator; single preferred per form →
-  `buildRules`. Remove `buildRepresentationValidationResult` and
-  `wouldCreateSecondPreferredRepresentation`.
-- PropertyAssignments: `property_uri` required (`FormPropertyAssignmentService.php:203`)
-  → validator; semantic issue mapping (`:271-289`) stays, but moves into one
-  reusable mapper (issue code → field) if a second semantic consumer appears.
-- Tests: table rule tests; editor 422 tests unchanged.
+**S5. DynamicFormHelper over FormHelper.**
+- `$helpers = ['Form']`; keep name/DOM-id/label/help/aria conventions and public API.
+- `textControl`/`selectControl`/`checkboxControl`/`hiddenControl` delegate to
+  `Form->text/select/checkbox/hidden`.
+- Names: accept dotted input, render bracketed (FormHelper rule); update contract tests.
+- JS-injected fields: re-render whole form fragment, or explicit documented `unlockField`.
+- Consumers: both edit templates.
+- Tests: `_Token[fields]` covers DFH controls; signed POST passes FormProtection.
 
-**5. Mass assignment + Authorship.**
-- `$_accessible` on those 7 entities: remove `creator_id`, `modifier_id`, `created`, `modified`.
-- Service field lists derive from one constant per entity (or entity accessibility).
-- `AuthorshipBehavior` stamps `creator_id` (new) / `modifier_id` (every save) from
-  a save option `authorId`; the Behavior never reads the request or session.
-  Services receive `?int $authorId` from the controller
-  (`$this->UserAuth->getUserId()`, `UserAuthComponent.php:764`) and pass it to `save()`.
-- Scope: the 7 entities exposing these fields (LexicalEntry, Form,
-  FormRepresentation, FormPropertyAssignment, Sense, SenseDefinition, UsageExample)
-  — attach behavior only where columns exist.
-- Tests: tampered `creator_id` ignored; author set on create; modifier updated on edit;
-  no `authorId` → fields untouched.
+**S6. Validation into the ORM.**
+- Field → `validationDefault`; integrity/uniqueness → `buildRules`; semantic →
+  LemonInterop via service; controllers never validate.
+- Representations: `value` required, single preferred per form.
+- PropertyAssignments: `property_uri` required (`FormPropertyAssignmentService.php:203`);
+  semantic mapping (`:271-289`) stays in service.
 
-**6. Named routes.**
-- `_name` on every LD route; templates/controllers/`ModalLauncher` calls use
-  `['_name' => …]`.
-- Tests: reverse-routing; grep gate for `'/language-dictionary/` literals in templates/src.
+**S7. Field allow-lists + AuthorshipBehavior.**
+- Remove author/timestamp fields from `$_accessible` on the 7 entities; one field
+  list per entity.
+- Behavior stamps from save option `authorId`; controllers pass
+  `UserAuth->getUserId()` via services; Behavior never reads request/session.
 
-**7. Option finders + `OptionPresentationSpec`.**
-- Finders `optionList` on LanguageVarieties/Orthographies; dependent endpoint and
-  edit actions share them; response built from `OptionPresentationSpec`.
-- Replace `catch (Throwable)` in touched code with specific exceptions + logging.
-- Remove runtime schema probing once slice 0 guarantees schema.
+**S8. Named routes.** `_name` on every LD route; no `'/language-dictionary/…'`
+literals in templates/src.
 
-**8. DataTableHelper honours its contract.**
-- Accept validated `DataTablePresentationConfig`; canonical `data-sten-*`; legacy
-  attributes only via `CompatibilityLayer`; actions from `ActionPresentationSpec`
-  with server URLs.
-- Consumers: `representations_collection.php`, `properties_collection.php`.
+**S9. Option finders.** `optionList` finders shared by edit actions and
+`DependentOptionsController`; responses from `OptionPresentationSpec`; replace
+touched `catch (Throwable)`; remove runtime schema probing.
 
-**9. Recipe.** `docs/recipes/enhanced-editor.md` extracted from the converged
-editors, every snippet citing its test. Becomes the guardrails' worked example.
+**S10. Shared attribute vocabulary.** `LemonTools\View\StenAttributes` constants +
+`docs/design/sten-attributes.md`; PHP test exports a JSON fixture used by JS tests;
+HTML snapshot tests for helpers.
 
-**10. Bake templates** (LemonTools `templates/bake/`) for action, template,
-collection element, tests — generated output must equal the recipe.
+**S11. DataTableHelper on its contract.** Validated `DataTablePresentationConfig`,
+canonical `data-sten-*`, legacy only via `CompatibilityLayer`, actions from
+`ActionPresentationSpec`. Consumers: `representations_collection.php`,
+`properties_collection.php`.
 
-**11. Boundary script** `scripts/check-ui-boundaries.sh` in CI: no
-`LemonInterop\`/`LanguageDictionary\` in LemonTools; no `fetchTable`/`TableRegistry`
-in LemonTools; `rdf` only as rejected key in `ConfigValidator`/`CompatibilityLayer`;
-no URL literals; no new `catch (Throwable)`; no new `webroot/js/*.js` outside
-`core/`,`bindings/`. Must pass on the tree when added.
+**S12. Recipe.** `docs/recipes/enhanced-editor.md` from the two converged editors;
+each snippet cites a passing test. Update the guardrails file to point at it.
 
-Deferred: DynamicFormHelper growth, DataTable JS binding, pagination/filter
-bindings, action menus, Sense/Definition editors (adopt recipe after slice 10).
+**S13. Bake templates** in LemonTools reproducing the recipe; output must match the
+second editor.
 
-## 4a. Adoption map (what each slice removes from the testbed)
+**S14. Boundary script** `scripts/check-ui-boundaries.sh` in CI: no
+`LemonInterop\`/`LanguageDictionary\` or Table access in LemonTools; `rdf` only as a
+rejected key in `ConfigValidator`/`CompatibilityLayer`; no URL literals; no new
+`catch (Throwable)`; no `<form>` literals; no new `webroot/js/*.js` outside
+`core/`, `bindings/`. Green on introduction.
 
-| Slice | Framework unit | Consumer 1 / 2 | Testbed code deleted |
-|---|---|---|---|
-| 1 | `OptimisticLockBehavior` | Representations / PropertyAssignments | `LexicalEntriesTable::beforeSave` lock block, `AppController::buildStaleLockConflictResult` |
-| 2 | `FragmentResponseComponent::respond` + `FragmentPlan` | both controllers (edit; add/delete for PropertyAssignments, delete uses mode `remove`) | `prefersFragmentResponse`, `composeFragmentResponse`, `extractErrors`, `resolveFailureStatus`, `resolveFocusTarget`, `buildResource`, `ResponseModeComponent` |
-| 3 | `FragmentView` | both | `renderPluginTemplate`, `renderPluginElement` |
-| 4 | Table validator/rules | Representations (value, preferred) / PropertyAssignments (its service checks) | controller/service validation helpers |
-| 5 | `AuthorshipBehavior` | both | payload-supplied author fields |
-| 6 | named routes | both templates + collection elements | URL literals |
-| 7 | `optionList` finders + `OptionPresentationSpec` | Representations edit + `DependentOptionsController` | `languageVarietyList`, `orthographyList`, `toNullableInt` copies, local `jsonResponse` |
-| 8 | DataTableHelper on config | `representations_collection.php` / `properties_collection.php` | hand-written `<table>` markup |
+## 7. Validation (every slice)
 
-## 4b. Success criteria (framework is "in use")
-- `LanguageDictionary\Controller\AppController` contains no protocol/rendering helpers.
-- Both editor controllers' fragment actions follow the target shape; no copied helpers.
-- Envelope, status codes and markup for both editors produced only by LemonTools units.
-- Recipe snippets each cite a passing test; bake output reproduces the second editor.
-- Boundary script green in CI; LD suite runs in CI from an empty test DB.
-
-## 4c. Out of scope
-DAM, Usermgmt migration, compat-alias removal, real-browser a11y harness
-(release blocker #5), PHPCS/PHPStan backlog outside touched files, rename of
-LemonTools.
-
-## 5. Decisions
-- No form engine: FormHelper + BootstrapUI; LemonTools adds specs + `data-sten-*`.
-- Behaviors in `App\Model\Behavior` (LemonTools never touches models).
-- Generators only after two hand-built consumers match the recipe.
-- Second consumer: FormPropertyAssignments.
-
-## 6. Validation (every slice)
 `vendor/bin/phpunit` (incl. LD suite), `npm run test:lemon-tools`,
 `scripts/check-review-copy-test-boundary.sh`, `scripts/ui-smoke/run-all.sh`,
-`scripts/ui-smoke/run-full-workflow.sh`, PHPStan L8 + PHPCS on touched files,
-boundary script from slice 11.
+`scripts/ui-smoke/run-full-workflow.sh`, PHPStan level 8 and PHPCS on touched
+files, boundary script from S14. Report per protocol: tests added, code changed,
+commands run, remaining risks.
 
-## 7. Risks
-- Slice 0 may surface more failures than the two known → triage report before slice 1.
-- Slice 1 changes save semantics on 10 tables → full LD suite + persistence smokes.
-- FormProtection: fragment forms keep signed fields; tamper tests must stay green.
-- Release 0.1 blockers overlap slices 0–3; owner decides whether 0.1 waits for them.
+## 8. Decisions
 
-## 8. Handover
-Copy this file to `docs/plans/ui-backend-framework-convergence.md` (planning
-sandbox is not visible to other agents).
+- D1 DynamicFormHelper kept, rendered through BootstrapUI FormHelper (S5); no form engine.
+- D2 Behaviors in `App\Model\Behavior` until a second app needs them.
+- D3 Second consumer: FormPropertyAssignments.
+- D4 Generators only after two hand-built editors match the recipe.
+- D5 `src/` authoritative; `app/` removed (S1).
+- D6 Dotted field names rendered bracketed (FormHelper convention).
+
+Owner decision still required:
+- **R1** Does LemonTools 0.1 wait for S0–S4 (they overlap release blockers #1, #4 and
+  the full-layout modal defect)? Recommended: yes — release after S4.
+
+## 9. Success criteria
+
+- LD `AppController` has no protocol or rendering helpers.
+- Both editors' fragment actions follow the target shape with no copied code.
+- Envelope, statuses and markup come only from LemonTools units.
+- Recipe snippets cite passing tests; bake output reproduces the second editor.
+- LD suite and boundary script run green in CI from an empty test DB.
+
+## 10. Risks
+
+- S0 may expose more failures than the two known → triage before S2.
+- S2 changes save semantics on 10 tables → full LD suite + persistence smokes.
+- S5 changes helper markup → contract tests updated deliberately, not loosened.
+- FormProtection tamper tests must stay green throughout.
+
+## 11. Out of scope
+
+DAM, Usermgmt migration and its CI schema (blocker #8), compat-alias removal,
+real-browser a11y harness (blocker #5), PHPCS/PHPStan backlog outside touched
+files, LemonTools rename, Sense/Definition editors (adopt the recipe after S13).
