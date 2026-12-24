@@ -1,0 +1,199 @@
+{
+  "project": "cakephp5BaseSten",
+  "date": "2026-12-24",
+  "method": "Exact equality of all read-tool text pages from original and latest attachments; no normalization; both pages included for codintStandardTest.md.",
+  "compared": 21,
+  "identical": 21,
+  "decision": "Reuse review-packet-v1.md, design-v2.md, test-plan-v2.md and slices-v2.md without revision. No new approval inferred.",
+  "documents": [
+    {
+      "id": "D01",
+      "name": "COPILOT_ENGINEERING_PROTOCOL.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-COPILOT_ENGINEERING_PROTOCOL---a4905216-ff66-43c0-a09a-096132358983.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-COPILOT_ENGINEERING_PROTOCOL---df9b6d57-4ff8-4514-93d2-d47923a396f9.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D02",
+      "name": "DAM-architecture-review.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-DAM-architecture-review---3bc3f1c3-951c-4ec2-8c1d-7e11daa742fa.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-DAM-architecture-review---19a43a83-3bd0-4545-a728-cac089444d7a.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D03",
+      "name": "DAM-destructive-migration-audit.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-DAM-destructive-migration-audit---45943e34-ec63-462e-ad2c-36cd34bc2038.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-DAM-destructive-migration-audit---37089e56-39f9-4222-b785-a900de0a0eed.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D04",
+      "name": "DAM-feature-matrix.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-DAM-feature-matrix---8ba4de2e-9612-429f-80dd-52ed1c897866.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-DAM-feature-matrix---b3c7c63b-bb2c-4083-8d91-6429fc206638.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D05",
+      "name": "DAM-roadmap.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-DAM-roadmap---2b3e4576-9cf0-4996-b165-699e14c0608c.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-DAM-roadmap---817da32e-c136-464b-bf79-02c9b4974b5f.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D06",
+      "name": "DAM-schema-contract.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-DAM-schema-contract---65e830b3-cd1f-45b2-aec5-b9ab57acad2b.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-DAM-schema-contract---e0beb2a8-e24c-44eb-addf-86bf3ef3455f.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D07",
+      "name": "lemon-tools-uxui-plan.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-uxui-plan---2a202f37-474d-4b76-93bd-94f4091c75cd.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-uxui-plan---5c3f8302-8d9e-4355-86ae-a8d5d8851c1b.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D08",
+      "name": "lemon-tools-dynamicformhelper-ux-contract.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-dynamicformhelper-ux-contract---a8056066-6038-4704-9dbf-e87cb947fcee.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-dynamicformhelper-ux-contract---cf4b0fe7-87ba-43bd-afcb-cd827f1485ea.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D09",
+      "name": "lemon-tools-v2-unit-design-specification.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-v2-unit-design-specification---355bf149-2510-4390-8557-a4f80e63a087.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-v2-unit-design-specification---d939da86-bef7-4578-8c50-d0660226e732.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D10",
+      "name": "codintStandardTest.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-codintStandardTest---cd54880d-6b76-44b3-9a40-0922e4537f71.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-codintStandardTest---f66d16da-910e-4cbf-ae27-a62d55677dea.md",
+      "identicalText": true,
+      "originalPages": 2,
+      "latestPages": 2
+    },
+    {
+      "id": "D11",
+      "name": "lemon-tools-dom-binder-restructure-recommendations.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-dom-binder-restructure-recommendations---8cb1b401-260f-404e-bc70-7fb4c3fb06ae.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-dom-binder-restructure-recommendations---9e2a965f-ff7e-4c89-97f9-b1f6a2abbe19.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D12",
+      "name": "lemon-tools-v2-datatable-config-plan.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-v2-datatable-config-plan---5a490ef1-4256-4325-86e0-66294c4fa7f3.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-v2-datatable-config-plan---5c9e3f96-988b-4b08-94f5-267804080d79.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D13",
+      "name": "plugins-staged-mutual-mvp.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-plugins-staged-mutual-mvp---eeec19e6-c5c0-4a5b-8c52-d4264e437ddb.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-plugins-staged-mutual-mvp---7cc67655-30d6-42fd-ae52-e6ebdde8c975.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D14",
+      "name": "plugin-staged-mutual-mvp_code_results.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-plugin-staged-mutual-mvp_code_results---8f963c3f-8652-47f8-a5f5-b7e3357c299a.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-plugin-staged-mutual-mvp_code_results---2d9dc4b3-7c14-4f33-9864-2488a3b10d2f.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D15",
+      "name": "language-dictionary-phase-2-test-manifest.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-language-dictionary-phase-2-test-manifest---917be0ed-335c-4b59-a32c-9a71267ca3de.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-language-dictionary-phase-2-test-manifest---e4a66a18-a1d1-40eb-86a7-073c8d243b5b.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D16",
+      "name": "lemon-tools-fragment-envelope-contract-manifest.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-fragment-envelope-contract-manifest---31ef3641-13ed-4bd6-a877-1794b2862710.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-fragment-envelope-contract-manifest---4ab29861-0bb2-41b1-9e02-fa7c15c0ab8f.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D17",
+      "name": "lemon-tools-restructure-mvp.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-restructure-mvp---d3ec9961-111c-43db-8246-fef6b2dee0a4.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-restructure-mvp---20ac74ae-6a68-458b-8683-ec37bd1a966d.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D18",
+      "name": "lemon-tools-slice0-baseline-report.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-slice0-baseline-report---15974fc0-2cd4-4b78-b222-3e2f53ba3310.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-slice0-baseline-report---99058f66-d818-41cd-a675-08d4beec55a9.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D19",
+      "name": "review-copy-source-of-truth-decision.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-review-copy-source-of-truth-decision---17cc8abb-7800-4db4-8323-821e34239ed1.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-review-copy-source-of-truth-decision---db597243-35f6-4a76-a4bf-9a2dfaab82f7.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D20",
+      "name": "slice9-gate-test-plan.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-slice9-gate-test-plan---cf4a9f87-6f16-48d5-a282-32cde83d53dd.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-slice9-gate-test-plan---6b8534fa-1df9-4bca-8520-aead97b3d14b.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    },
+    {
+      "id": "D21",
+      "name": "lemon-tools-slice9-release-report-2026-08-22.md",
+      "original": "media/inbound/openclaw-staged-c3625c55-226e-405b-a129-fb3e25f3a2f4/input-lemon-tools-slice9-release-report-2026-08-22---518e694f-cb04-48e2-8ea1-0210219f4fb3.md",
+      "latest": "media/inbound/openclaw-staged-96197147-0459-47f7-8ebb-59cf933d594c/input-lemon-tools-slice9-release-report-2026-08-22---253794e0-ded3-42b2-85f0-17c6440671c3.md",
+      "identicalText": true,
+      "originalPages": 1,
+      "latestPages": 1
+    }
+  ]
+}
