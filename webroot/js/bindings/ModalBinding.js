@@ -55,6 +55,7 @@
       this.boundOnRequestStart = this.onRequestStart.bind(this);
       this.boundOnRequestUnknown = this.onRequestUnknown.bind(this);
       this.boundOnRequestEnded = this.onRequestEnded.bind(this);
+      this.boundOnRequestRejected = this.onRequestRejected.bind(this);
     }
 
     emitCompatibilityWarning(key, message, metadata = {}) {
@@ -268,6 +269,7 @@
       document.addEventListener('sten:request:unknown', this.boundOnRequestUnknown);
       document.addEventListener('sten:request:error', this.boundOnRequestEnded);
       document.addEventListener('sten:request:orphaned', this.boundOnRequestEnded);
+      document.addEventListener('sten:request:rejected', this.boundOnRequestRejected);
       this.modalLifecycleBound = true;
     }
 
@@ -312,7 +314,7 @@
      * Outcome-unknown and conflict need an explicit disposition even when the values equal the baseline.
      */
     hasOutstandingState() {
-      return this.writeState === 'unknown' || this.writeState === 'conflict';
+      return this.writeState === 'unknown' || this.writeState === 'conflict' || this.writeState === 'rejected';
     }
 
     /**
@@ -406,6 +408,7 @@
       this.removeConfirmation();
       const unknown = this.writeState === 'unknown';
       const conflict = this.writeState === 'conflict';
+      const rejected = this.writeState === 'rejected';
       const text = action.text || {};
 
       const panel = document.createElement('div');
@@ -431,6 +434,9 @@
       } else if (conflict) {
         message.textContent = 'Your draft was not saved because another editor changed this record. '
           + 'Discarding closes this editor and leaves the current server version as it is.';
+      } else if (rejected) {
+        message.textContent = 'The server rejected this save. Your draft remains in this editor. '
+          + 'Discarding closes the editor without sending the save again.';
       } else {
         message.textContent = 'The changes in this editor have not been saved. Discarding them cannot be undone.';
       }
@@ -520,8 +526,25 @@
     onRequestEnded(event) {
       const form = event && event.detail ? event.detail.form : null;
       if (form && form === this.activeWrite) {
+        if (event.type === 'sten:request:error' && event.detail.terminal) {
+          this.writeState = 'rejected';
+
+          return;
+        }
+        if (event.type === 'sten:request:error' && event.detail.unknown) {
+          this.writeState = 'unknown';
+
+          return;
+        }
         this.activeWrite = null;
         this.writeState = null;
+      }
+    }
+
+    onRequestRejected(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      if (form && form === this.activeWrite) {
+        this.writeState = 'rejected';
       }
     }
 
@@ -676,12 +699,16 @@
       this.ensureModalLifecycleBindings(modal);
 
       this.invalidateRead();
+      const previousDirtyBaseline = this.dirtyBaseline;
       this.dirtyBaseline = null;
       this.modalBodyTarget = options.modalBodyTarget || null;
       const generation = this.readGeneration;
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
       this.readController = controller;
       const isObsolete = () => generation !== this.readGeneration;
+      const previousHtml = body.innerHTML;
+      const hadPreviousContent = previousHtml.trim() !== ''
+        && !body.querySelector('.spinner-border, [data-sten-modal-load-error]');
 
       if (title) {
         title.textContent = options.mode === 'form' ? 'Loading editor' : 'Loading...';
@@ -710,16 +737,33 @@
           return null;
         }
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          const error = new Error(`HTTP ${response.status}`);
+          error.status = response.status;
+          const contentType = response.headers && response.headers.get('content-type');
+          if (contentType && contentType.toLowerCase().includes('application/json')) {
+            try {
+              error.payload = JSON.parse(await response.text());
+            } catch (parseError) {
+              this.logger.warn('Could not read the editor error envelope:', parseError);
+            }
+          }
+          throw error;
         }
         // A redirected read is the sign-in page, not the requested content.
         if (response.redirected) {
-          throw new Error('Modal content request was redirected.');
+          const error = new Error('Modal content request was redirected.');
+          error.redirected = true;
+          throw error;
         }
 
         const html = await response.text();
         if (isObsolete()) {
           return null;
+        }
+        if (options.mode === 'form' && !new DOMParser().parseFromString(html, 'text/html').querySelector('form')) {
+          const error = new Error('The editor response did not contain a form.');
+          error.malformed = true;
+          throw error;
         }
         this.readController = null;
         body.innerHTML = this.wrapModalBody(html, options.modalBodyTarget);
@@ -761,7 +805,8 @@
         }
         this.readController = null;
         this.logger.error('Failed to load modal content:', error);
-        body.innerHTML = "<div class='alert alert-danger'>Failed to load content.</div>";
+        this.dirtyBaseline = hadPreviousContent ? previousDirtyBaseline : null;
+        this.renderModalLoadFailure(body, error, url, options, previousHtml, hadPreviousContent);
 
         document.dispatchEvent(new CustomEvent('sten:modal:error', {
           bubbles: true,
@@ -774,6 +819,82 @@
 
         return null;
       }
+    }
+
+    renderModalLoadFailure(body, error, url, options, previousHtml, hadPreviousContent) {
+      const status = Number(error && error.status);
+      const redirected = Boolean(error && error.redirected);
+      let message = 'The editor could not be loaded. Try again.';
+      let retry = status >= 500 || status === 0 || Boolean(error && error.malformed);
+      let signIn = false;
+      const envelopeMessage = error && error.payload && typeof error.payload.message === 'string'
+        ? error.payload.message
+        : '';
+
+      if (status === 400) {
+        message = envelopeMessage || 'The editor request was rejected. Return to the record or ask for help.';
+        retry = false;
+      } else if (status === 403) {
+        message = envelopeMessage || 'You are not permitted to load this editor.';
+        retry = false;
+      } else if (status === 404) {
+        message = envelopeMessage || 'This item is unavailable.';
+        retry = false;
+      } else if (status === 401 || redirected) {
+        message = envelopeMessage || 'Your session may have ended. Sign in, then try loading the editor again.';
+        retry = false;
+        signIn = true;
+      } else if (!Number.isFinite(status) || status === 0) {
+        retry = true;
+      }
+
+      body.innerHTML = '';
+      if (hadPreviousContent) {
+        body.innerHTML = previousHtml;
+        const staleForm = body.querySelector('form');
+        if (staleForm) {
+          staleForm.dataset.stenStale = 'true';
+          const submit = staleForm.querySelector('button[type="submit"], input[type="submit"]');
+          if (submit) {
+            submit.disabled = true;
+          }
+        }
+      }
+
+      const alert = document.createElement('div');
+      alert.setAttribute('data-sten-modal-load-error', '');
+      alert.setAttribute('role', 'alert');
+      alert.setAttribute('tabindex', '-1');
+      alert.className = 'alert alert-warning m-2';
+      alert.textContent = hadPreviousContent
+        ? `The current version could not be loaded. The displayed editor may be stale. ${message}`
+        : message;
+
+      if (signIn) {
+        const link = document.createElement('a');
+        link.href = '/login';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.setAttribute('data-sten-sign-in', '');
+        link.textContent = 'Sign in in a new tab';
+        alert.append(document.createTextNode(' '), link);
+      }
+
+      if (retry) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-outline-primary mt-2';
+        button.setAttribute('data-sten-modal-load-retry', '');
+        button.textContent = 'Retry loading editor';
+        button.addEventListener('click', () => {
+          alert.remove();
+          this.loadModalContent(url, options);
+        });
+        alert.append(document.createElement('br'), button);
+      }
+
+      body.appendChild(alert);
+      alert.focus();
     }
 
     wrapModalBody(html, modalBodyTarget) {

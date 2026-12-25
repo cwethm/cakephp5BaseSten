@@ -341,12 +341,12 @@ describe('AjaxFormBinding (unit)', () => {
     binding.detach(document.body);
   });
 
-  test('handles malformed JSON response safely', async () => {
+  test('malformed JSON enters outcome-unknown and keeps Save disabled', async () => {
     const form = mountAjaxForm();
     const { binding, logger, requestState } = createBinding();
 
-    const errorSpy = vi.fn();
-    document.addEventListener('sten:request:error', errorSpy);
+    const unknownSpy = vi.fn();
+    document.addEventListener('sten:request:unknown', unknownSpy);
 
     const fetchSpy = vi.fn(async () => ({
       status: 200,
@@ -357,20 +357,22 @@ describe('AjaxFormBinding (unit)', () => {
     }));
     globalThis.fetch = fetchSpy;
 
-    const errorEvent = onDocumentEvent('sten:request:error');
+    const unknownEvent = onDocumentEvent('sten:request:unknown');
     submitForm(form);
-    await errorEvent;
+    await unknownEvent;
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(requestState.isPending('ajax-form:ajax-form-under-test')).toBe(false);
+    expect(unknownSpy).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(requestState.isPending('ajax-form:ajax-form-under-test')).toBe(true);
+    expect(form.dataset.stenRequestState).toBe('unknown');
+    expect(document.querySelector('#submit-button').disabled).toBe(true);
 
-    document.removeEventListener('sten:request:error', errorSpy);
+    document.removeEventListener('sten:request:unknown', unknownSpy);
     binding.detach(document.body);
   });
 
-  test('handles network failure safely', async () => {
+  test('network failure enters outcome-unknown and retains its request key', async () => {
     const form = mountAjaxForm();
     const { binding, logger, requestState } = createBinding();
 
@@ -380,14 +382,15 @@ describe('AjaxFormBinding (unit)', () => {
     });
     globalThis.fetch = fetchSpy;
 
-    const errorEvent = onDocumentEvent('sten:request:error');
+    const unknownEvent = onDocumentEvent('sten:request:unknown');
     submitForm(form);
-    await errorEvent;
+    await unknownEvent;
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(requestState.isPending('ajax-form:ajax-form-under-test')).toBe(false);
-    expect(requestState.getError('ajax-form:ajax-form-under-test')).toBe(failure);
+    expect(requestState.isPending('ajax-form:ajax-form-under-test')).toBe(true);
+    expect(requestState.getError('ajax-form:ajax-form-under-test')).toBeNull();
+    expect(form.dataset.stenRequestState).toBe('unknown');
 
     binding.detach(document.body);
   });
@@ -420,7 +423,7 @@ describe('AjaxFormBinding (unit)', () => {
     binding.detach(document.body);
   });
 
-  test('restores submit control state after failure', async () => {
+  test('keeps the submit control frozen after an ambiguous network failure', async () => {
     const form = mountAjaxForm();
     const { binding } = createBinding();
     const submitButton = document.querySelector('#submit-button');
@@ -432,12 +435,13 @@ describe('AjaxFormBinding (unit)', () => {
     });
     globalThis.fetch = fetchSpy;
 
-    const errorEvent = onDocumentEvent('sten:request:error');
+    const unknownEvent = onDocumentEvent('sten:request:unknown');
     submitForm(form);
-    await errorEvent;
+    await unknownEvent;
 
-    expect(submitButton.disabled).toBe(false);
-    expect(submitButton.hasAttribute('aria-busy')).toBe(false);
+    expect(submitButton.disabled).toBe(true);
+    expect(submitButton.getAttribute('aria-busy')).toBe('true');
+    expect(form.dataset.stenRequestState).toBe('unknown');
 
     binding.detach(document.body);
   });
@@ -451,9 +455,9 @@ describe('AjaxFormBinding (unit)', () => {
     });
     globalThis.fetch = fetchSpy;
 
-    const errorEvent = onDocumentEvent('sten:request:error');
+    const unknownEvent = onDocumentEvent('sten:request:unknown');
     submitForm(form);
-    await errorEvent;
+    await unknownEvent;
     await waitForMacrotask();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);

@@ -472,3 +472,40 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on changed lines (controller, service, template, migration, fixture, controller test) |
 | G11 (option A) | PHPStan: no errors (controller, service, migration) |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T11 / AC02/05/06/07 — request failures keep the draft and require safe recovery (base `a283e7be`)
+
+**Scope.** T11 handles read failures separately from write failures. It never inserts a login/error response as
+editor HTML, replays a failed write, or reuses stale form-security fields.
+
+| Test | Red (T10 HEAD) | Fix |
+|---|---|---|
+| J `RequestFailureRecovery.integration.test.js` (×4): network rejection, 500, malformed/non-JSON success response, or a redirect away from sign-in immediately enters `unknown`; Save remains disabled, the draft is retained, and M6 check is read-only | Red: no immediate unknown transition for the original three cases; the later redirect qualification test guards against treating every redirect as a pre-write rejection | `AjaxFormBinding` routes ambiguous transport/server/protocol failures through the T10 unknown state; request key stays held |
+| J: if fragment application fails after changing the displayed lock version, outcome check still uses the originally submitted version | Red: used the changed version (`2`, expected `1`) | Capture the version with the submitted `FormData` and retain it for correlation |
+| J: a protected-form 400 preserves the draft, blocks Save and offers a fresh GET; only after the returned form is populated with the editable draft can the user choose Save | Red: no rejected state or recovery | `rejectWrite` displays the envelope message as text, disables Save; `reloadRejected` reissues authorization/security fields and copies editable fields only |
+| J (×2): write 403/404 preserves draft, gives a generic message without response-body disclosure, blocks blind resend; fresh GET enables a deliberate save | Red | Terminal `rejected` state and authorized fresh-form recovery; 403 offers sign-in in a new tab |
+| J: an authentication redirect is handled as a pre-write session rejection; login HTML is never inserted | Red | Redirect maps to the terminal session message, sign-in link and fresh-form action |
+| J (×3): outcome-check read 400/403/404 keeps the draft and removes the same-request retry action; 403/404 do not disclose response body | Red | `readCurrent` distinguishes rejected requests from transient failures; unknown write remains guarded |
+| J: initial modal read 503 offers a safe GET retry; 400/403/404 do not; redirected login HTML is not inserted | Red | `ModalBinding` renders status-specific guidance; only network/5xx/malformed reads get Retry; previous content is restored and marked stale with Save disabled |
+| B (×3): network abort, 500, malformed successful write response each immediately becomes unknown; one write only, draft retained, check inconclusive | Red | Same handling in a real browser against the isolated database |
+| B: 400 integrity failure followed by fresh editor and explicit Save persists once | Red | Fresh security fields plus deliberate reapplication |
+| B (×2): 403/404 response bodies are concealed; draft remains; no write is retried; fresh GET is required | Red | Status-specific failure panel and reload action |
+| B: first editor GET 503 is not inserted; explicit Retry performs a second GET and loads the editor | Red | Transient-only read retry |
+
+**Existing test expectations updated for the T11 contract.** `AjaxFormBinding.test.js` now expects malformed and network
+write outcomes to remain pending/unknown, rather than settled errors. `AccessFailureHandling.integration.test.js`
+expects a failed read to retain the already displayed editor marked stale, not erase it. The T10 redirect-read test no
+longer offers a retry of the same unauthorized request.
+
+J tests were run red against T10 code (15 failed), then green. The correlation-version regression was also run red against
+the pre-fix implementation (`2`, expected `1`), then green. The T11 browser tests were run red against T10 production
+bindings (7 failed), then green. No PHP, migration, fixture, database, or server configuration was changed.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (265 tests, 1493 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 25 files, 157 tests passed |
+| G12 | exit 0; 21 passed; isolated database dropped, `.ui-smoke.env` restored |
+| G10/G11 | No PHP files changed |
+| G8/G9 | Not run (would stop the live 8765 site) |

@@ -288,7 +288,6 @@ describe('Integration: outcome-unknown read-only check (UX-S01 T10)', () => {
 
   test.each([
     ['a server error', () => htmlResponse('Server error', 500)],
-    ['a redirect to sign-in', () => htmlResponse('<form id="login"></form>', 200, true)],
     ['a network failure', () => { throw new TypeError('Failed to fetch'); }],
   ])('an unavailable check after %s keeps the draft and allows a recheck', async (_label, failure) => {
     await unknownSave('My draft');
@@ -307,6 +306,22 @@ describe('Integration: outcome-unknown read-only check (UX-S01 T10)', () => {
     await check();
     expect(server.reads).toHaveLength(3);
     expect(modal().querySelector('[data-sten-current-check]')).not.toBeNull();
+    expect(server.writes).toHaveLength(1);
+  });
+
+  test('an unavailable check after a sign-in redirect keeps the draft and offers sign-in without a blind retry', async () => {
+    await unknownSave('My draft');
+    server.readResponse = () => htmlResponse('<form id="login"></form>', 200, true);
+
+    await check();
+
+    expect(modal().querySelector('[data-sten-current-check]')).toBeNull();
+    expect(modal().querySelector('[data-sten-unknown-action="check"]')).toBeNull();
+    expect(modal().querySelector('[data-sten-recovery-status]').textContent)
+      .toContain('Your session may have ended. Sign in, then check the current record again.');
+    expect(modal().querySelector('[data-sten-recovery-status] [data-sten-sign-in]').getAttribute('href')).toBe('/login');
+    expect($('#representation-value').value).toBe('My draft');
+    expect(save().disabled).toBe(true);
     expect(server.writes).toHaveLength(1);
   });
 

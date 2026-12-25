@@ -276,7 +276,8 @@ describe('ModalBinding read generations', () => {
     await pending;
 
     expect(failed).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('#dynamicModalBody').textContent).toContain('Failed to load content.');
+    expect(document.querySelector('#dynamicModalBody').textContent).toContain('The editor could not be loaded. Try again.');
+    expect(document.querySelector('#dynamicModalBody [data-sten-modal-load-retry]')).not.toBeNull();
   });
 });
 

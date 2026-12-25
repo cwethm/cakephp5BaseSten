@@ -69,14 +69,35 @@
       const check = this.button('Check current record', 'btn btn-sm btn-outline-secondary');
       check.setAttribute('data-sten-unknown-action', 'check');
       container.appendChild(check);
+      if (event.detail.session) {
+        const signIn = document.createElement('a');
+        signIn.href = '/login';
+        signIn.target = '_blank';
+        signIn.rel = 'noopener';
+        signIn.setAttribute('data-sten-sign-in', '');
+        signIn.className = 'ms-2';
+        signIn.textContent = 'Sign in in a new tab';
+        container.appendChild(signIn);
+      }
       form.appendChild(container);
     }
 
     onClick(event) {
       const button = event.target && event.target.closest
-        ? event.target.closest('[data-sten-conflict-action], [data-sten-comparison-action], [data-sten-unknown-action]')
+        ? event.target.closest('[data-sten-conflict-action], [data-sten-comparison-action], [data-sten-unknown-action], [data-sten-request-action]')
         : null;
       if (!button) {
+        return;
+      }
+
+      if (button.dataset.stenRequestAction === 'reload') {
+        const form = button.closest('form[data-sten-request-state="rejected"]');
+        const owner = form ? (this.ownerOf(form) || form.parentElement) : null;
+        if (form && owner) {
+          event.preventDefault();
+          this.reloadRejected(owner, form);
+        }
+
         return;
       }
 
@@ -153,8 +174,24 @@
           return null;
         }
         // A redirected read is the sign-in page, not the current record.
-        if (!response.ok || response.redirected) {
-          throw new Error(`HTTP ${response.status}`);
+        if (response.redirected) {
+          const error = new Error('The editor request was redirected.');
+          error.status = response.status;
+          error.redirected = true;
+          throw error;
+        }
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status}`);
+          error.status = response.status;
+          const contentType = response.headers && response.headers.get('content-type');
+          if (contentType && contentType.toLowerCase().includes('application/json')) {
+            try {
+              error.payload = JSON.parse(await response.text());
+            } catch (parseError) {
+              this.logger.warn('Could not read the current-version error envelope:', parseError);
+            }
+          }
+          throw error;
         }
 
         const html = await response.text();
@@ -171,12 +208,74 @@
       } catch (error) {
         if (!isObsolete()) {
           this.logger.error('Failed to load the current version:', error);
-          this.setStatus(owner, options.failed || 'The current version could not be loaded. Your draft is unchanged.');
+          const status = Number(error && error.status);
+          const redirected = Boolean(error && error.redirected);
+          let message = typeof options.failed === 'string'
+            ? options.failed
+            : 'The current version could not be loaded. Your draft is unchanged.';
+          let retry = status >= 500 || status === 0 || !Number.isFinite(status);
+          let signIn = false;
+          const envelopeMessage = error && error.payload && typeof error.payload.message === 'string'
+            ? error.payload.message
+            : '';
+
+          if (status === 400) {
+            message = envelopeMessage || 'The editor request was rejected. Your draft is unchanged. Return to the record or ask for help.';
+          } else if (status === 403) {
+            message = envelopeMessage || 'You are not permitted to load the current record. Your draft is unchanged.';
+          } else if (status === 404) {
+            message = envelopeMessage || 'This item is unavailable. Your draft is unchanged.';
+          } else if (status === 401 || redirected) {
+            message = envelopeMessage || 'Your session may have ended. Sign in, then check the current record again.';
+            signIn = true;
+          }
+
+          this.setStatus(owner, message, { error: true, signIn });
+          if (!retry) {
+            const container = owner && (owner.matches('[data-sten-unknown-recovery]')
+              ? owner
+              : owner.querySelector('[data-sten-unknown-recovery]'));
+            if (container) {
+              container.querySelectorAll('[data-sten-unknown-action="check"]').forEach((control) => control.remove());
+            }
+          }
         }
 
         return null;
       } finally {
         this.pendingReads.delete(form);
+      }
+    }
+
+    /**
+     * A pre-write rejection never reuses its stale protection fields. Fetch a fresh authorized form,
+     * then copy only the user's editable values for a separate, deliberate save.
+     */
+    async reloadRejected(owner, form) {
+      const draft = this.collectDraft(form);
+      const current = await this.readCurrent(owner, form, {
+        failed: 'The fresh form could not be loaded. Your draft is unchanged; you can try again later.',
+      });
+      if (!current) {
+        return;
+      }
+
+      const { body } = this.modalBinding ? this.modalBinding.getModalElements() : { body: null };
+      const inModal = Boolean(body && body.contains(form));
+      const fresh = inModal
+        ? this.modalBinding.replaceEditorContent(current.html)
+        : document.importNode(current.fresh, true);
+      if (!fresh) {
+        return;
+      }
+      if (!inModal) {
+        form.replaceWith(fresh);
+      }
+      this.applyDraft(fresh, draft);
+      this.setStatus(this.ownerOf(fresh) || fresh.parentNode, 'Your draft is still unsaved. Review it, then choose Save.');
+      const value = fresh.querySelector('[name="value"]') || this.editableControls(fresh)[0];
+      if (value) {
+        value.focus();
       }
     }
 
@@ -534,7 +633,7 @@
       owner.querySelectorAll('[data-sten-conflict-comparison]').forEach((panel) => panel.remove());
     }
 
-    setStatus(owner, message) {
+    setStatus(owner, message, options = {}) {
       if (!owner) {
         return;
       }
@@ -552,6 +651,18 @@
         owner.insertBefore(status, owner.firstChild);
       }
       status.textContent = message;
+      status.setAttribute('role', options.error ? 'alert' : 'status');
+      status.setAttribute('aria-live', options.error ? 'assertive' : 'polite');
+      if (options.signIn) {
+        const signIn = document.createElement('a');
+        signIn.href = '/login';
+        signIn.target = '_blank';
+        signIn.rel = 'noopener';
+        signIn.setAttribute('data-sten-sign-in', '');
+        signIn.className = 'ms-2';
+        signIn.textContent = 'Sign in in a new tab';
+        status.append(document.createTextNode(' '), signIn);
+      }
     }
 
     button(label, className) {

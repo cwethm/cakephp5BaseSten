@@ -18,6 +18,7 @@ function htmlResponse(html, { redirected = false } = {}) {
     status: 200,
     ok: true,
     redirected,
+    url: redirected ? `${window.location.origin}/login` : '',
     headers: { get: () => 'text/html; charset=utf-8' },
     text: async () => html,
   };
@@ -153,6 +154,7 @@ describe('Integration: access and integrity failures (UX-S01 T05)', () => {
     expect(errorSpy.mock.calls[0][0].detail.payload.kind).toBe(payload.kind);
     expect(document.querySelector('#form-1-representations').textContent).toBe('Stored collection');
     expect(document.querySelector('#representation-value').value).toBe('Unsaved draft');
+    expect(document.querySelector('[data-sten-request-error]').textContent).toContain(payload.message);
   });
 
   test('a write answered with a login page is rejected without inserting it', async () => {
@@ -170,11 +172,11 @@ describe('Integration: access and integrity failures (UX-S01 T05)', () => {
   });
 
   test.each([
-    ['a redirect to the login page', htmlResponse(LOGIN_HTML, { redirected: true })],
-    ['a 401 session envelope', jsonResponse(401, envelope('session', 'Your session has ended. Sign in again, then reload the form.'))],
-    ['a 403 forbidden envelope', jsonResponse(403, envelope('forbidden', 'You do not have permission to do this.'))],
-    ['a 404 unavailable envelope', jsonResponse(404, envelope('not_found', 'This item is unavailable.'))],
-  ])('a modal read answered with %s inserts no content', async (_label, response) => {
+    ['a redirect to the login page', htmlResponse(LOGIN_HTML, { redirected: true }), 'Your session may have ended'],
+    ['a 401 session envelope', jsonResponse(401, envelope('session', 'Your session has ended. Sign in again, then reload the form.')), 'Your session has ended'],
+    ['a 403 forbidden envelope', jsonResponse(403, envelope('forbidden', 'You do not have permission to do this.')), 'You do not have permission'],
+    ['a 404 unavailable envelope', jsonResponse(404, envelope('not_found', 'This item is unavailable.')), 'This item is unavailable'],
+  ])('a modal read answered with %s preserves the existing editor without inserting a response body', async (_label, response, message) => {
     window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: vi.fn(), hide: vi.fn() })) } };
     const openedSpy = spyOn('sten:modal:opened');
     const errorSpy = spyOn('sten:modal:error');
@@ -191,6 +193,10 @@ describe('Integration: access and integrity failures (UX-S01 T05)', () => {
     expect(openedSpy).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(document.querySelector('#login-form')).toBeNull();
-    expect(document.querySelector('#dynamicModalBody form')).toBeNull();
+    const retainedForm = document.querySelector('#dynamicModalBody form');
+    expect(retainedForm).not.toBeNull();
+    expect(retainedForm.dataset.stenStale).toBe('true');
+    expect(retainedForm.querySelector('[type="submit"]').disabled).toBe(true);
+    expect(document.querySelector('[data-sten-modal-load-error]').textContent).toContain(message);
   });
 });
