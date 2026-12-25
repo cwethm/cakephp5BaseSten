@@ -71,3 +71,43 @@ Findings:
 | G10 (option A) | `phpcs --standard=phpcs.xml` on the changed test file: clean |
 | G11 | No PHP source changed |
 | G8/G9 | Not run; no production change, and running them would stop the live 8765 site |
+
+## T03 / AC03 — 422 keeps the draft, links errors and focuses the owner's first invalid control (base `f9ad650c`)
+
+Red first at every level that changed behaviour:
+
+| Level | Test | Red (HEAD production code) | Fix |
+|---|---|---|---|
+| C | `Slice2EditorControllerTest::testRepresentationValidationRedisplaysSubmittedValuesWithLinkedErrors` (whitespace-only with NBSP; 259 × `ā`) | NBSP-only value **saved with 200**; the too-long value got 422 but the form showed the **stored** value, not the draft | Controller blank check uses `/\A[\s\p{Z}]*\z/u`; `edit_for_form.php` redisplays the submitted `value` string |
+| U | `ValidationFocusBinding.test.js` (new, 5 tests) | Server hint followed instead of the first invalid control in document order; the summary fallback **focused another component's invalid control** | Owner root = connected form, else the first fragment target; searches only inside it; first focusable invalid control in DOM order, then hint, then error fields, then summary |
+| J | `ModalValidationCycle` › `T03 validation keeps the draft…` | With HEAD's binding, focus went to `representation-value` instead of the earlier invalid `representation-language-id` | Same binding fix |
+| B | `tests/browser/ux-s01-t03-validation.spec.js` | `Expected: 422, Received: 200` (NBSP draft saved) | Same controller/template fix |
+
+What the tests check:
+
+- **C:**
+  - 422 response, `kind` `validation`, `closeModal=false`.
+  - One complete form showing every submitted value exactly: the draft, unchecked `is_preferred` and `lock_version` 1.
+  - The value control has `aria-invalid="true"` and an `aria-describedby` pointing to one unique element whose text is the error message. The message appears once, with at most one alert or assertive region.
+  - No duplicate IDs, and the raw row is unchanged.
+- **B:**
+  - The modal stays open with one form and the exact NBSP draft.
+  - Focus is on the value control, which has `aria-invalid`, and the linked error is visible with the exact text, once.
+  - At most one alert.
+  - After a reload, the stored value is unchanged.
+
+Decisions and deferrals for owner review:
+
+- **Unicode-blank values are rejected (validation change).** A value made only of whitespace or `\p{Z}` (e.g. NBSP) is now treated as blank, matching the existing "Please provide a representation value" rule, which `trim()` missed.
+- **Dirty baseline deferred to T07/T08.** "Original dirty baseline survives" can't be tested yet: there is no client-side dirty tracking (`grep -rn "dirty\|baseline" webroot/js/bindings webroot/js/core` finds nothing). It is deferred to T07/T08, which introduce dirty comparison, and must be asserted across a 422 replacement there.
+- **Announcement deferred to T13.** The 422 fragment currently has no alert or live region at all, so errors are not announced. T03 only asserts "no duplicate" (≤1). The single error alert belongs to T13.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (190 tests, 834 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 17 files, 66 tests passed |
+| G12 | exit 0; 4 passed; cleanup dropped the DB and restored `.ui-smoke.env` |
+| G10 (option A) | No findings on changed lines: controller 3 (lines 89/198/281), template 1 (line 106) are pre-existing; test file clean |
+| G11 (option A) | `phpstan analyse` on the controller: no errors |
+| G8/G9 | Not run (would stop the live 8765 site). Plain mode shares the template and blank-check change; T12 covers plain 422 |

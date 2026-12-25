@@ -84,9 +84,13 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
             'empty' => __('-- none --'),
             'required' => false,
         ]) ?>
+        <?php
+        // Redisplay the exact submitted draft; invalid values never reach the entity.
+        $submittedValue = $this->getRequest()->getData('value');
+        ?>
         <?= $this->Form->control('value', [
             'id' => 'representation-value',
-            'value' => $representation->display_value,
+            'value' => is_string($submittedValue) ? $submittedValue : $representation->display_value,
             'label' => __('Value'),
         ]) ?>
         <?= $this->Form->control('is_preferred', [

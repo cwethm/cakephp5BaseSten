@@ -31,7 +31,12 @@
       const form = detail.form instanceof HTMLElement ? detail.form : null;
       const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
 
-      const target = this.resolveFocusTarget(form || document, payload);
+      const root = this.resolveOwnerRoot(form, payload);
+      if (!root) {
+        return;
+      }
+
+      const target = this.resolveFocusTarget(root, payload);
       if (!target) {
         return;
       }
@@ -47,7 +52,37 @@
       }));
     }
 
+    // A replaced form is detached; its owner is then the region the fragment was applied to.
+    resolveOwnerRoot(form, payload) {
+      if (form && form.isConnected) {
+        return form;
+      }
+
+      const fragments = payload && Array.isArray(payload.fragments) ? payload.fragments : [];
+      for (const fragment of fragments) {
+        const selector = fragment && typeof fragment.target === 'string' ? fragment.target.trim() : '';
+        if (selector === '') {
+          continue;
+        }
+        try {
+          const target = document.querySelector(selector);
+          if (target) {
+            return target;
+          }
+        } catch (error) {
+          this.logger.warn('ValidationFocusBinding owner query failed:', selector, error);
+        }
+      }
+
+      return null;
+    }
+
     resolveFocusTarget(root, payload) {
+      const firstInvalid = this.findFirstFocusable(root, ['[aria-invalid="true"], .is-invalid, .form-error']);
+      if (firstInvalid) {
+        return firstInvalid;
+      }
+
       const stateFocusTarget = payload && payload.state ? payload.state.focusTarget : null;
       const explicitTarget = this.findFocusableSelector(root, stateFocusTarget);
       if (explicitTarget) {
@@ -60,15 +95,6 @@
         if (fieldTarget) {
           return fieldTarget;
         }
-      }
-
-      const fallbackField = this.findFirstFocusable(root, [
-        '[aria-invalid="true"]',
-        '.is-invalid',
-        '.form-error',
-      ]);
-      if (fallbackField) {
-        return fallbackField;
       }
 
       const summaryTarget = payload && payload.state ? payload.state.validationSummaryTarget : null;
@@ -132,12 +158,7 @@
 
     queryCandidates(root, selector) {
       try {
-        const local = root && root.querySelectorAll ? Array.from(root.querySelectorAll(selector)) : [];
-        if (local.length > 0) {
-          return local;
-        }
-
-        return Array.from(document.querySelectorAll(selector));
+        return root && root.querySelectorAll ? Array.from(root.querySelectorAll(selector)) : [];
       } catch (error) {
         this.logger.warn('ValidationFocusBinding selector query failed:', selector, error);
         return [];

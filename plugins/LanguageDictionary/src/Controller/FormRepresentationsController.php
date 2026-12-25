@@ -198,7 +198,8 @@ class FormRepresentationsController extends AppController
     private function buildRepresentationValidationResult(EntityInterface $representation, array $payload): ?EditorWriteResult
     {
         $value = $payload['value'] ?? null;
-        if (!is_string($value) || trim($value) !== '') {
+        // Blank includes Unicode spaces such as NBSP, which trim() keeps.
+        if (!is_string($value) || preg_match('/\A[\s\p{Z}]*\z/u', $value) !== 1) {
             return null;
         }
 

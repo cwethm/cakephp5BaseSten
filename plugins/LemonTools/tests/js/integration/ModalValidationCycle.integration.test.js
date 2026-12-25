@@ -437,4 +437,79 @@ describe('Integration: modal validation cycle', () => {
       window.bootstrap = previousBootstrap;
     }
   });
+
+  // UX-S01 T03: a 422 keeps the modal open, shows the submitted draft and focuses the owner's first invalid control.
+  test('T03 validation keeps the draft and focuses the first invalid control inside the owner only', async () => {
+    const draft = '  \u00a0\t ';
+    const formHtml = (value, invalid) => `
+      <form id="representation-form-1" action="/language-dictionary/forms/1/representations/1" method="post"
+        data-sten-component="ajax-form" data-sten-key="representation-form" data-sten-response-mode="fragment"
+        data-sten-allowed-targets="#representation-modal-body,#form-1-representations">
+        <input type="hidden" name="lock_version" value="1">
+        <select id="representation-language-id" name="language_id" ${invalid ? 'aria-invalid="true"' : ''}><option value="">none</option></select>
+        <input id="representation-value" name="value" value="${value}"
+          ${invalid ? 'aria-invalid="true" aria-describedby="representation-value-error"' : ''}>
+        ${invalid ? '<div class="error-message" id="representation-value-error">Please provide a representation value.</div>' : ''}
+        <button type="submit">Save</button>
+      </form>`;
+
+    document.body.innerHTML = `
+      <form id="other-component"><input id="other-invalid" aria-invalid="true" value="other draft"></form>
+      <div class="modal" id="dynamicModal"><div id="representation-modal-body">${formHtml('Original', false)}</div></div>
+    `;
+
+    const hideSpy = vi.fn();
+    const previousBootstrap = window.bootstrap;
+    window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: vi.fn(), hide: hideSpy })) } };
+
+    const fetchSpy = vi.fn(async () => jsonResponse(422, {
+      success: false,
+      kind: 'validation',
+      message: 'Please correct the highlighted fields.',
+      fragments: [
+        { key: 'representation-form', target: '#representation-modal-body', mode: 'replace-inner', html: formHtml(draft, true) },
+      ],
+      state: { closeModal: false, focusTarget: '#representation-value' },
+      errors: { value: { requiredValue: 'Please provide a representation value.' }, language_id: { integer: 'Invalid.' } },
+      warnings: [],
+    }));
+
+    const ajaxBinding = new window.AjaxFormBinding({
+      csrfTokenProvider: new window.CsrfTokenProvider(),
+      requestState: new window.RequestState(),
+      fragmentUpdater: new window.FragmentUpdater(),
+      processElement: () => {},
+      logger: console,
+    });
+    const validationBinding = new window.ValidationFocusBinding({ logger: console });
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy;
+
+    try {
+      ajaxBinding.attach(document.body);
+      validationBinding.attach(document);
+      document.querySelector('#representation-value').value = draft;
+
+      const focused = new Promise((resolve) => {
+        document.addEventListener('sten:validation:focused', resolve, { once: true });
+      });
+      document.querySelector('#representation-form-1')
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      const event = await focused;
+
+      expect(fetchSpy.mock.calls[0][1].body.get('value')).toBe(draft);
+      expect(document.querySelectorAll('#representation-modal-body form').length).toBe(1);
+      expect(document.querySelector('#representation-value').value).toBe(draft);
+      expect(document.activeElement?.id).toBe('representation-language-id');
+      expect(event.detail.target.id).toBe('representation-language-id');
+      expect(document.querySelector('#other-invalid').value).toBe('other draft');
+      expect(hideSpy).not.toHaveBeenCalled();
+      expect(duplicateIds(document.body)).toEqual([]);
+    } finally {
+      ajaxBinding.detach(document.body);
+      validationBinding.detach(document);
+      globalThis.fetch = previousFetch;
+      window.bootstrap = previousBootstrap;
+    }
+  });
 });

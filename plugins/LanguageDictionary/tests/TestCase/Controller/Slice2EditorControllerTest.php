@@ -406,6 +406,67 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertNoDuplicateElementIds($fragment);
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function invalidRepresentationValues(): array
+    {
+        return [
+            'whitespace only' => ["  \u{00A0}\t ", 'value'],
+            'too long' => [str_repeat("\u{0101}", 259), 'value'],
+        ];
+    }
+
+    #[DataProvider('invalidRepresentationValues')]
+    public function testRepresentationValidationRedisplaysSubmittedValuesWithLinkedErrors(string $submitted, string $field): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $before = $this->rawRow('form_representations', 1);
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => $submitted,
+            'is_preferred' => '0',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame('validation', (string)$payload['kind']);
+        $this->assertFalse((bool)($payload['state']['closeModal'] ?? true));
+        $this->assertSame('#representation-value', (string)($payload['state']['focusTarget'] ?? ''));
+        $this->assertArrayHasKey($field, $payload['errors']);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+
+        $fragment = $this->xpathForUtf8Html((string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertSame(1, $fragment->query('//form')->length);
+        $this->assertSame(
+            $submitted,
+            (string)$fragment->evaluate('string(//*[@id="representation-value"]/@value)'),
+        );
+        $this->assertSame(
+            0,
+            $fragment->query('//input[@id="representation-is-preferred" and @checked]')->length,
+            'The submitted unchecked state is redisplayed.',
+        );
+        $this->assertSame('1', (string)$fragment->evaluate('string(//input[@name="lock_version"]/@value)'));
+
+        $this->assertSame('true', (string)$fragment->evaluate('string(//*[@id="representation-value"]/@aria-invalid)'));
+        $describedBy = trim((string)$fragment->evaluate('string(//*[@id="representation-value"]/@aria-describedby)'));
+        $this->assertNotSame('', $describedBy, 'The invalid control references its error message.');
+        $messages = [];
+        foreach (preg_split('/\s+/', $describedBy) ?: [] as $id) {
+            $this->assertSame(1, $fragment->query('//*[@id="' . $id . '"]')->length);
+            $messages[] = trim((string)$fragment->evaluate('string(//*[@id="' . $id . '"])'));
+        }
+        $errorText = (string)array_values((array)$payload['errors'][$field])[0];
+        $this->assertContains($errorText, $messages);
+        $this->assertSame(1, substr_count((string)$payload['fragments'][0]['html'], h($errorText)));
+        $this->assertLessThanOrEqual(1, $fragment->query('//*[@role="alert" or @aria-live="assertive"]')->length);
+        $this->assertNoDuplicateElementIds($fragment);
+    }
+
     public function testRepresentationPatchValidationReturnsCompleteFormFragment(): void
     {
         $this->enableCsrfToken();
