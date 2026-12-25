@@ -5,10 +5,14 @@
   "scripts": {
     "test:lemon-tools:unit": "vitest run plugins/LemonTools/tests/js/unit",
     "test:lemon-tools:integration": "vitest run plugins/LemonTools/tests/js/integration --passWithNoTests",
-    "test:lemon-tools": "npm run test:lemon-tools:unit && npm run test:lemon-tools:integration"
+    "test:lemon-tools": "npm run test:lemon-tools:unit && npm run test:lemon-tools:integration",
+    "test:browser": "bash scripts/browser/run-browser.sh"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.10.1",
+    "@playwright/test": "1.49.1",
     "jsdom": "^26.1.0",
+    "playwright-core": "1.49.1",
     "vitest": "^2.1.8"
   }
 }

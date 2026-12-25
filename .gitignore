@@ -84,3 +84,8 @@ app/Config/email.php
 # Force-add only when intentionally maintaining migration-diff baselines.
 /config/Migrations/schema-dump-*.lock
 /plugins/*/config/Migrations/schema-dump-*.lock
+
+# Playwright browser harness output
+/test-results/
+/playwright-report/
+/blob-report/
