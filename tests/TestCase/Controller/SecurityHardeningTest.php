@@ -76,6 +76,20 @@ class SecurityHardeningTest extends TestCase
         $this->assertRedirectContains($signedIn ? '/accessDenied' : '/login');
     }
 
+    #[DataProvider('deniedWrites')]
+    public function testDeniedWriteRedirectPrecedesFormProtection(bool $signedIn, string $method): void
+    {
+        if ($signedIn) {
+            $this->session(['Auth' => ['id' => 9001, 'user_group_id' => 2]]);
+        }
+        $this->enableCsrfToken();
+        $this->{$method}('/security-slice-probe/write', ['value' => 'Unauthorized draft']);
+
+        $this->assertSame(0, SecuritySliceProbeController::$writes, 'Denied action must not run.');
+        $this->assertResponseCode(302);
+        $this->assertRedirectContains($signedIn ? '/accessDenied' : '/login');
+    }
+
     /**
      * @return array<string, array{string, string}>
      */

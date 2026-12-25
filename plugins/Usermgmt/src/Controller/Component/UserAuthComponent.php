@@ -45,9 +45,17 @@ class UserAuthComponent extends Component {
 		$this->usermgmtInIt();
 	}
 
-	public function startup(): ?Response {
-		return $this->checkAuthentication() ?? $this->checkAuthorization();
-	}
+    /**
+     * @param \Cake\Event\EventInterface<\Cake\Controller\Controller> $event
+     */
+    public function startup(EventInterface $event): void
+    {
+        $response = $this->checkAuthentication() ?? $this->checkAuthorization();
+        if ($response !== null) {
+            $event->setResult($response);
+            $event->stopPropagation();
+        }
+    }
 
 	public function beforeRender(EventInterface $event) {
 		$this->checkForHttpsRedirect();
