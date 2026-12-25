@@ -111,3 +111,38 @@ Decisions and deferrals for owner review:
 | G10 (option A) | No findings on changed lines: controller 3 (lines 89/198/281), template 1 (line 106) are pre-existing; test file clean |
 | G11 (option A) | `phpstan analyse` on the controller: no errors |
 | G8/G9 | Not run (would stop the live 8765 site). Plain mode shares the template and blank-check change; T12 covers plain 422 |
+
+## T04 / AC04 — legitimate stale conflicts vs integrity failures (base `0b7cc97d`)
+
+All T04 checks are C level, as the test plan specifies. Each test posts a form **issued by a real GET** (parsed from the rendered fragment, `_Token` included), keeping one CSRF cookie across the GET and POST like a browser does. The response mode is sent as the `X-Sten-Response-Mode` header because the FormProtection hash covers the URL.
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| T04a `testIssuedSameVersionFormsConflictOnSecondSaveAndPreserveDraft` | Green at HEAD; characterizes R05 (`2463278a`) | none |
+| T04b `testProtectedFieldTamperingIsAnIntegrityFailureNotAConflict` (changed `lock_version`, injected `form_id`, missing `_Token` × fragment/plain × debug on/off = 12 cases) | All 12 red: debug → CakePHP exception page (HTML, not JSON); production → **302** redirect with flash | The LanguageDictionary `AppController` overrides `validationFailureCallback` with `integrityFailureResponse()` |
+| T04c `testOverlappingSameVersionSaveReturnsConflictAndPreservesDraft` (a `Model.beforeFind` hook commits the other editor's write after the read, before the write) | Green at HEAD; characterizes R05. The service-level proof remains `FormRepresentationServiceTest::testOverlappingSameVersionWriteLosesWithoutEffects` | none |
+
+What the tests check:
+
+- **T04a:** the first save of two same-version issued forms returns 200. The second returns 409 `kind` `conflict`, `closeModal=false`, the conflict summary, and the draft (with a combining mark) redisplayed exactly. The stored row equals the state after the first save, with `lock_version` 2.
+- **T04b, all modes:** 400 (never 409 or 302) and the raw row is unchanged.
+  - **Fragment:** exactly `{"success":false,"kind":"integrity","message":"This form has expired or was changed. Reload it and try again.","errors":{},"fragments":[]}`.
+  - **Plain:** an HTML page with the message, one `Reload form` link to the reverse-routed GET URL (`/language-dictionary/forms/1/representations/1/edit`) and a Back note. The draft is **not** echoed.
+- **T04c:** 409 conflict, draft preserved, stored value equals the other editor's commit at `lock_version` 2.
+
+Decisions and findings for owner review:
+
+- **Integrity override is LanguageDictionary-only** (decision §4). The app-wide callback in `src/Controller/AppController.php` is unchanged. CSRF failures keep CakePHP's 403.
+- **Reload URL** is reverse-routed from the current route's named elements with `_method` GET, falling back to positional pass arguments and then to the request path.
+- **Security finding (pre-existing, outside this slice):** in debug mode, CakePHP's exception page dumps stack-frame arguments, including the request's server environment (secret-bearing environment variables). Before this change, any FormProtection failure on a debug-mode site, such as the live 8765 dev site, rendered that page. LanguageDictionary no longer does. Other plugins and the app still do. Recommend a separate decision: keep debug off on any shared or exposed host, or apply the same callback app-wide.
+- **Client handling of the 400** (keep the draft, don't resend) belongs to T11.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (204 tests, 971 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 17 files, 66 tests passed |
+| G12 | exit 0; 4 passed; cleanup dropped the DB and restored `.ui-smoke.env` |
+| G10 (option A) | No findings on changed lines. `AppController` 3 findings (lines 174/240/245) are pre-existing lines shifted by the insert; new template and test changes are clean |
+| G11 (option A) | `phpstan analyse` on `AppController`: no errors |
+| G8/G9 | Not run (would stop the live 8765 site) |

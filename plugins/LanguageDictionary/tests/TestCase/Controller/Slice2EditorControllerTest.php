@@ -3,11 +3,14 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Test\TestCase\Controller;
 
+use Cake\Core\Configure;
 use Cake\Datasource\ConnectionManager;
+use Cake\Http\Middleware\CsrfProtectionMiddleware;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -591,6 +594,146 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(2, (int)$stored->lock_version);
     }
 
+    public function testIssuedSameVersionFormsConflictOnSecondSaveAndPreserveDraft(): void
+    {
+        $this->enableCsrfToken();
+        $first = $this->issuedRepresentationForm();
+        $second = $this->issuedRepresentationForm();
+
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'First editor value'] + $first);
+        $this->assertResponseCode(200);
+        $afterFirst = $this->rawRow('form_representations', 1);
+
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => "Second editor dra\u{0301}ft"] + $second);
+
+        $this->assertResponseCode(409);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertSame('conflict', (string)($payload['kind'] ?? ''));
+        $this->assertFalse((bool)($payload['state']['closeModal'] ?? true));
+        $fragment = $this->xpathForUtf8Html((string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertSame(1, $fragment->query('//form')->length);
+        $this->assertSame(1, $fragment->query('//*[@id="representation-conflict-summary"]')->length);
+        $this->assertSame(
+            "Second editor dra\u{0301}ft",
+            (string)$fragment->evaluate('string(//*[@id="representation-value"]/@value)'),
+        );
+        $this->assertSame($afterFirst, $this->rawRow('form_representations', 1));
+        $this->assertSame('First editor value', $afterFirst['representation']);
+        $this->assertSame(2, (int)$afterFirst['lock_version']);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: bool, 2: bool}>
+     */
+    public static function protectedFieldTampering(): array
+    {
+        $cases = [];
+        foreach (['changed lock_version' => 'lock', 'injected form_id' => 'inject', 'missing token' => 'token'] as $label => $tamper) {
+            foreach (['fragment' => true, 'plain' => false] as $mode => $fragment) {
+                foreach (['debug' => true, 'production' => false] as $debugLabel => $debug) {
+                    $cases["$label, $mode, $debugLabel"] = [$tamper, $fragment, $debug];
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('protectedFieldTampering')]
+    public function testProtectedFieldTamperingIsAnIntegrityFailureNotAConflict(string $tamper, bool $fragment, bool $debug): void
+    {
+        $this->enableCsrfToken();
+        $issued = $this->issuedRepresentationForm();
+        $before = $this->rawRow('form_representations', 1);
+        $data = ['value' => 'Tampered draft value'] + $issued;
+        if ($tamper === 'lock') {
+            $data['lock_version'] = '7';
+        } elseif ($tamper === 'inject') {
+            $data['form_id'] = '2';
+        } else {
+            unset($data['_Token']);
+        }
+
+        Configure::write('debug', $debug);
+        if ($fragment) {
+            $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+        }
+        $this->post('/language-dictionary/forms/1/representations/1', $data);
+
+        $this->assertResponseCode(400);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+        $body = (string)$this->_response->getBody();
+        $message = 'This form has expired or was changed. Reload it and try again.';
+        if ($fragment) {
+            $this->assertContentType('application/json');
+            $this->assertSame([
+                'success' => false,
+                'kind' => 'integrity',
+                'message' => $message,
+                'errors' => [],
+                'fragments' => [],
+            ], json_decode($body, true));
+
+            return;
+        }
+
+        $this->assertContentType('text/html');
+        $page = $this->xpathForUtf8Html($body);
+        $this->assertStringContainsString($message, $body);
+        $this->assertSame(
+            1,
+            $page->query('//a[@href="/language-dictionary/forms/1/representations/1/edit" and normalize-space()="Reload form"]')->length,
+        );
+        $this->assertStringContainsString('Back', $body);
+        $this->assertStringNotContainsString('Tampered draft value', $body);
+    }
+
+    public function testOverlappingSameVersionSaveReturnsConflictAndPreservesDraft(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $connection = $representations->getConnection();
+        $fired = false;
+
+        // Another editor commits after this request has read the row but before it writes.
+        $listener = function ($event, $query) use (&$fired, $connection): void {
+            $query->formatResults(function ($results) use (&$fired, $connection) {
+                if (!$fired && !$results->isEmpty()) {
+                    $fired = true;
+                    $connection->execute(
+                        'UPDATE form_representations SET representation = ?, lock_version = lock_version + 1 WHERE id = 1',
+                        ['Other editor won'],
+                    );
+                }
+
+                return $results;
+            });
+        };
+        $representations->getEventManager()->on('Model.beforeFind', $listener);
+
+        try {
+            $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+                'value' => 'Overlapping draft',
+                'lock_version' => 1,
+            ]);
+        } finally {
+            $representations->getEventManager()->off('Model.beforeFind', $listener);
+        }
+
+        $this->assertTrue($fired, 'concurrent writer was not injected');
+        $this->assertResponseCode(409);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertSame('conflict', (string)($payload['kind'] ?? ''));
+        $fragment = $this->xpathForUtf8Html((string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertSame('Overlapping draft', (string)$fragment->evaluate('string(//*[@id="representation-value"]/@value)'));
+        $stored = $this->rawRow('form_representations', 1);
+        $this->assertSame('Other editor won', $stored['representation']);
+        $this->assertSame(2, (int)$stored['lock_version']);
+    }
+
     public function testResubmittingConflictRedisplayConflictsAgain(): void
     {
         $this->enableCsrfToken();
@@ -691,6 +834,46 @@ class Slice2EditorControllerTest extends TestCase
         libxml_use_internal_errors($previous);
 
         return new DOMXPath($document);
+    }
+
+    /**
+     * Fields exactly as a browser would submit the issued contextual form.
+     *
+     * @return array<string, mixed>
+     */
+    private function issuedRepresentationForm(): array
+    {
+        // Like a browser, keep one CSRF cookie across the issuing GET and the later submit.
+        if (!isset($this->_cookie['csrfToken'])) {
+            $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        }
+        $this->get('/language-dictionary/forms/1/representations/1/edit?response_mode=fragment');
+        $this->assertResponseOk();
+        $form = $this->xpath();
+        $pairs = [];
+        foreach ($form->query('//form//input[@name] | //form//select[@name] | //form//textarea[@name]') as $node) {
+            assert($node instanceof DOMElement);
+            $name = $node->getAttribute('name');
+            $type = strtolower($node->getAttribute('type'));
+            if ($node->tagName === 'select') {
+                $selected = $form->query('.//option[@selected]', $node);
+                $value = $selected->length > 0 && $selected->item(0) instanceof DOMElement
+                    ? $selected->item(0)->getAttribute('value')
+                    : '';
+            } elseif ($node->tagName === 'textarea') {
+                $value = $node->textContent;
+            } elseif (in_array($type, ['checkbox', 'radio'], true) && !$node->hasAttribute('checked')) {
+                continue;
+            } else {
+                $value = $node->getAttribute('value');
+            }
+            $pairs[] = rawurlencode($name) . '=' . rawurlencode($value);
+        }
+        parse_str(implode('&', $pairs), $data);
+        $this->assertArrayHasKey('_Token', $data);
+        $this->_request = [];
+
+        return $data;
     }
 
     /**

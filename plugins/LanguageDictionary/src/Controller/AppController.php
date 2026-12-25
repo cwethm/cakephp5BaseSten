@@ -6,10 +6,14 @@ namespace LanguageDictionary\Controller;
 use App\Controller\AppController as BaseController;
 use App\View\AppView;
 use Cake\Datasource\EntityInterface;
+use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Response;
+use Cake\Routing\Router;
 use LanguageDictionary\Service\EditorWriteResult;
 use LemonTools\Presentation\FragmentResponse;
 use LemonTools\Presentation\FragmentResponseComposer;
+use stdClass;
+use Throwable;
 
 /**
  * LanguageDictionary plugin base controller.
@@ -25,6 +29,83 @@ class AppController extends BaseController
     public function initialize(): void
     {
         parent::initialize();
+
+        // Integrity failures (tampered or expired protected fields) are a 400 in every
+        // debug mode, never a 409 conflict, and never echo the submitted draft.
+        $this->FormProtection->setConfig(
+            'validationFailureCallback',
+            fn(BadRequestException $exception): Response => $this->integrityFailureResponse(),
+        );
+    }
+
+    /**
+     * Builds the 400 response for a FormProtection integrity failure.
+     */
+    protected function integrityFailureResponse(): Response
+    {
+        $message = __('This form has expired or was changed. Reload it and try again.');
+
+        if ($this->prefersFragmentResponse()) {
+            return $this->response
+                ->withStatus(400)
+                ->withType('application/json')
+                ->withStringBody((string)json_encode([
+                    'success' => false,
+                    'kind' => 'integrity',
+                    'message' => $message,
+                    'errors' => new stdClass(),
+                    'fragments' => [],
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        }
+
+        $this->viewBuilder()
+            ->setTemplatePath('Error')
+            ->setTemplate('integrity_failure');
+        $this->set([
+            'message' => $message,
+            'reloadUrl' => $this->integrityReloadUrl(),
+        ]);
+
+        return $this->render()->withStatus(400);
+    }
+
+    /**
+     * Reverse-routes the GET form for the current action, falling back to the request path.
+     */
+    protected function integrityReloadUrl(): string
+    {
+        $request = $this->request;
+        $params = [
+            'plugin' => $request->getParam('plugin'),
+            'controller' => $request->getParam('controller'),
+            'action' => $request->getParam('action'),
+            '_method' => 'GET',
+        ];
+        $routeElements = array_diff_key(
+            (array)$request->getAttribute('params'),
+            array_flip([
+                'plugin', 'controller', 'action', 'pass', '_matchedRoute',
+                '_method', '_ext', 'isAjax', '_Token', '_csrfToken',
+            ]),
+        );
+        $hasNamedElements = false;
+        foreach ($routeElements as $key => $value) {
+            if (is_string($key) && is_scalar($value)) {
+                $params[$key] = (string)$value;
+                $hasNamedElements = true;
+            }
+        }
+        if (!$hasNamedElements) {
+            foreach ((array)$request->getParam('pass') as $value) {
+                $params[] = $value;
+            }
+        }
+
+        try {
+            return Router::url($params);
+        } catch (Throwable) {
+            return $request->getPath();
+        }
     }
 
     /**
