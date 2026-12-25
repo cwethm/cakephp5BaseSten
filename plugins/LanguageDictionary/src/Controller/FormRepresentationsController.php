@@ -19,6 +19,17 @@ use Throwable;
  */
 class FormRepresentationsController extends AppController
 {
+    private const REDISPLAY_FIELDS = [
+        'representation_type_id',
+        'language_id',
+        'language_variety_id',
+        'orthography_id',
+        'value',
+        'is_preferred',
+        'order_index',
+        'lock_version',
+    ];
+
     /**
      * editForForm method.
      */
@@ -42,7 +53,6 @@ class FormRepresentationsController extends AppController
             $service ??= new FormRepresentationService();
             $payload = $this->request->getData();
             $result = $this->buildRepresentationValidationResult($representation, $payload)
-                ?? $this->buildStaleLockConflictResult($representation, $payload)
                 ?? $service->update($formId, $representationId, $payload);
 
             $form = $representation->get('form');
@@ -125,7 +135,10 @@ class FormRepresentationsController extends AppController
             return $this->composeFragmentResponse($payload, 200);
         }
 
-        $status = $this->resolveFailureStatus($entity);
+        // A missing version is a malformed submission, not another editor's change.
+        $status = array_key_exists('required', $entity->getError('lock_version'))
+            ? 422
+            : $this->resolveFailureStatus($entity);
         $languageId = $this->toNullableInt($entity->get('language_id'));
         $languageVarietyId = $this->toNullableInt($entity->get('language_variety_id'));
         $languageVarieties = $this->languageVarietyList($languageId);
@@ -184,9 +197,9 @@ class FormRepresentationsController extends AppController
             return null;
         }
 
-        foreach ($payload as $field => $fieldValue) {
-            if (is_string($field)) {
-                $representation->set($field, $fieldValue);
+        foreach (self::REDISPLAY_FIELDS as $field) {
+            if (array_key_exists($field, $payload)) {
+                $representation->set($field, $payload[$field]);
             }
         }
         $representation->setError('value', ['requiredValue' => 'Please provide a representation value.']);

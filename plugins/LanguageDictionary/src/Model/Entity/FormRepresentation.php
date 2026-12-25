@@ -18,7 +18,7 @@ class FormRepresentation extends Entity
         'normalized_value' => true,
         'is_preferred' => true,
         'order_index' => true,
-        'lock_version' => true,
+        'lock_version' => false,
         'creator_id' => true,
         'modifier_id' => true,
         'created' => true,

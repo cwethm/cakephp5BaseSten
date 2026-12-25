@@ -230,6 +230,7 @@ class Slice2EditorControllerTest extends TestCase
             'value' => $submitted,
             'language_id' => '',
             'is_preferred' => true,
+            'lock_version' => 1,
         ]);
 
         $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit');
@@ -250,6 +251,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
             'value' => $submitted,
             'is_preferred' => true,
+            'lock_version' => 1,
         ]);
 
         $this->assertResponseCode(200);
@@ -263,7 +265,7 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame('The representation has been saved.', (string)$payload['message']);
         $this->assertSame('form-representation', (string)($payload['resource']['type'] ?? ''));
         $this->assertSame(1, (int)($payload['resource']['id'] ?? 0));
-        $this->assertSame(1, (int)($payload['resource']['lockVersion'] ?? 0));
+        $this->assertSame(2, (int)($payload['resource']['lockVersion'] ?? 0));
         $this->assertSame(true, (bool)($payload['state']['closeModal'] ?? false));
         $this->assertSame('#representation-1', (string)($payload['state']['focusTarget'] ?? ''));
         $this->assertIsArray($payload['fragments'] ?? null);
@@ -377,12 +379,114 @@ class Slice2EditorControllerTest extends TestCase
         $this->patch('/language-dictionary/forms/1/representations/1?response_mode=plain', [
             'value' => $submitted,
             'is_preferred' => true,
+            'lock_version' => 1,
         ]);
 
         $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit');
 
         $representation = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
         $this->assertSame($submitted, $representation->representation);
+    }
+
+    public function testSecondLegitimateSameVersionFormConflictsAndPreservesDraft(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'First editor value',
+            'lock_version' => 1,
+        ]);
+        $this->assertResponseCode(200);
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'Second editor draft',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(409);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertSame('conflict', (string)($payload['kind'] ?? ''));
+        $fragmentXPath = $this->xpathForHtml((string)($payload['fragments'][0]['html'] ?? ''));
+        $this->assertSame(
+            'Second editor draft',
+            (string)$fragmentXPath->evaluate('string(//*[@id="representation-value"]/@value)'),
+        );
+        $stored = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
+        $this->assertSame('First editor value', $stored->representation);
+        $this->assertSame(2, (int)$stored->lock_version);
+    }
+
+    public function testResubmittingConflictRedisplayConflictsAgain(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $before = $representations->get(1);
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'Stale overwrite attempt',
+            'lock_version' => 0,
+        ]);
+        $this->assertResponseCode(409);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $fragmentXPath = $this->xpathForHtml((string)($payload['fragments'][0]['html'] ?? ''));
+        $redisplayedVersion = (string)$fragmentXPath->evaluate('string(//input[@name="lock_version"]/@value)');
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'Stale overwrite attempt',
+            'lock_version' => $redisplayedVersion,
+        ]);
+
+        $this->assertResponseCode(409);
+        $stored = $representations->get(1);
+        $this->assertSame($before->representation, $stored->representation);
+        $this->assertSame((int)$before->lock_version, (int)$stored->lock_version);
+    }
+
+    public function testValidationRedisplayIgnoresNonEditablePayloadKeys(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'id' => 2,
+            'form_id' => 2,
+            'value' => '',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $fragmentXPath = $this->xpathForHtml((string)($payload['fragments'][0]['html'] ?? ''));
+        $action = (string)$fragmentXPath->evaluate('string(//form/@action)');
+        $this->assertStringEndsWith('/language-dictionary/forms/1/representations/1', $action);
+        $this->assertSame(1, $fragmentXPath->query('//form[@id="representation-form-1"]')->length);
+        $this->assertSame('1', (string)$fragmentXPath->evaluate('string(//input[@name="lock_version"]/@value)'));
+    }
+
+    public function testRepresentationPatchWithoutLockVersionIsRejected(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $before = $representations->get(1);
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => 'Versionless overwrite',
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertSame('validation', (string)($payload['kind'] ?? ''));
+        $this->assertNotSame('This record was changed by another editor.', (string)($payload['message'] ?? ''));
+        $this->assertSame(
+            ['This form is missing its record version. Reload and try again.'],
+            $payload['errors']['lock_version'] ?? null,
+        );
+        $stored = $representations->get(1);
+        $this->assertSame($before->representation, $stored->representation);
+        $this->assertSame((int)$before->lock_version, (int)$stored->lock_version);
     }
 
     public function testRepresentationEditRejectsChildOutsideRouteForm(): void
