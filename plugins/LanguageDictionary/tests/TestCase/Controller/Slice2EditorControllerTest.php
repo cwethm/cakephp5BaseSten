@@ -734,6 +734,151 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(2, (int)$stored['lock_version']);
     }
 
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function responseModes(): array
+    {
+        return ['fragment' => [true], 'plain' => [false]];
+    }
+
+    #[DataProvider('responseModes')]
+    public function testRepresentationFormKeepsSecurityPayloadAndParentIdsNoneditable(bool $fragment): void
+    {
+        $this->get('/language-dictionary/forms/1/representations/1/edit' . ($fragment ? '?response_mode=fragment' : ''));
+
+        $this->assertResponseOk();
+        $page = $this->xpathForUtf8Html((string)$this->_response->getBody());
+        $forms = $page->query('//form[@action="/language-dictionary/forms/1/representations/1"]');
+        $this->assertSame(1, $forms->length);
+        $form = $forms->item(0);
+        $this->assertInstanceOf(DOMElement::class, $form);
+        $this->assertSame('post', strtolower($form->getAttribute('method')));
+
+        $hidden = [];
+        $editable = [];
+        foreach ($page->query('.//input[@name] | .//select[@name] | .//textarea[@name]', $form) as $node) {
+            assert($node instanceof DOMElement);
+            if ($node->tagName === 'input' && strtolower($node->getAttribute('type')) === 'hidden') {
+                $hidden[$node->getAttribute('name')][] = $node->getAttribute('value');
+            } else {
+                $editable[] = $node->getAttribute('name');
+            }
+        }
+
+        $this->assertSame(['PATCH'], $hidden['_method'] ?? null);
+        $this->assertNotEmpty($hidden['_csrfToken'][0] ?? '');
+        $this->assertNotEmpty($hidden['_Token[fields]'][0] ?? '');
+        $this->assertArrayHasKey('_Token[unlocked]', $hidden);
+        $this->assertSame(['1'], $hidden['lock_version'] ?? null);
+        $editable = array_values(array_unique($editable));
+        sort($editable);
+        $this->assertSame(
+            ['is_preferred', 'language_id', 'language_variety_id', 'orthography_id', 'representation_type_id', 'value'],
+            $editable,
+        );
+        foreach (['id', 'form_id', 'lexical_entry_id', 'form[id]', 'form[lexical_entry_id]'] as $parentField) {
+            $this->assertArrayNotHasKey($parentField, $hidden, $parentField);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string, bool, bool}>
+     */
+    public static function concealedRepresentationRequests(): array
+    {
+        $cases = [];
+        $targets = [
+            'missing' => '/language-dictionary/forms/1/representations/999999',
+            'wrong parent' => '/language-dictionary/forms/2/representations/1',
+        ];
+        foreach ($targets as $targetName => $url) {
+            foreach (['GET', 'PATCH'] as $method) {
+                foreach (['fragment' => true, 'plain' => false] as $modeName => $fragment) {
+                    foreach (['debug' => true, 'production' => false] as $debugName => $debug) {
+                        $cases[sprintf('%s %s, %s, %s', $targetName, $method, $modeName, $debugName)]
+                            = [$method === 'GET' ? $url . '/edit' : $url, $method, $fragment, $debug];
+                    }
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('concealedRepresentationRequests')]
+    public function testMissingAndWrongParentRepresentationsAreConcealedAs404(
+        string $url,
+        string $method,
+        bool $fragment,
+        bool $debug,
+    ): void {
+        $connection = ConnectionManager::get('test');
+        $connection->execute('UPDATE form_representations SET value = ? WHERE id = 1', ['Stored value one']);
+        $connection->execute('UPDATE form_representations SET value = ? WHERE id = 3', ['Stored value three']);
+        $before = [1 => $this->rawRow('form_representations', 1), 3 => $this->rawRow('form_representations', 3)];
+        Configure::write('debug', $debug);
+        if ($fragment) {
+            $this->configRequest(['headers' => [
+                'X-Sten-Response-Mode' => 'fragment',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]]);
+        }
+
+        if ($method === 'GET') {
+            $this->get($url);
+        } else {
+            $this->enableCsrfToken();
+            $this->enableSecurityToken();
+            $this->patch($url, ['value' => 'Concealed draft value', 'lock_version' => 1]);
+        }
+
+        $this->assertResponseCode(404);
+        $this->assertSame($before, [1 => $this->rawRow('form_representations', 1), 3 => $this->rawRow('form_representations', 3)]);
+        $body = (string)$this->_response->getBody();
+        if ($fragment) {
+            $this->assertContentType('application/json');
+            $this->assertSame([
+                'success' => false,
+                'kind' => 'not_found',
+                'message' => 'This item is unavailable.',
+                'errors' => [],
+                'fragments' => [],
+            ], json_decode($body, true));
+
+            return;
+        }
+
+        $this->assertContentType('text/html');
+        $this->assertStringContainsString('This item is unavailable.', $body);
+        foreach (['form_representations', 'RecordNotFound', 'Concealed draft value', '<form action="/language-dictionary/forms/'] as $leak) {
+            $this->assertStringNotContainsString($leak, $body, $leak);
+        }
+        foreach ([1, 3] as $id) {
+            $this->assertStringNotContainsString((string)$before[$id]['value'], $body);
+        }
+    }
+
+    #[DataProvider('responseModes')]
+    public function testMissingCsrfTokenIsATerminal403WithoutMutation(bool $fragment): void
+    {
+        $this->enableSecurityToken();
+        Configure::write('debug', false);
+        $before = $this->rawRow('form_representations', 1);
+        if ($fragment) {
+            $this->configRequest(['headers' => [
+                'X-Sten-Response-Mode' => 'fragment',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]]);
+        }
+
+        $this->patch('/language-dictionary/forms/1/representations/1', ['value' => 'No CSRF draft', 'lock_version' => 1]);
+
+        $this->assertResponseCode(403);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+        $this->assertStringNotContainsString('No CSRF draft', (string)$this->_response->getBody());
+    }
+
     public function testResubmittingConflictRedisplayConflictsAgain(): void
     {
         $this->enableCsrfToken();

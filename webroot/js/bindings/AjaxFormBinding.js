@@ -197,6 +197,16 @@
           throw new Error('Malformed fragment response payload.');
         }
 
+        // Only validation (422) and conflict (409) failures carry a redisplayed form; any
+        // other failure status is terminal and must not touch the page or the draft.
+        const status = Number(response.status);
+        if (status >= 400 && status !== 409 && status !== 422) {
+          const failure = new Error(`HTTP ${status}`);
+          failure.status = status;
+          failure.payload = payload;
+          throw failure;
+        }
+
         const allowedTargets = this.resolveAllowedTargets(form);
         const fragments = Array.isArray(payload.fragments) ? payload.fragments : [];
 
@@ -243,7 +253,12 @@
         }
         document.dispatchEvent(new CustomEvent('sten:request:error', {
           bubbles: true,
-          detail: { form, error },
+          detail: {
+            form,
+            error,
+            status: error && error.status ? error.status : null,
+            payload: error && error.payload ? error.payload : null,
+          },
         }));
         this.logger.error('Sten ajax form submit failed:', error);
       } finally {

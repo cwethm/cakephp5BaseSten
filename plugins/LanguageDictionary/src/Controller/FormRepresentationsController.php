@@ -38,14 +38,17 @@ class FormRepresentationsController extends AppController
         int $representationId,
         ?FormRepresentationService $service = null,
     ): ?Response {
-        /** @var \LanguageDictionary\Model\Entity\FormRepresentation $representation */
+        /** @var \LanguageDictionary\Model\Entity\FormRepresentation|null $representation */
         $representation = $this->FormRepresentations->find()
             ->where([
                 'FormRepresentations.id' => $representationId,
                 'FormRepresentations.form_id' => $formId,
             ])
             ->contain(['Forms'])
-            ->firstOrFail();
+            ->first();
+        if ($representation === null) {
+            return $this->unavailableResponse();
+        }
         $representationTypes = $this->optionalList('LanguageDictionary.RepresentationTypes');
         $languages = $this->optionalList('LanguageDictionary.Languages');
 

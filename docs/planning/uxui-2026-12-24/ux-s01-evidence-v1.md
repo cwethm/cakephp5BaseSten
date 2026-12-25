@@ -146,3 +146,48 @@ Decisions and findings for owner review:
 | G10 (option A) | No findings on changed lines. `AppController` 3 findings (lines 174/240/245) are pre-existing lines shifted by the insert; new template and test changes are clean |
 | G11 (option A) | `phpstan analyse` on `AppController`: no errors |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T05 / AC05 — protected forms, access failures and concealed records (base `8c31c94b`)
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| C `testRepresentationFormKeepsSecurityPayloadAndParentIdsNoneditable` | Green at HEAD (characterization): one form posting to the edit URL with `_method=PATCH`, `_csrfToken`, `_Token[fields]`, `_Token[unlocked]` and `lock_version`. The editable names are exactly the six user fields; there are no `id`, `form_id`, `lexical_entry_id` or `form[...]` inputs | none |
+| C `testMissingAndWrongParentRepresentationsAreConcealedAs404` (missing / wrong parent × GET / PATCH × fragment / plain × debug on / off = 16 cases) | All 16 red: fragment mode returned HTML, not JSON. Plain mode leaked internals (`form_representations`, `RecordNotFound`) | `editForForm` uses `first()` and returns `unavailableResponse()` (404) |
+| C `testMissingCsrfTokenIsATerminal403WithoutMutation` (fragment / plain) | Green at HEAD (characterization): CakePHP's CSRF 403, no write, draft not echoed | none |
+| C `RepresentationAccessControlTest::testPermittedEditorReceivesTheForm` | Green at HEAD | none |
+| C `…testSignedInEditorWithoutPermissionGets403WithoutDisclosureOrMutation` (GET / PATCH × fragment / plain) | Plain: **302** to `accessDenied`, and **the PATCH was saved**. Fragment: Usermgmt `echo`s JSON and calls `exit`, ending the PHP process ("Premature end of PHP process") | LanguageDictionary `AppController` `Controller.startup` listener (priority 1) |
+| C `…testSignedOutRequestIsASessionFailureNotAFragment` (GET / PATCH × fragment / plain) | Plain GET green (inventory: 302 to `/login?redirect=…`). Plain PATCH: **the row was saved** before the redirect. Fragment: `echo` / `exit` | Same listener: fragment 401; plain keeps the same login redirect but stops the action |
+| J `AccessFailureHandling.integration.test.js`: a write answered with a 400/401/403/404 envelope | 4 red: treated as success (`sten:request:success` fired, fragments applied, modal closable) | `AjaxFormBinding`: any status ≥ 400 other than 409/422 throws; `sten:request:error` carries `status` and `payload` |
+| J: a write answered with login HTML | Green at HEAD (non-JSON content type is rejected) | none |
+| J: a modal read answered with a redirect, 401, 403 or 404 | Redirect red (the login page was inserted into the modal); 401/403/404 green | `ModalBinding.loadModalContent` rejects `response.redirected` |
+
+The access tests register stub `Usermgmt.UserGroups` and `Usermgmt.Users` tables that answer the permission and user lookups. The rest of `UserAuthComponent` runs unchanged. Usermgmt keeps its switches in process-wide constants, and other controller tests define them as "permissions off".
+
+**Proposed contracts for owner review** (decisions §3 order: CSRF → sign-in/permission → FormProtection → lookup → validation → write). Every envelope has exactly these keys: `success:false`, `kind`, `message`, `errors:{}`, `fragments:[]`.
+
+| Case | Fragment mode | Plain mode |
+|---|---|---|
+| Signed out | 401 `kind:"session"`, "Your session has ended. Sign in again, then reload the form." | 302 to `/login?redirect=…` (unchanged URL); the action no longer runs |
+| No permission | 403 `kind:"forbidden"`, "You do not have permission to do this." | 403 page (`templates/Error/access_denied.php`) |
+| Missing record or wrong parent | 404 `kind:"not_found"`, "This item is unavailable." | 404 page (`templates/Error/unavailable.php`) |
+| Missing CSRF token | CakePHP 403 (unchanged) | CakePHP 403 (unchanged) |
+
+Inventory, unchanged: Ajax requests that do not ask for fragments (legacy callers) keep Usermgmt's `echo` / `exit` JSON. "Hidden" records do not exist for representations, so that case is N/A.
+
+Findings and decisions for owner review:
+
+- **Security finding (pre-existing, app-wide, HIGH): unauthenticated and unauthorized writes are saved.** `UserAuthComponent::startup()` calls `$controller->redirect()` but neither returns the response nor stops the event (`plugins/Usermgmt/src/Controller/Component/UserAuthComponent.php:47-51, 235, 258`). CakePHP therefore runs the action before sending the redirect. The Authentication middleware is commented out (`src/Application.php:85`), so this is the only gate. LanguageDictionary is now protected by its own listener; every other controller is still exposed. Recommend a separate, reviewed Usermgmt fix (`startup()` returns the redirect response) with tests.
+- **Changed existing test:** `plugins/LemonTools/tests/js/unit/bindings/AjaxFormBinding.test.js` "handles HTTP %i response without throwing" (403/404) waited for `sten:request:success`. It now waits for `sten:request:error` and asserts that success is never fired. This is the T05 contract change. The test still checks one fetch and no thrown error.
+- **Test data fix:** the `FormRepresentations` fixture fills `representation` but not `value`, so the new non-disclosure checks seed distinctive stored values first. Otherwise they would compare against an empty string.
+- **Refactor:** the T04 integrity envelope now uses the shared `failureEnvelope()`. The output is identical (the T04 tests are unchanged and green).
+- **User-visible messages for these failures** (showing the envelope message, a sign-in link, keeping the modal open) belong to T11. T05 only guarantees that nothing is applied, closed, resent or lost.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (233 tests, 1259 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 18 files, 75 tests passed |
+| G12 | exit 0; 4 passed; port 8766 released |
+| G10 (option A) | 0 findings on changed or new lines (6 pre-existing findings elsewhere in the touched files) |
+| G11 (option A) | `phpstan analyse` on `AppController` and `FormRepresentationsController`: no errors |
+| G8/G9 | Not run (would stop the live 8765 site) |

@@ -350,6 +350,10 @@
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
+        // A redirected read is the sign-in page, not the requested content.
+        if (response.redirected) {
+          throw new Error('Modal content request was redirected.');
+        }
 
         const html = await response.text();
         body.innerHTML = this.wrapModalBody(html, options.modalBodyTarget);

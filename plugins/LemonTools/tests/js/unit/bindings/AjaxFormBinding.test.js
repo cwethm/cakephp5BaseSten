@@ -315,9 +315,11 @@ describe('AjaxFormBinding (unit)', () => {
     binding.detach(document.body);
   });
 
-  test.each([403, 404])('handles HTTP %i response without throwing', async (statusCode) => {
+  test.each([403, 404])('handles HTTP %i response as a terminal failure without throwing', async (statusCode) => {
     const form = mountAjaxForm();
     const { binding } = createBinding();
+    const successSpy = vi.fn();
+    document.addEventListener('sten:request:success', successSpy);
 
     const fetchSpy = vi.fn(async () => jsonResponse(statusCode, {
       success: false,
@@ -328,12 +330,14 @@ describe('AjaxFormBinding (unit)', () => {
     }));
     globalThis.fetch = fetchSpy;
 
-    const successEvent = onDocumentEvent('sten:request:success');
+    const errorEvent = onDocumentEvent('sten:request:error');
     submitForm(form);
-    await successEvent;
+    await errorEvent;
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(successSpy).not.toHaveBeenCalled();
 
+    document.removeEventListener('sten:request:success', successSpy);
     binding.detach(document.body);
   });
 
