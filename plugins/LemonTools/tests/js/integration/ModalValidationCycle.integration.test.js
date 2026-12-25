@@ -302,4 +302,139 @@ describe('Integration: modal validation cycle', () => {
       document.removeEventListener('sten:fragment:replaced', fragmentReplacedSpy);
     }
   });
+
+  // UX-S01 T02: a valid save refreshes only the owning collection, using the production payload shape.
+  test('T02 success replaces only the owning collection and leaves sibling regions and drafts intact', async () => {
+    const saved = 'k\u0313w\u00e9  <b>t7</b> & \u0101\u0331';
+    const escaped = saved.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const trigger = (id) => `
+      <a id="trigger-${id}" href="/language-dictionary/forms/1/representations/${id}/edit"
+        data-sten-component="modal-trigger"
+        data-sten-key="representation-modal-trigger-${id}"
+        data-sten-endpoint="/language-dictionary/forms/1/representations/${id}/edit"
+        data-sten-response-mode="fragment"
+        data-sten-allowed-targets="#representation-modal-body,#form-1-representations"
+        data-sten-modal-body-target="#representation-modal-body"
+        data-sten-modal-title="Edit Representation">Edit Representation</a>`;
+    const collection = (firstValue) => `
+      <div id="form-1-representations" data-sten-component="representation-collection">
+        <table><tbody>
+          <tr id="representation-1"><td>${firstValue}</td><td>${trigger(1)}</td></tr>
+          <tr id="representation-2"><td>/sibling/</td><td>${trigger(2)}</td></tr>
+        </tbody></table>
+      </div>`;
+
+    document.body.innerHTML = `
+      <input id="unrelated-draft" name="unrelated" value="">
+      ${collection('Original')}
+      <div id="form-1-properties"><span>Property one</span></div>
+      <div id="form-2-representations"><span>Other form representation</span></div>
+      <div class="modal fade" id="dynamicModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog"><div class="modal-content">
+          <div class="modal-header"><h5 class="modal-title" id="dynamicModalLabel">Loading...</h5></div>
+          <div class="modal-body" id="dynamicModalBody"></div>
+        </div></div>
+      </div>
+    `;
+
+    const modalElement = document.querySelector('#dynamicModal');
+    const hideSpy = vi.fn(() => modalElement.dispatchEvent(new Event('hidden.bs.modal')));
+    const previousBootstrap = window.bootstrap;
+    window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: vi.fn(), hide: hideSpy })) } };
+
+    const processElementSpy = vi.fn();
+    const fetchSpy = vi.fn(async (url, options = {}) => {
+      const method = String(options.method || 'GET').toUpperCase();
+      if (method === 'GET') {
+        return htmlResponse(`
+          <form id="representation-form-in-modal" action="/language-dictionary/forms/1/representations/1" method="post"
+            data-sten-component="ajax-form" data-sten-key="representation-form" data-sten-response-mode="fragment"
+            data-sten-refresh-target="#form-1-representations"
+            data-sten-allowed-targets="#representation-modal-body,#form-1-representations">
+            <input type="hidden" name="_csrfToken" value="integration-token-modal">
+            <input type="hidden" name="lock_version" value="1">
+            <input id="representation-value" name="value" value="Original">
+            <button id="save-representation" type="submit">Save</button>
+          </form>`);
+      }
+
+      return jsonResponse(200, {
+        success: true,
+        kind: 'success',
+        message: 'The representation has been saved.',
+        resource: { type: 'form-representation', id: 1, lockVersion: 2 },
+        fragments: [
+          { key: 'representation-collection', target: '#form-1-representations', mode: 'replace', html: collection(escaped) },
+        ],
+        state: { closeModal: true, focusTarget: '#representation-1' },
+        errors: {},
+        warnings: [],
+      });
+    });
+
+    const fragmentUpdater = new window.FragmentUpdater({ onAfterApply: (root) => processElementSpy(root) });
+    const ajaxBinding = new window.AjaxFormBinding({
+      csrfTokenProvider: new window.CsrfTokenProvider(),
+      requestState: new window.RequestState(),
+      fragmentUpdater,
+      processElement: (el) => processElementSpy(el),
+      logger: console,
+    });
+    const modalBinding = new window.ModalBinding({
+      resolveUrlTemplate: (value) => value,
+      hydrateSelectedValues: () => {},
+      processElement: (el) => processElementSpy(el),
+      fetchImpl: fetchSpy,
+      logger: console,
+    });
+
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy;
+
+    try {
+      ajaxBinding.attach(document.body);
+      document.querySelector('#unrelated-draft').value = 'typed but unsaved';
+      const originalCollection = document.querySelector('#form-1-representations');
+      const properties = document.querySelector('#form-1-properties');
+      const otherForm = document.querySelector('#form-2-representations');
+      const propertiesHtml = properties.innerHTML;
+      const otherFormHtml = otherForm.innerHTML;
+
+      await modalBinding.handleModalTrigger({ preventDefault: () => {} }, document.querySelector('#trigger-1'));
+      document.querySelector('#representation-value').value = saved;
+
+      const successPromise = new Promise((resolve) => {
+        document.addEventListener('sten:request:success', resolve, { once: true });
+      });
+      document.querySelector('#representation-form-in-modal')
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await successPromise;
+
+      const postBody = fetchSpy.mock.calls[1][1].body;
+      expect(postBody.get('value')).toBe(saved);
+      expect(postBody.get('lock_version')).toBe('1');
+
+      const refreshed = document.querySelectorAll('#form-1-representations');
+      expect(refreshed.length).toBe(1);
+      expect(refreshed[0]).not.toBe(originalCollection);
+      expect(document.querySelector('#representation-1 td').textContent).toBe(saved);
+      expect(document.querySelector('#representation-1 b')).toBeNull();
+      expect(document.querySelector('#representation-2 td').textContent).toBe('/sibling/');
+      expect(processElementSpy).toHaveBeenCalledWith(refreshed[0]);
+
+      expect(document.querySelector('#form-1-properties')).toBe(properties);
+      expect(properties.innerHTML).toBe(propertiesHtml);
+      expect(document.querySelector('#form-2-representations')).toBe(otherForm);
+      expect(otherForm.innerHTML).toBe(otherFormHtml);
+      expect(document.querySelector('#unrelated-draft').value).toBe('typed but unsaved');
+
+      expect(hideSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(duplicateIds(document.body)).toEqual([]);
+    } finally {
+      ajaxBinding.detach(document.body);
+      globalThis.fetch = previousFetch;
+      window.bootstrap = previousBootstrap;
+    }
+  });
 });

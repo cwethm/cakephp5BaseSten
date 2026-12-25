@@ -355,6 +355,57 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame($submitted, $representation->representation);
     }
 
+    public function testRepresentationFragmentSavePersistsExactlyAndTouchesOnlyTheTarget(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $siblingBefore = $this->rawRow('form_representations', 2);
+        $otherFormBefore = $this->rawRow('form_representations', 3);
+        $parentBefore = $this->rawRow('forms', 1);
+        $submitted = "k\u{0313}w\u{00E9}  <b>t7</b> & \u{0101}\u{0331}";
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => $submitted,
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(200);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $this->assertTrue((bool)$payload['success']);
+        $this->assertSame('form-representation', (string)($payload['resource']['type'] ?? ''));
+        $this->assertSame(1, (int)($payload['resource']['id'] ?? 0));
+        $this->assertSame(2, (int)($payload['resource']['lockVersion'] ?? 0));
+        $this->assertCount(1, $payload['fragments']);
+
+        $stored = $representations->get(1);
+        $this->assertSame($submitted, $stored->representation);
+        $this->assertSame(1, (int)$stored->form_id);
+        $this->assertSame(2, (int)$stored->lock_version);
+        $this->assertSame($siblingBefore, $this->rawRow('form_representations', 2));
+        $this->assertSame($otherFormBefore, $this->rawRow('form_representations', 3));
+        $this->assertSame($parentBefore, $this->rawRow('forms', 1));
+
+        $html = (string)($payload['fragments'][0]['html'] ?? '');
+        $this->assertStringContainsString(h($submitted), $html);
+        $fragment = $this->xpathForUtf8Html($html);
+        $this->assertSame(1, $fragment->query('//*[@id="form-1-representations"]')->length);
+        $this->assertSame(
+            $submitted,
+            (string)$fragment->evaluate('string(//tr[@id="representation-1"]/td[1])'),
+        );
+        $this->assertSame(0, $fragment->query('//tr[@id="representation-1"]//b')->length);
+        $this->assertSame(
+            (string)$siblingBefore['representation'],
+            (string)$fragment->evaluate('string(//tr[@id="representation-2"]/td[1])'),
+        );
+        $this->assertSame(0, $fragment->query('//tr[@id="representation-3"]')->length);
+        $this->assertSame(0, $fragment->query('//form')->length);
+        $this->assertNoDuplicateElementIds($fragment);
+    }
+
     public function testRepresentationPatchValidationReturnsCompleteFormFragment(): void
     {
         $this->enableCsrfToken();
@@ -579,6 +630,26 @@ class Slice2EditorControllerTest extends TestCase
         libxml_use_internal_errors($previous);
 
         return new DOMXPath($document);
+    }
+
+    /**
+     * Raw stored values; ORM reads shift datetimes after a request changes the default timezone.
+     *
+     * @return array<string, mixed>
+     */
+    private function rawRow(string $table, int $id): array
+    {
+        $row = ConnectionManager::get('test')
+            ->execute('SELECT * FROM ' . $table . ' WHERE id = ?', [$id])
+            ->fetch('assoc');
+        $this->assertIsArray($row);
+
+        return $row;
+    }
+
+    private function xpathForUtf8Html(string $html): DOMXPath
+    {
+        return $this->xpathForHtml('<?xml encoding="UTF-8">' . $html);
     }
 
     /**
