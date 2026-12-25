@@ -45,7 +45,15 @@
       this.readGeneration = 0;
       this.readController = null;
       this.dirtyBaseline = null;
+      this.allowHide = false;
+      this.confirmation = null;
+      this.activeWrite = null;
+      this.writeState = null;
+      this.lastFocused = null;
       this.boundOnRequestSuccess = this.onRequestSuccess.bind(this);
+      this.boundOnRequestStart = this.onRequestStart.bind(this);
+      this.boundOnRequestUnknown = this.onRequestUnknown.bind(this);
+      this.boundOnRequestEnded = this.onRequestEnded.bind(this);
     }
 
     emitCompatibilityWarning(key, message, metadata = {}) {
@@ -209,12 +217,33 @@
         return;
       }
 
-      // Cancel, X, Escape and backdrop all start with hide.bs.modal.
-      modal.addEventListener('hide.bs.modal', () => this.invalidateRead());
+      // Bootstrap's jQuery hide handler blurs the focused control before native listeners run,
+      // so the last focused editor control is tracked for restoring focus after a refused close.
+      modal.addEventListener('focusin', (event) => {
+        if (!this.confirmation || !this.confirmation.panel.contains(event.target)) {
+          this.lastFocused = event.target;
+        }
+      });
+
+      modal.addEventListener('click', (event) => {
+        const cancel = event.target.closest ? event.target.closest('[data-sten-modal-cancel]') : null;
+        if (cancel && modal.contains(cancel)) {
+          event.preventDefault();
+          this.requestHide();
+        }
+      });
+
+      // Cancel, X, Escape and backdrop all start with the cancelable hide.bs.modal.
+      modal.addEventListener('hide.bs.modal', (event) => this.onModalHide(event, modal));
 
       modal.addEventListener('hidden.bs.modal', () => {
         this.invalidateRead();
         this.dirtyBaseline = null;
+        this.allowHide = false;
+        this.activeWrite = null;
+        this.writeState = null;
+        this.lastFocused = null;
+        this.removeConfirmation();
         const trigger = this.activeTrigger;
         this.activeTrigger = null;
 
@@ -234,7 +263,224 @@
       });
 
       document.addEventListener('sten:request:success', this.boundOnRequestSuccess);
+      document.addEventListener('sten:request:start', this.boundOnRequestStart);
+      document.addEventListener('sten:request:unknown', this.boundOnRequestUnknown);
+      document.addEventListener('sten:request:error', this.boundOnRequestEnded);
+      document.addEventListener('sten:request:orphaned', this.boundOnRequestEnded);
       this.modalLifecycleBound = true;
+    }
+
+    onModalHide(event, modal) {
+      if (event.target !== modal) {
+        return;
+      }
+
+      if (this.allowHide) {
+        this.allowHide = false;
+        this.invalidateRead();
+
+        return;
+      }
+
+      if (this.confirmation) {
+        event.preventDefault();
+        this.keepEditing();
+
+        return;
+      }
+
+      if (this.writeState === 'submitting') {
+        event.preventDefault();
+        this.announceBusy();
+        this.restoreFocus();
+
+        return;
+      }
+
+      if (this.writeState === 'unknown' || this.isDirty()) {
+        event.preventDefault();
+        this.openConfirmation({ type: 'close' });
+
+        return;
+      }
+
+      this.invalidateRead();
+    }
+
+    /**
+     * Asks the modal to close; the request goes through the same guard as X, Escape and backdrop.
+     */
+    requestHide() {
+      const { modal } = this.getModalElements();
+      if (!modal) {
+        return;
+      }
+
+      if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(modal).hide();
+
+        return;
+      }
+
+      const hide = new Event('hide.bs.modal', { cancelable: true });
+      modal.dispatchEvent(hide);
+      if (!hide.defaultPrevented) {
+        modal.classList.remove('show');
+        modal.setAttribute('aria-hidden', 'true');
+        modal.dispatchEvent(new Event('hidden.bs.modal'));
+      }
+    }
+
+    announceBusy() {
+      const form = this.activeWrite;
+      if (!form) {
+        return;
+      }
+
+      let status = form.querySelector('[data-sten-request-status]');
+      if (!status) {
+        status = document.createElement('div');
+        status.setAttribute('data-sten-request-status', '');
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        form.appendChild(status);
+      }
+      status.textContent = 'Saving is in progress. Wait for it to finish before closing this editor.';
+    }
+
+    restoreFocus() {
+      const { body } = this.getModalElements();
+      const previous = this.lastFocused;
+      if (previous && previous.isConnected && body && body.contains(previous) && typeof previous.focus === 'function') {
+        previous.focus();
+        if (document.activeElement === previous) {
+          return;
+        }
+      }
+
+      const fallback = body ? body.querySelector('input:not([type="hidden"]), select, textarea, button, [href]') : null;
+      if (fallback) {
+        fallback.focus();
+      }
+    }
+
+    /**
+     * Shows the in-modal discard confirmation; Keep editing is the focused default.
+     */
+    openConfirmation(action) {
+      const { body } = this.getModalElements();
+      if (!body || !body.parentNode) {
+        return;
+      }
+
+      this.removeConfirmation();
+      const unknown = this.writeState === 'unknown';
+
+      const panel = document.createElement('div');
+      panel.setAttribute('data-sten-confirmation', '');
+      panel.setAttribute('role', 'alertdialog');
+      panel.setAttribute('aria-modal', 'true');
+      panel.setAttribute('aria-labelledby', 'sten-confirmation-title');
+      panel.setAttribute('aria-describedby', 'sten-confirmation-message');
+      panel.className = 'alert alert-warning m-3';
+
+      const heading = document.createElement('p');
+      heading.id = 'sten-confirmation-title';
+      heading.className = 'fw-bold mb-1';
+      heading.textContent = 'Discard unsaved changes?';
+
+      const message = document.createElement('p');
+      message.id = 'sten-confirmation-message';
+      message.textContent = unknown
+        ? "We haven't heard back from the server about your last save. Your changes may or may not have been saved. "
+          + 'Discarding closes this editor without sending anything; check the current record afterwards.'
+        : 'The changes in this editor have not been saved. Discarding them cannot be undone.';
+
+      const keep = document.createElement('button');
+      keep.type = 'button';
+      keep.className = 'btn btn-primary me-2';
+      keep.setAttribute('data-sten-confirm', 'keep');
+      keep.textContent = 'Keep editing';
+      keep.addEventListener('click', () => this.keepEditing());
+
+      const discard = document.createElement('button');
+      discard.type = 'button';
+      discard.className = 'btn btn-outline-danger';
+      discard.setAttribute('data-sten-confirm', 'discard');
+      discard.textContent = 'Discard local changes';
+      discard.addEventListener('click', () => this.discardLocalChanges());
+
+      panel.append(heading, message, keep, discard);
+      body.parentNode.insertBefore(panel, body);
+      body.setAttribute('inert', '');
+      this.confirmation = { panel, action };
+      keep.focus();
+    }
+
+    removeConfirmation() {
+      const { body } = this.getModalElements();
+      if (this.confirmation) {
+        this.confirmation.panel.remove();
+        this.confirmation = null;
+      }
+      if (body) {
+        body.removeAttribute('inert');
+      }
+    }
+
+    keepEditing() {
+      this.removeConfirmation();
+      this.restoreFocus();
+    }
+
+    /**
+     * Drops the local draft only. Nothing is sent; an outcome-unknown request keeps running and its
+     * late response is ignored because its form is no longer on the page.
+     */
+    discardLocalChanges() {
+      const action = this.confirmation ? this.confirmation.action : { type: 'close' };
+      const { body } = this.getModalElements();
+      this.removeConfirmation();
+      this.dirtyBaseline = null;
+      this.activeWrite = null;
+      this.writeState = null;
+      this.lastFocused = null;
+      if (body) {
+        body.innerHTML = '';
+      }
+
+      if (action.type === 'open') {
+        return this.handleModalTrigger(null, action.trigger, action.context || {});
+      }
+
+      this.allowHide = true;
+      this.requestHide();
+
+      return null;
+    }
+
+    onRequestStart(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      const { body } = this.getModalElements();
+      if (form && body && body.contains(form)) {
+        this.activeWrite = form;
+        this.writeState = 'submitting';
+      }
+    }
+
+    onRequestUnknown(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      if (form && form === this.activeWrite) {
+        this.writeState = 'unknown';
+      }
+    }
+
+    onRequestEnded(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      if (form && form === this.activeWrite) {
+        this.activeWrite = null;
+        this.writeState = null;
+      }
     }
 
     /**
@@ -267,6 +513,20 @@
       const payload = detail && detail.payload ? detail.payload : null;
       if (!form || !payload || typeof payload !== 'object') {
         return;
+      }
+
+      if (form === this.activeWrite) {
+        this.activeWrite = null;
+        this.writeState = null;
+        const status = Number(detail.status);
+        const saved = status >= 200 && status < 300 && payload.success !== false
+          && payload.kind !== 'validation' && payload.kind !== 'conflict';
+        // Saved values are the new baseline, so closing after a save never asks.
+        if (saved) {
+          const { body } = this.getModalElements();
+          const current = body ? body.querySelector('form') : null;
+          this.dirtyBaseline = current && window.FormDirtyState ? window.FormDirtyState.capture(current) : null;
+        }
       }
 
       const { modal } = this.getModalElements();
@@ -332,6 +592,22 @@
         e.preventDefault();
       }
 
+      if (this.writeState === 'submitting') {
+        this.announceBusy();
+
+        return null;
+      }
+
+      if (this.confirmation) {
+        return null;
+      }
+
+      if (this.writeState === 'unknown' || this.isDirty()) {
+        this.openConfirmation({ type: 'open', trigger, context });
+
+        return null;
+      }
+
       this.activeTrigger = trigger;
 
       const request = this.resolveTriggerRequest(trigger, { allowLegacyModalUrl: false });
@@ -365,7 +641,7 @@
       const isObsolete = () => generation !== this.readGeneration;
 
       if (title) {
-        title.textContent = 'Loading...';
+        title.textContent = options.mode === 'form' ? 'Loading editor' : 'Loading...';
       }
 
       body.innerHTML = '<div class="text-center p-4"><div class="spinner-border"></div></div>';

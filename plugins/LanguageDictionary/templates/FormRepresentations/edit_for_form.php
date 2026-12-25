@@ -104,7 +104,7 @@ $this->assign('title', h(__('Edit Representation: {0}', $representation->display
         <?= $this->Html->link(
             __('Back to Form'),
             '/language-dictionary/lexical-entries/' . $representation->form->lexical_entry_id . '/forms/' . $formId . '/edit#representations',
-            ['class' => 'btn btn-outline-secondary ms-2'],
+            ['class' => 'btn btn-outline-secondary ms-2', 'data-sten-modal-cancel' => 'true'],
         ) ?>
     <?php endif; ?>
     <?= $this->Form->end() ?>

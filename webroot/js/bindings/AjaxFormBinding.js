@@ -1,6 +1,12 @@
 (function () {
   'use strict';
 
+  // Decisions §1: a save without any response after 15 s is outcome-unknown.
+  const UNKNOWN_AFTER_MS = 15000;
+  const SAVING_MESSAGE = 'Saving; the request may already be processing.';
+  const UNKNOWN_MESSAGE = "We haven't heard back from the server. Your changes may or may not have been saved. "
+    + 'Check the current record before trying again.';
+
   class AjaxFormBinding {
     constructor(options = {}) {
       this.csrfTokenProvider = options.csrfTokenProvider || null;
@@ -14,6 +20,7 @@
         ? options.processElement
         : () => {};
       this.logger = options.logger || console;
+      this.unknownAfterMs = Number.isFinite(options.unknownAfterMs) ? options.unknownAfterMs : UNKNOWN_AFTER_MS;
 
       this.attachedRoots = new WeakSet();
       this.boundOnSubmit = this.onSubmit.bind(this);
@@ -146,11 +153,28 @@
       }
 
       const submitButton = form.querySelector('button[type="submit"], input[type="submit"]');
-      const previousDisabled = submitButton ? submitButton.disabled : false;
       if (submitButton) {
-        submitButton.disabled = true;
         submitButton.setAttribute('aria-busy', 'true');
       }
+      let frozen = [];
+      let unknownTimer = null;
+      // Controls are released as soon as any response arrives so focus can be restored into them.
+      const release = () => {
+        if (unknownTimer !== null) {
+          clearTimeout(unknownTimer);
+          unknownTimer = null;
+        }
+        frozen.forEach((control) => {
+          control.disabled = false;
+        });
+        frozen = [];
+        if (submitButton) {
+          submitButton.removeAttribute('aria-busy');
+        }
+        form.removeAttribute('aria-busy');
+        delete form.dataset.stenRequestState;
+        this.setRequestStatus(form, '');
+      };
 
       const headers = {
         'X-Requested-With': 'XMLHttpRequest',
@@ -173,14 +197,40 @@
         }));
 
         const body = new FormData(form);
+        frozen = this.freezeForm(form);
+        this.setRequestStatus(form, SAVING_MESSAGE);
+        unknownTimer = setTimeout(() => {
+          unknownTimer = null;
+          form.dataset.stenRequestState = 'unknown';
+          this.setRequestStatus(form, UNKNOWN_MESSAGE);
+          document.dispatchEvent(new CustomEvent('sten:request:unknown', {
+            bubbles: true,
+            detail: { form, method, url: requestUrl.toString() },
+          }));
+        }, this.unknownAfterMs);
+
         const response = await fetch(requestUrl.toString(), {
           method,
           headers,
           body,
           credentials: 'same-origin',
         });
+        release();
 
         const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+        // The editor that sent this request was discarded or replaced: nothing may change.
+        if (!form.isConnected) {
+          if (this.requestState) {
+            this.requestState.finish(requestKey);
+          }
+          document.dispatchEvent(new CustomEvent('sten:request:orphaned', {
+            bubbles: true,
+            detail: { form, status: response.status },
+          }));
+
+          return;
+        }
+
         if (!contentType.includes('application/json')) {
           throw new Error('Expected JSON fragment response content type.');
         }
@@ -243,7 +293,7 @@
 
         if (payload.state && payload.state.closeModal) {
           const modal = document.querySelector('#dynamicModal');
-          if (modal && window.bootstrap && window.bootstrap.Modal) {
+          if (modal && (modal.contains(form) || !form.isConnected) && window.bootstrap && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(modal).hide();
           }
         }
@@ -262,11 +312,40 @@
         }));
         this.logger.error('Sten ajax form submit failed:', error);
       } finally {
-        if (submitButton) {
-          submitButton.disabled = previousDisabled;
-          submitButton.removeAttribute('aria-busy');
-        }
+        release();
       }
+    }
+
+    /**
+     * Disables every editable control that is not already disabled and returns them for restoring.
+     */
+    freezeForm(form) {
+      const frozen = Array.from(form.elements).filter((control) => control.tagName !== 'FIELDSET'
+        && control.type !== 'hidden'
+        && !control.disabled);
+      frozen.forEach((control) => {
+        control.disabled = true;
+      });
+      form.setAttribute('aria-busy', 'true');
+      form.dataset.stenRequestState = 'submitting';
+
+      return frozen;
+    }
+
+    setRequestStatus(form, message) {
+      let status = form.querySelector('[data-sten-request-status]');
+      if (!status) {
+        if (message === '') {
+          return;
+        }
+        status = document.createElement('div');
+        status.setAttribute('data-sten-request-status', '');
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        status.className = 'small text-muted mt-2';
+        form.appendChild(status);
+      }
+      status.textContent = message;
     }
 
     resolveAllowedTargets(form) {

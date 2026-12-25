@@ -461,3 +461,214 @@ describe('AjaxFormBinding (unit)', () => {
     binding.detach(document.body);
   });
 });
+
+// UX-S01 T08: a pending write freezes the form, announces saving and becomes outcome-unknown after 15 s.
+describe('AjaxFormBinding pending writes (UX-S01 T08)', () => {
+  let previousFetch;
+  let listeners;
+
+  beforeEach(async () => {
+    await loadBrowserScript('webroot/js/core/CsrfTokenProvider.js');
+    await loadBrowserScript('webroot/js/core/RequestState.js');
+    await loadBrowserScript('webroot/js/core/FragmentUpdater.js');
+    await loadBrowserScript('webroot/js/bindings/AjaxFormBinding.js');
+
+    previousFetch = globalThis.fetch;
+    listeners = [];
+    document.head.querySelectorAll('meta[name="csrfToken"]').forEach((node) => node.remove());
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'csrfToken');
+    meta.setAttribute('content', 'unit-token-t08');
+    document.head.appendChild(meta);
+
+    document.body.innerHTML = `
+      <div id="t08-root">
+        <div id="form-1-representations">Stored collection</div>
+        <div id="representation-modal-body">
+          <form id="t08-form" action="/language-dictionary/forms/1/representations/1" method="post"
+            data-sten-component="ajax-form" data-sten-key="t08-form" data-sten-response-mode="fragment"
+            data-sten-allowed-targets="#representation-modal-body,#form-1-representations">
+            <input type="hidden" name="_csrfToken" value="unit-token-t08">
+            <input type="hidden" name="lock_version" value="1">
+            <input type="text" id="t08-value" name="value" value="Draft">
+            <select id="t08-type" name="representation_type"><option value="a" selected>A</option></select>
+            <input type="checkbox" id="t08-preferred" name="is_preferred" value="1">
+            <input type="text" id="t08-locked" name="locked" value="x" disabled>
+            <button type="submit" id="t08-save">Save</button>
+          </form>
+        </div>
+      </div>
+    `;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    globalThis.fetch = previousFetch;
+    listeners.forEach(([name, fn]) => document.removeEventListener(name, fn));
+  });
+
+  function spyOn(name) {
+    const spy = vi.fn();
+    document.addEventListener(name, spy);
+    listeners.push([name, spy]);
+
+    return spy;
+  }
+
+  function heldFetch() {
+    const calls = [];
+    globalThis.fetch = vi.fn((url, init) => new Promise((resolve) => calls.push({ url, init, resolve })));
+
+    return calls;
+  }
+
+  function jsonResponse(status, payload) {
+    return {
+      status,
+      ok: status >= 200 && status < 300,
+      redirected: false,
+      headers: { get: () => 'application/json; charset=utf-8' },
+      text: async () => JSON.stringify(payload),
+    };
+  }
+
+  function createBinding(options = {}) {
+    const binding = new window.AjaxFormBinding({
+      csrfTokenProvider: new window.CsrfTokenProvider(),
+      requestState: new window.RequestState(),
+      fragmentUpdater: new window.FragmentUpdater(),
+      logger: { error: vi.fn() },
+      ...options,
+    });
+    binding.attach(document.querySelector('#t08-root'));
+
+    return binding;
+  }
+
+  function submit() {
+    document.querySelector('#t08-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  async function flush() {
+    for (let i = 0; i < 10; i += 1) {
+      await Promise.resolve();
+    }
+  }
+
+  test('a pending write freezes every editable control, sends the values and announces saving', async () => {
+    const calls = heldFetch();
+    createBinding();
+    const success = spyOn('sten:request:success');
+
+    submit();
+    await flush();
+
+    const form = document.querySelector('#t08-form');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].init.body.get('value')).toBe('Draft');
+    expect(calls[0].init.body.get('lock_version')).toBe('1');
+    ['#t08-value', '#t08-type', '#t08-preferred', '#t08-save'].forEach((selector) => {
+      expect(document.querySelector(selector).disabled).toBe(true);
+    });
+    expect(form.getAttribute('aria-busy')).toBe('true');
+    expect(form.dataset.stenRequestState).toBe('submitting');
+    const status = form.querySelector('[data-sten-request-status]');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent).toBe('Saving; the request may already be processing.');
+
+    submit();
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    calls[0].resolve(jsonResponse(200, { success: true, kind: 'success', fragments: [], state: {}, errors: {} }));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(success).toHaveBeenCalledTimes(1);
+    ['#t08-value', '#t08-type', '#t08-preferred', '#t08-save'].forEach((selector) => {
+      expect(document.querySelector(selector).disabled).toBe(false);
+    });
+    expect(document.querySelector('#t08-locked').disabled).toBe(true);
+    expect(form.hasAttribute('aria-busy')).toBe(false);
+    expect(form.dataset.stenRequestState).toBeUndefined();
+    expect(status.textContent).toBe('');
+  });
+
+  test('no response within 15 seconds enters outcome-unknown without aborting or resending', async () => {
+    vi.useFakeTimers();
+    const calls = heldFetch();
+    createBinding();
+    const unknown = spyOn('sten:request:unknown');
+    const success = spyOn('sten:request:success');
+
+    submit();
+    await flush();
+    const form = document.querySelector('#t08-form');
+
+    vi.advanceTimersByTime(14_999);
+    expect(unknown).not.toHaveBeenCalled();
+    expect(form.dataset.stenRequestState).toBe('submitting');
+
+    vi.advanceTimersByTime(1);
+    expect(unknown).toHaveBeenCalledTimes(1);
+    expect(unknown.mock.calls[0][0].detail.form).toBe(form);
+    expect(form.dataset.stenRequestState).toBe('unknown');
+    expect(form.querySelector('[data-sten-request-status]').textContent).toBe(
+      "We haven't heard back from the server. Your changes may or may not have been saved. "
+        + 'Check the current record before trying again.',
+    );
+    expect(document.querySelector('#t08-value').value).toBe('Draft');
+    expect(document.querySelector('#t08-save').disabled).toBe(true);
+    expect(calls[0].init.signal?.aborted ?? false).toBe(false);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(60_000);
+    expect(unknown).toHaveBeenCalledTimes(1);
+
+    vi.useRealTimers();
+    calls[0].resolve(jsonResponse(200, { success: true, kind: 'success', fragments: [], state: {}, errors: {} }));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(success).toHaveBeenCalledTimes(1);
+    expect(form.dataset.stenRequestState).toBeUndefined();
+  });
+
+  test('a response for a form that was discarded from the page changes nothing', async () => {
+    const calls = heldFetch();
+    createBinding();
+    const success = spyOn('sten:request:success');
+    const errorSpy = spyOn('sten:request:error');
+    const orphaned = spyOn('sten:request:orphaned');
+    const hide = vi.fn();
+    const previousBootstrap = window.bootstrap;
+    window.bootstrap = { Modal: { getOrCreateInstance: () => ({ hide }) } };
+
+    submit();
+    await flush();
+    document.querySelector('#representation-modal-body').innerHTML = '<form id="form-b"><input name="value" value="B"></form>';
+
+    calls[0].resolve(jsonResponse(422, {
+      success: false,
+      kind: 'validation',
+      fragments: [
+        { key: 'a', target: '#representation-modal-body', mode: 'replace-inner', html: '<p id="late-a">A</p>' },
+        { key: 'c', target: '#form-1-representations', mode: 'replace-inner', html: 'Late collection' },
+      ],
+      state: { closeModal: true },
+      errors: {},
+    }));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    window.bootstrap = previousBootstrap;
+
+    expect(document.querySelector('#form-b')).not.toBeNull();
+    expect(document.querySelector('#late-a')).toBeNull();
+    expect(document.querySelector('#form-1-representations').textContent).toBe('Stored collection');
+    expect(success).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(hide).not.toHaveBeenCalled();
+    expect(orphaned).toHaveBeenCalledTimes(1);
+    expect(orphaned.mock.calls[0][0].detail.status).toBe(422);
+  });
+});

@@ -279,3 +279,288 @@ describe('ModalBinding read generations', () => {
     expect(document.querySelector('#dynamicModalBody').textContent).toContain('Failed to load content.');
   });
 });
+
+// UX-S01 T08: dismissal and transfer guards for a dirty, saving or outcome-unknown editor.
+describe('ModalBinding dismissal guard (UX-S01 T08)', () => {
+  let ModalBinding;
+  let listeners;
+  let previousBootstrap;
+  let hideCalls;
+
+  const EDITOR = `
+    <form id="editor-a" action="/language-dictionary/forms/1/representations/1" method="post">
+      <input type="hidden" name="_csrfToken" value="t">
+      <input type="hidden" name="lock_version" value="1">
+      <input type="text" id="value-a" name="value" value="Stored">
+      <select id="type-a" name="representation_type"><option value="a" selected>A</option><option value="b">B</option></select>
+      <button type="submit" id="save-a">Save</button>
+      <a href="/language-dictionary/lexical-entries/1/forms/1/edit#representations" id="cancel-a"
+        data-sten-modal-cancel="true">Back to Form</a>
+      <div data-sten-request-status role="status" aria-live="polite"></div>
+    </form>`;
+
+  beforeEach(async () => {
+    await loadBrowserScript('webroot/js/core/FormDirtyState.js');
+    await loadBrowserScript('webroot/js/bindings/ModalBinding.js');
+    ModalBinding = window.ModalBinding;
+    listeners = [];
+    hideCalls = 0;
+
+    previousBootstrap = window.bootstrap;
+    window.bootstrap = {
+      Modal: {
+        getOrCreateInstance: (modal) => ({
+          show: () => modal.classList.add('show'),
+          hide: () => {
+            hideCalls += 1;
+            const event = new Event('hide.bs.modal', { cancelable: true });
+            modal.dispatchEvent(event);
+            if (!event.defaultPrevented) {
+              modal.classList.remove('show');
+              modal.dispatchEvent(new Event('hidden.bs.modal'));
+            }
+          },
+        }),
+      },
+    };
+
+    document.body.innerHTML = `
+      <div id="page">
+        <button id="trigger-a" data-sten-endpoint="/language-dictionary/forms/1/representations/1/edit">Edit A</button>
+        <button id="trigger-b" data-sten-endpoint="/language-dictionary/forms/1/representations/2/edit">Edit B</button>
+        <div id="collection">Stored collection</div>
+        <div class="modal" id="dynamicModal" aria-hidden="true">
+          <div class="modal-content">
+            <h5 id="dynamicModalLabel"></h5>
+            <div id="dynamicModalBody"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  afterEach(() => {
+    window.bootstrap = previousBootstrap;
+    listeners.forEach(([name, fn]) => document.removeEventListener(name, fn));
+  });
+
+  function spyOn(name) {
+    const spy = vi.fn();
+    document.addEventListener(name, spy);
+    listeners.push([name, spy]);
+
+    return spy;
+  }
+
+  function htmlResponse(html) {
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      headers: { get: () => 'text/html; charset=utf-8' },
+      text: async () => html,
+    };
+  }
+
+  async function openEditor(fetchImpl = vi.fn(async () => htmlResponse(EDITOR))) {
+    const binding = new ModalBinding({ fetchImpl, logger: { error: vi.fn(), warn: vi.fn() } });
+    const trigger = document.querySelector('#trigger-a');
+    trigger.focus();
+    await binding.handleModalTrigger(null, trigger);
+
+    return { binding, fetchImpl };
+  }
+
+  function modal() {
+    return document.querySelector('#dynamicModal');
+  }
+
+  function requestClose() {
+    window.bootstrap.Modal.getOrCreateInstance(modal()).hide();
+  }
+
+  function confirmation() {
+    return modal().querySelector('[data-sten-confirmation]');
+  }
+
+  function makeDirty() {
+    const value = document.querySelector('#value-a');
+    value.focus();
+    value.value = 'Stored ';
+  }
+
+  test('the loading state names the editor and offers no Save', async () => {
+    let release;
+    const fetchImpl = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    const binding = new ModalBinding({ fetchImpl, logger: { error: vi.fn(), warn: vi.fn() } });
+
+    const pending = binding.handleModalTrigger(null, document.querySelector('#trigger-a'));
+    await Promise.resolve();
+
+    expect(document.querySelector('#dynamicModalLabel').textContent).toBe('Loading editor');
+    expect(modal().querySelector('[type="submit"]')).toBeNull();
+
+    release(htmlResponse(EDITOR));
+    await pending;
+  });
+
+  test('closing a clean editor is allowed and returns focus to its trigger', async () => {
+    await openEditor();
+    document.querySelector('#value-a').focus();
+
+    requestClose();
+
+    expect(modal().classList.contains('show')).toBe(false);
+    expect(confirmation()).toBeNull();
+    expect(document.activeElement.id).toBe('trigger-a');
+  });
+
+  test('closing a dirty editor asks first, with Keep editing as the focused default', async () => {
+    await openEditor();
+    makeDirty();
+
+    requestClose();
+
+    expect(modal().classList.contains('show')).toBe(true);
+    const dialog = confirmation();
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    const labelledBy = document.getElementById(dialog.getAttribute('aria-labelledby'));
+    expect(labelledBy.textContent).toBe('Discard unsaved changes?');
+    expect(document.getElementById(dialog.getAttribute('aria-describedby'))).not.toBeNull();
+    const buttons = Array.from(dialog.querySelectorAll('button'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Keep editing', 'Discard local changes']);
+    expect(buttons.every((button) => button.type === 'button')).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(document.querySelector('#dynamicModalBody').hasAttribute('inert')).toBe(true);
+  });
+
+  test('the in-editor Cancel link is a guarded dismissal, never a navigation', async () => {
+    await openEditor();
+    const cancel = document.querySelector('#cancel-a');
+
+    const cleanClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    makeDirty();
+    cancel.dispatchEvent(cleanClick);
+    expect(cleanClick.defaultPrevented).toBe(true);
+    expect(confirmation()).not.toBeNull();
+    expect(modal().classList.contains('show')).toBe(true);
+  });
+
+  test.each(['Keep editing', 'a second dismissal'])('%s cancels the pending close and restores the previous control', async (how) => {
+    await openEditor();
+    makeDirty();
+    requestClose();
+
+    if (how === 'Keep editing') {
+      confirmation().querySelector('[data-sten-confirm="keep"]').click();
+    } else {
+      requestClose();
+    }
+
+    expect(confirmation()).toBeNull();
+    expect(modal().classList.contains('show')).toBe(true);
+    expect(document.querySelector('#dynamicModalBody').hasAttribute('inert')).toBe(false);
+    expect(document.querySelector('#value-a').value).toBe('Stored ');
+    expect(document.activeElement.id).toBe('value-a');
+  });
+
+  test('Discard local changes clears only the local draft, writes nothing and closes', async () => {
+    const { fetchImpl } = await openEditor();
+    makeDirty();
+    requestClose();
+
+    confirmation().querySelector('[data-sten-confirm="discard"]').click();
+
+    expect(modal().classList.contains('show')).toBe(false);
+    expect(document.querySelector('#value-a')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][1].method).toBe('GET');
+    expect(document.querySelector('#collection').textContent).toBe('Stored collection');
+    expect(document.activeElement.id).toBe('trigger-a');
+  });
+
+  test('opening B from a dirty editor asks first; Keep editing keeps A and never reads B', async () => {
+    const { binding, fetchImpl } = await openEditor();
+    makeDirty();
+
+    const result = await binding.handleModalTrigger(null, document.querySelector('#trigger-b'));
+
+    expect(result).toBeNull();
+    expect(confirmation()).not.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    confirmation().querySelector('[data-sten-confirm="keep"]').click();
+    await Promise.resolve();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('#value-a').value).toBe('Stored ');
+    expect(document.activeElement.id).toBe('value-a');
+  });
+
+  test('opening B from a dirty editor and discarding loads B', async () => {
+    const { binding, fetchImpl } = await openEditor();
+    makeDirty();
+    const opened = spyOn('sten:modal:opened');
+    fetchImpl.mockImplementation(async () => htmlResponse('<form id="editor-b"><input name="value" value="B"></form>'));
+
+    await binding.handleModalTrigger(null, document.querySelector('#trigger-b'));
+    confirmation().querySelector('[data-sten-confirm="discard"]').click();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[1][0]).toContain('/representations/2/edit');
+    expect(document.querySelector('#editor-b')).not.toBeNull();
+    expect(document.querySelector('#editor-a')).toBeNull();
+  });
+
+  test('while a save is in flight, closing and opening B are blocked with an explanation', async () => {
+    const { binding, fetchImpl } = await openEditor();
+    const form = document.querySelector('#editor-a');
+    document.dispatchEvent(new CustomEvent('sten:request:start', { detail: { form, method: 'POST' } }));
+
+    requestClose();
+    expect(modal().classList.contains('show')).toBe(true);
+    expect(confirmation()).toBeNull();
+    expect(form.querySelector('[data-sten-request-status]').textContent)
+      .toBe('Saving is in progress. Wait for it to finish before closing this editor.');
+
+    await binding.handleModalTrigger(null, document.querySelector('#trigger-b'));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(confirmation()).toBeNull();
+
+    document.dispatchEvent(new CustomEvent('sten:request:error', { detail: { form, status: 403 } }));
+    requestClose();
+    expect(modal().classList.contains('show')).toBe(false);
+  });
+
+  test('an outcome-unknown save keeps the editor and only a confirmed discard closes it', async () => {
+    await openEditor();
+    const form = document.querySelector('#editor-a');
+    document.dispatchEvent(new CustomEvent('sten:request:start', { detail: { form, method: 'POST' } }));
+    document.dispatchEvent(new CustomEvent('sten:request:unknown', { detail: { form } }));
+
+    requestClose();
+
+    expect(modal().classList.contains('show')).toBe(true);
+    const dialog = confirmation();
+    expect(dialog).not.toBeNull();
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')).textContent)
+      .toContain('may or may not have been saved');
+    expect(document.activeElement.textContent).toBe('Keep editing');
+  });
+
+  test('a confirmed save closes without asking even though values differ from the issued ones', async () => {
+    await openEditor();
+    makeDirty();
+    const form = document.querySelector('#editor-a');
+    document.dispatchEvent(new CustomEvent('sten:request:start', { detail: { form, method: 'POST' } }));
+    document.dispatchEvent(new CustomEvent('sten:request:success', {
+      detail: { form, status: 200, payload: { success: true, state: { closeModal: true } } },
+    }));
+
+    requestClose();
+
+    expect(confirmation()).toBeNull();
+    expect(modal().classList.contains('show')).toBe(false);
+  });
+});

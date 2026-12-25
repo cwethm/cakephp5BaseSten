@@ -260,3 +260,46 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on the changed layout line |
 | G11 (option A) | No PHP source changed |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T08 / AC07–08 — dismissal, transfer and pending-write guards (base `b11d5265`)
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| U `ModalBinding dismissal guard`: the loading title is "Loading editor" and no Save exists while loading | Red: the title was "Loading..." | `loadModalContent` uses "Loading editor" for form mode; other modes keep "Loading..." |
+| U: closing a clean editor closes it and focuses the trigger | Green at HEAD (characterization) | none |
+| U: closing a dirty editor (any `hide.bs.modal`: Cancel, X, Escape, backdrop) is refused and shows an `alertdialog` named "Discard unsaved changes?" with a description; Keep editing is focused, both buttons are `type="button"`, the editor body is `inert` | Red: the modal closed and the draft was lost | `ModalBinding.onModalHide` cancels the hide and opens an in-modal confirmation |
+| U: the in-editor "Back to Form" link is a guarded dismissal, not a navigation | Red: the link navigated away | `data-sten-modal-cancel` on the link; `ModalBinding` intercepts it inside the modal and requests a hide through the same guard |
+| U: Keep editing, or a second dismissal while the confirmation is open, keeps the draft and returns focus to the previous control | Red | The last focused editor control is tracked with `focusin`, because Bootstrap's jQuery hide handler blurs it first |
+| U: Discard local changes sends nothing, leaves the collection unchanged, closes and focuses the trigger | Red | `discardLocalChanges` clears the draft, baseline and write state, then allows one hide |
+| U: opening B from a dirty A asks first; Keep editing never reads B; Discard loads B | Red: B replaced A immediately | `handleModalTrigger` guard with a pending "open" action |
+| U: while a save is in flight, closing and opening B are refused with a status explanation; after the save ends, closing works | Red | Write state follows `sten:request:start`, `success`, `error`, `unknown` and `orphaned` for the modal's own form |
+| U: an outcome-unknown editor cannot close without confirmation; the message says the changes "may or may not have been saved" | Red | Same guard; outcome-unknown always asks, even when the values are unchanged |
+| U: after a saved response, closing does not ask | Green at HEAD (characterization) | The saved values become the new baseline |
+| U `AjaxFormBinding pending writes`: during a save every editable control is disabled (already disabled controls stay disabled afterwards), the form is `aria-busy` with `data-sten-request-state="submitting"`, a polite `role="status"` says "Saving; the request may already be processing.", and a second submit sends nothing | Red: only the submit button was disabled | `freezeForm` runs after the `FormData` is taken; controls are released as soon as any response arrives |
+| U: fake timers — nothing at 14 999 ms; at 15 000 ms the state is `unknown`, `sten:request:unknown` fires once, the decisions §1 message is shown, the draft stays, Save stays disabled, the request is not aborted or resent; a late response then resolves normally | Red | `unknownAfterMs` option, default 15 000 |
+| U: a response whose form was removed from the page applies no fragment, does not close the modal, dispatches no success or error, and dispatches `sten:request:orphaned` | Red: the late fragments were applied and the modal was hidden | Orphan check before any processing; `closeModal` only hides a modal that contains the form (or whose form was replaced by its own response) |
+| J `PendingWrite.integration.test.js`: a pending save blocks close and open-B; its response then closes the modal | Red | All of the above |
+| J: outcome-unknown → Discard → open B → A's late 422 (with body and collection fragments, `closeModal`, focus target) | Red: A's fragments replaced B | Orphan check |
+| B `ux-s01-t08-dismissal-guard.spec.js`: dirty Escape → confirmation with Keep focused → Escape returns to the field with the draft → "Back to Form" → Discard closes, focuses the trigger, stays on the page and sends no write | Red | All of the above |
+| B: a clean editor closes from X and focuses the trigger | Green at HEAD (characterization) | none |
+| B: a held PATCH disables the field and Save, shows the saving status, Escape does not close; releasing the response closes and the row shows the saved value | Red | Freeze and write-state guard |
+
+The U/J red checks swapped in the HEAD `ModalBinding.js` and `AjaxFormBinding.js`; the B red run also swapped in the HEAD template, on the isolated `ld_browser_*` database. All files were restored afterwards.
+
+Findings and decisions for owner review:
+
+- **Conflict between documents, decided by decisions §1:** design-v2 §4.1 says an outcome-unknown editor has "no discard-and-close shortcut", but decisions §1 says that until M6 "the only way out is to discard the draft deliberately after a confirmation". T08 follows decisions §1: closing an outcome-unknown editor always shows the confirmation, and only "Discard local changes" closes it. The request keeps running and its late response is ignored.
+- **Choice made:** the in-editor "Back to Form" link is treated as Cancel inside the modal. On the full page it still navigates.
+- **Choice made:** controls are released as soon as a response arrives, before fragments are applied, so the response's focus target can receive focus. Releasing in `finally` broke the existing independent-components focus test.
+- **Not in T08:** the "Check current record" action (T10/T11), user messages for terminal failures (T11), and announcements tested with assistive technology (T13). The 15 s threshold is not tested in the browser; the unit test uses fake timers and the integration test uses 20 ms.
+- No existing test was changed.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (259 tests, 1388 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 22 files, 119 tests passed |
+| G12 | exit 0; 9 passed; database dropped, `.ui-smoke.env` restored |
+| G10 (option A) | 0 findings on the changed template line (107); the only finding is on unchanged line 106 |
+| G11 (option A) | No PHP source changed |
+| G8/G9 | Not run (would stop the live 8765 site) |
