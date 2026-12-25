@@ -6,7 +6,7 @@
 /** @var \Cake\Collection\CollectionInterface $languages */
 /** @var \Cake\Collection\CollectionInterface|array $languageVarieties */
 /** @var \Cake\Collection\CollectionInterface|array $orthographies */
-$this->assign('title', __('Edit Representation: {0}', $representation->display_value ?: $representation->id));
+$this->assign('title', h(__('Edit Representation: {0}', $representation->display_value ?: $representation->id)));
 ?>
 <div class="form-representations form content">
     <h2><?= __('Edit Representation') ?></h2>

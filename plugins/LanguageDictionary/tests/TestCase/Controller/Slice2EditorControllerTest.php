@@ -879,6 +879,151 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertStringNotContainsString('No CSRF draft', (string)$this->_response->getBody());
     }
 
+    /**
+     * @return array<string, array{0: string|null, 1: string|null, 2: string}>
+     */
+    public static function recognizedResponseModeSelectors(): array
+    {
+        return [
+            'none' => [null, null, 'plain'],
+            'query fragment' => ['fragment', null, 'fragment'],
+            'header fragment' => [null, 'fragment', 'fragment'],
+            'query plain' => ['plain', null, 'plain'],
+            'header plain' => [null, 'plain', 'plain'],
+            'matching fragment' => ['fragment', 'fragment', 'fragment'],
+            'matching plain, mixed case' => ['plain', 'PLAIN', 'plain'],
+            'query fragment, mixed case' => ['FRAGMENT', null, 'fragment'],
+            'legacy alias in query' => ['fragment-json', null, 'fragment'],
+            'legacy alias in header' => [null, 'fragment-json', 'fragment'],
+            'legacy alias matching fragment' => ['fragment-json', 'Fragment', 'fragment'],
+        ];
+    }
+
+    #[DataProvider('recognizedResponseModeSelectors')]
+    public function testRecognizedResponseModeSelectorsChooseTheMode(?string $query, ?string $header, string $expected): void
+    {
+        $this->get($this->modeUrl('/language-dictionary/forms/1/representations/1/edit', $query, $header));
+
+        $this->assertResponseOk();
+        $body = (string)$this->_response->getBody();
+        $this->assertStringContainsString('action="/language-dictionary/forms/1/representations/1"', $body);
+        if ($expected === 'fragment') {
+            $this->assertStringNotContainsString('<html', $body);
+        } else {
+            $this->assertStringContainsString('<html', $body);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string|null, 1: string|null, 2: string}>
+     */
+    public static function rejectedResponseModeSelectors(): array
+    {
+        $cases = [];
+        foreach (
+            [
+                'conflicting fragment/plain' => ['fragment', 'plain'],
+                'conflicting plain/fragment' => ['plain', 'fragment'],
+                'conflicting alias/plain' => ['fragment-json', 'plain'],
+                'unsupported query' => ['json', null],
+                'unsupported header' => [null, 'html'],
+                'unsupported matching' => ['xml', 'xml'],
+            ] as $label => [$query, $header]
+        ) {
+            foreach (['GET missing record', 'PATCH'] as $request) {
+                $cases["$label, $request"] = [$query, $header, $request];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('rejectedResponseModeSelectors')]
+    public function testConflictingOrUnsupportedResponseModeIsRejectedBeforeLookupOrWrite(
+        ?string $query,
+        ?string $header,
+        string $request,
+    ): void {
+        $before = $this->rawRow('form_representations', 1);
+
+        if ($request === 'PATCH') {
+            $this->enableCsrfToken();
+            $this->enableSecurityToken();
+            $this->patch(
+                $this->modeUrl('/language-dictionary/forms/1/representations/1', $query, $header),
+                ['value' => 'Rejected mode draft', 'lock_version' => 1],
+            );
+        } else {
+            $this->get($this->modeUrl('/language-dictionary/forms/1/representations/999999/edit', $query, $header));
+        }
+
+        $this->assertResponseCode(400);
+        $this->assertContentType('application/json');
+        $this->assertSame(
+            '{"success":false,"kind":"bad_request","message":"Unsupported or conflicting response mode.","errors":{},"fragments":[]}',
+            (string)$this->_response->getBody(),
+        );
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    public function testIntegrityFailureIsDecidedBeforeResponseModeResolution(): void
+    {
+        $before = $this->rawRow('form_representations', 1);
+        $this->enableCsrfToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=xml', [
+            'value' => 'Unprotected draft',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(400);
+        $body = (string)$this->_response->getBody();
+        $this->assertStringContainsString('This form has expired or was changed. Reload it and try again.', $body);
+        $this->assertStringNotContainsString('bad_request', $body);
+        $this->assertStringNotContainsString('Unprotected draft', $body);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    #[DataProvider('responseModes')]
+    public function testRedisplayedDraftMarkupIsEscaped(bool $fragment): void
+    {
+        $draft = '<img src=x onerror="alert(1)"><script>alert(2)</script>&amp;';
+        $before = $this->rawRow('form_representations', 1);
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch(
+            '/language-dictionary/forms/1/representations/1' . ($fragment ? '?response_mode=fragment' : ''),
+            ['value' => $draft, 'lock_version' => 0],
+        );
+
+        $this->assertResponseCode($fragment ? 409 : 200);
+        $html = (string)$this->_response->getBody();
+        if ($fragment) {
+            $payload = json_decode($html, true);
+            $this->assertIsArray($payload);
+            $html = (string)($payload['fragments'][0]['html'] ?? '');
+        }
+        $this->assertStringNotContainsString('<img src=x', $html);
+        $this->assertStringNotContainsString('<script>alert(2)', $html);
+        $values = [];
+        foreach ($this->xpathForUtf8Html($html)->query('//*[@name="value"]') ?: [] as $node) {
+            $this->assertInstanceOf(DOMElement::class, $node);
+            $values[] = $node->tagName === 'textarea' ? $node->textContent : $node->getAttribute('value');
+        }
+        $this->assertSame([$draft], $values);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    private function modeUrl(string $path, ?string $query, ?string $header): string
+    {
+        if ($header !== null) {
+            $this->configRequest(['headers' => ['X-Sten-Response-Mode' => $header]]);
+        }
+
+        return $query === null ? $path : $path . '?response_mode=' . rawurlencode($query);
+    }
+
     public function testResubmittingConflictRedisplayConflictsAgain(): void
     {
         $this->enableCsrfToken();

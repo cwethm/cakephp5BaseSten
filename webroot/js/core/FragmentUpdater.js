@@ -19,10 +19,8 @@
         throw new Error('Forbidden fragment target: ' + trimmed);
       }
 
-      if (Array.isArray(allowedTargets) && allowedTargets.length > 0) {
-        if (!allowedTargets.includes(trimmed)) {
-          throw new Error('Undeclared fragment target: ' + trimmed);
-        }
+      if (!Array.isArray(allowedTargets) || !allowedTargets.includes(trimmed)) {
+        throw new Error('Undeclared fragment target: ' + trimmed);
       }
 
       const target = document.querySelector(trimmed);
@@ -96,7 +94,21 @@
 
     applyAll(fragments, context = {}) {
       const list = Array.isArray(fragments) ? fragments : [];
+      // Validate the whole batch first so a bad entry cannot leave the page half-updated.
+      list.forEach((fragment) => this.validateFragment(fragment, context));
       list.forEach((fragment) => this.applyFragment(fragment, context));
+    }
+
+    validateFragment(fragment, context = {}) {
+      if (!fragment || typeof fragment !== 'object') {
+        throw new Error('Fragment payload must be an object.');
+      }
+      const mode = fragment.mode || 'replace';
+      if (!this.allowedModes.includes(mode)) {
+        throw new Error('Unsupported fragment mode: ' + mode);
+      }
+
+      return this.validateTarget(fragment.target, context.allowedTargets || []);
     }
 
     restoreFocus(focusTarget) {
@@ -116,6 +128,22 @@
       const template = document.createElement('template');
       template.innerHTML = html;
       template.content.querySelectorAll('script').forEach((node) => node.remove());
+      template.content.querySelectorAll('*').forEach((node) => {
+        Array.from(node.attributes).forEach((attribute) => {
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith('on')) {
+            node.removeAttribute(attribute.name);
+            return;
+          }
+          if (FragmentUpdater.URL_ATTRIBUTES.includes(name)) {
+            // Browsers ignore control characters and whitespace when reading a URL scheme.
+            const scheme = attribute.value.replace(/[\u0000-\u0020]/g, '').toLowerCase();
+            if (scheme.startsWith('javascript:') || scheme.startsWith('vbscript:')) {
+              node.removeAttribute(attribute.name);
+            }
+          }
+        });
+      });
 
       const firstElement = template.content.firstElementChild;
 
@@ -125,6 +153,8 @@
       };
     }
   }
+
+  FragmentUpdater.URL_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'xlink:href'];
 
   window.FragmentUpdater = FragmentUpdater;
 })();

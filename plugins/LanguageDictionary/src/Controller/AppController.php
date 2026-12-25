@@ -11,6 +11,7 @@ use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Response;
 use Cake\Routing\Router;
 use Cake\Utility\Inflector;
+use LanguageDictionary\Http\ResponseModeResolver;
 use LanguageDictionary\Service\EditorWriteResult;
 use LemonTools\Presentation\FragmentResponse;
 use LemonTools\Presentation\FragmentResponseComposer;
@@ -48,6 +49,24 @@ class AppController extends BaseController
                 $response = $this->accessFailureResponse();
                 if ($response !== null) {
                     $event->setResult($response);
+                    $event->stopPropagation();
+                }
+            },
+        );
+
+        // Runs after the access and form-integrity checks (component priority 10), which keep
+        // precedence, and before any record lookup or write.
+        $this->getEventManager()->on(
+            'Controller.startup',
+            ['priority' => 20],
+            function (EventInterface $event): void {
+                if ($event->isStopped() || $event->getResult() instanceof Response) {
+                    return;
+                }
+                if (ResponseModeResolver::resolve($this->request) === null) {
+                    $event->setResult(
+                        $this->failureEnvelope(400, 'bad_request', __('Unsupported or conflicting response mode.')),
+                    );
                     $event->stopPropagation();
                 }
             },
@@ -235,12 +254,7 @@ class AppController extends BaseController
      */
     protected function prefersFragmentResponse(): bool
     {
-        $queryMode = strtolower((string)$this->request->getQuery('response_mode', ''));
-        if ($queryMode === 'fragment') {
-            return true;
-        }
-
-        return strtolower((string)$this->request->getHeaderLine('X-Sten-Response-Mode')) === 'fragment';
+        return ResponseModeResolver::isFragment($this->request);
     }
 
     /**

@@ -191,3 +191,37 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on changed or new lines (6 pre-existing findings elsewhere in the touched files) |
 | G11 (option A) | `phpstan analyse` on `AppController` and `FormRepresentationsController`: no errors |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T06 / AC06 — response negotiation, fragment target allowlist and escaping (base `626c1bce`)
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| C `testRecognizedResponseModeSelectorsChooseTheMode` (11 selector combinations, GET edit form) | 2 red: the legacy alias `fragment-json` (in the query, and in the header) returned a full page | Shared `LanguageDictionary\Http\ResponseModeResolver`: `fragment-json` is an alias for `fragment` |
+| C `testConflictingOrUnsupportedResponseModeIsRejectedBeforeLookupOrWrite` (6 selector pairs × GET missing record / PATCH existing row) | All 12 red: a 404, a 200 page or a 302, and PATCH wrote the row | `Controller.startup` listener (priority 20, after access and FormProtection) returns 400 `kind:"bad_request"`, "Unsupported or conflicting response mode.", before lookup or write |
+| C `testIntegrityFailureIsDecidedBeforeResponseModeResolution` (`?response_mode=xml`, missing security token) | Green at HEAD (characterization): integrity 400, no `bad_request`, no draft, no write | none; the new listener skips when an earlier check already answered |
+| C `testRedisplayedDraftMarkupIsEscaped` (fragment / plain) | Fragment green. **Plain red:** the 409 page's `<title>` contained the raw draft `<img src=x onerror=…><script>…` (reflected XSS through the submitted value) | `templates/FormRepresentations/edit_for_form.php:9` wraps the title in `h()` |
+| U `FragmentUpdater`: empty or missing allowlist rejects every target | Red: any non-`html`/`body` target was accepted | `validateTarget` requires the target to be in a non-empty allowlist |
+| U `FragmentUpdater.applyAll`: one undeclared target applies nothing | Red: earlier fragments were applied before the bad one threw | `applyAll` validates the whole batch (`validateFragment`) before applying |
+| U `FragmentUpdater`: strips `on*` attributes and `javascript:`/`vbscript:` URLs (`href`, `src`, `action`, `formaction`, `xlink:href`; mixed case, leading whitespace and control characters) | Red: only `<script>` elements were removed | `createSanitizedFragment` removes those attributes; safe `href`/`title`/`src` stay |
+| J `FragmentSafety.integration.test.js`: a 200 response naming an allowed and an undeclared target | Red: the allowed target was updated | Same `applyAll` fix; the binding reports `sten:request:error`, no success, the draft stays |
+| J: a 409 redisplay whose draft contains markup | Green at HEAD (characterization): value kept as literal text, no `img`/`script` inserted | none |
+| J: a trigger with `data-mode="plain"` | Green at HEAD (characterization): still sends `X-Sten-Response-Mode: fragment` and no `response_mode` query. `data-mode` is the modal's display mode, not a response mode | none |
+
+Contract (decisions §3): selectors are compared case-insensitively after trimming; empty counts as absent; a non-string query value is unsupported. Absent/absent → plain; equal → that mode; different recognized values or any unsupported value → 400 envelope. `AppController::prefersFragmentResponse()` and `ResponseModeComponent::isFragmentMode()` now share the resolver. LemonTools `FragmentResponseComposer`/`FragmentResponseComponent` are unchanged (out of scope).
+
+Findings and decisions for owner review:
+
+- **Choice made:** when the mode selectors are invalid but an earlier check fails (sign-in, permission, integrity), that earlier failure wins and is answered in plain mode, because the order puts mode resolution after those checks. Only requests that pass them get the 400 `bad_request`.
+- **Security finding (pre-existing, fixed for this view):** the representation edit page put the submitted value into `<title>` without escaping, and the layout (`templates/layout/default.php:5`) prints `fetch('title')` raw. **Follow-up:** the same unescaped title pattern exists in `Languages/edit`, `Forms/edit_for_entry`, `Forms/edit`, `Dictionaries/edit` and `LexicalEntries/edit`. These are outside UX-S01 and were not changed.
+- **Test harness fix (new test only):** the first J run failed on "Missing CSRF token" because the new suite lacked the `csrfToken` meta tag the other suites add. Adding it exposed the real red above.
+- No existing test was changed.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (259 tests, 1388 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 19 files, 81 tests passed |
+| G12 | exit 0; 4 passed; port 8766 released |
+| G10 (option A) | 0 findings on changed or new lines |
+| G11 (option A) | `phpstan analyse` on `ResponseModeResolver`, `AppController`, `ResponseModeComponent`: no errors |
+| G8/G9 | Not run (would stop the live 8765 site) |

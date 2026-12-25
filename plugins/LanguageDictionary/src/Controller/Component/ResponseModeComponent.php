@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace LanguageDictionary\Controller\Component;
 
 use Cake\Controller\Component;
+use LanguageDictionary\Http\ResponseModeResolver;
 
 class ResponseModeComponent extends Component
 {
@@ -12,12 +13,6 @@ class ResponseModeComponent extends Component
      */
     public function isFragmentMode(): bool
     {
-        $request = $this->getController()->getRequest();
-        $queryMode = strtolower((string)$request->getQuery('response_mode', ''));
-        if ($queryMode === 'fragment') {
-            return true;
-        }
-
-        return strtolower((string)$request->getHeaderLine('X-Sten-Response-Mode')) === 'fragment';
+        return ResponseModeResolver::isFragment($this->getController()->getRequest());
     }
 }
