@@ -9,6 +9,7 @@ use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
 use DOMDocument;
 use DOMXPath;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class Slice2EditorControllerTest extends TestCase
 {
@@ -214,6 +215,67 @@ class Slice2EditorControllerTest extends TestCase
 
         $this->assertSame(0, $xpath->query('//*[@name="form_id"]')->length);
         $this->assertNoDuplicateElementIds($xpath);
+    }
+
+    /**
+     * UX-S01 T01: a modal GET returns only the contextual form, without layout chrome.
+     *
+     * @return array<string, array{0: string, 1: array<string, string>}>
+     */
+    public static function modalFragmentRequestProvider(): array
+    {
+        return [
+            'header selector (ModalBinding)' => [
+                '/language-dictionary/forms/1/representations/1/edit',
+                ['X-Requested-With' => 'XMLHttpRequest', 'X-Sten-Response-Mode' => 'fragment'],
+            ],
+            'query selector' => [
+                '/language-dictionary/forms/1/representations/1/edit?response_mode=fragment',
+                [],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('modalFragmentRequestProvider')]
+    public function testRepresentationModalGetReturnsContextOnlyForm(string $url, array $headers): void
+    {
+        $this->configRequest(['headers' => $headers]);
+        $this->get($url);
+
+        $this->assertResponseOk();
+        $body = (string)$this->_response->getBody();
+        $this->assertStringNotContainsStringIgnoringCase('<body', $body);
+        $this->assertStringNotContainsStringIgnoringCase('<html', $body);
+
+        $xpath = $this->xpath();
+        $this->assertSame(1, $xpath->query('//form')->length);
+        $this->assertSame(1, $xpath->query('//form[contains(@action, "/language-dictionary/forms/1/representations/1")]')->length);
+        $this->assertSame(0, $xpath->query('//form//form')->length);
+        $this->assertSame(1, $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " form-representations ")]')->length);
+        foreach (['landing-header', 'footer', 'dynamicModal'] as $chromeId) {
+            $this->assertSame(0, $xpath->query('//*[@id="' . $chromeId . '"]')->length, $chromeId);
+        }
+        $this->assertSame(0, $xpath->query('//nav|//header|//footer|//script|//link|//title')->length);
+        $this->assertSame(1, $xpath->query('//form//input[@name="_csrfToken"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//form//input[starts-with(@name, "_Token[")]')->length);
+        $this->assertSame(1, $xpath->query('//input[@name="lock_version"]')->length);
+        $this->assertNoDuplicateElementIds($xpath);
+    }
+
+    public function testRepresentationFullPageGetRetainsLayoutChrome(): void
+    {
+        $this->get('/language-dictionary/forms/1/representations/1/edit');
+
+        $this->assertResponseOk();
+        $xpath = $this->xpath();
+        $this->assertSame(1, $xpath->query('//*[@id="landing-header"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="footer"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="dynamicModal"]')->length);
+        $this->assertSame(1, $xpath->query('//form[contains(@action, "/language-dictionary/forms/1/representations/1")]')->length);
+        $this->assertSame(0, $xpath->query('//form//form')->length);
     }
 
     public function testRepresentationPatchUsesRouteFormAndPreservesUnicode(): void

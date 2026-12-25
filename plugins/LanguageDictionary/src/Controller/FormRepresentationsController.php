@@ -88,6 +88,11 @@ class FormRepresentationsController extends AppController
         $orthographies = $this->orthographyList($languageId, $languageVarietyId);
         $this->set(compact('representation', 'formId', 'representationTypes', 'languages', 'languageVarieties', 'orthographies'));
 
+        // Modal loads render only the contextual form, never the page layout.
+        if ($this->prefersFragmentResponse()) {
+            $this->viewBuilder()->disableAutoLayout();
+        }
+
         return null;
     }
 
