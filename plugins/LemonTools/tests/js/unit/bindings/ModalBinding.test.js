@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { loadBrowserScript } from '../helpers/loadBrowserScript.js';
 
 describe('ModalBinding', () => {
@@ -122,5 +122,160 @@ describe('ModalBinding', () => {
       context: 'legacy-underscore-context',
       usedLegacyAlias: true,
     });
+  });
+});
+
+// UX-S01 T07: dismissal or a newer read invalidates an older read generation.
+describe('ModalBinding read generations', () => {
+  let ModalBinding;
+  let listeners;
+
+  beforeEach(async () => {
+    await loadBrowserScript('webroot/js/bindings/ModalBinding.js');
+    ModalBinding = window.ModalBinding;
+    listeners = [];
+
+    document.body.innerHTML = `
+      <button id="trigger-a" data-sten-endpoint="/language-dictionary/forms/1/representations/1/edit"
+        data-sten-modal-title="Edit A">Edit A</button>
+      <button id="trigger-b" data-sten-endpoint="/language-dictionary/forms/1/representations/2/edit"
+        data-sten-modal-title="Edit B">Edit B</button>
+      <div class="modal" id="dynamicModal" aria-hidden="true">
+        <h5 id="dynamicModalLabel"></h5>
+        <div id="dynamicModalBody"></div>
+      </div>
+    `;
+  });
+
+  afterEach(() => {
+    listeners.forEach(([name, handler]) => document.removeEventListener(name, handler));
+  });
+
+  function spyOn(name) {
+    const handler = vi.fn();
+    document.addEventListener(name, handler);
+    listeners.push([name, handler]);
+
+    return handler;
+  }
+
+  function deferredFetch() {
+    const calls = [];
+    const fetchImpl = vi.fn((url, init) => new Promise((resolve, reject) => {
+      calls.push({ url, init, resolve, reject });
+    }));
+
+    return { fetchImpl, calls };
+  }
+
+  function htmlResponse(html) {
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      headers: { get: () => 'text/html; charset=utf-8' },
+      text: async () => html,
+    };
+  }
+
+  async function settle() {
+    for (let i = 0; i < 5; i += 1) {
+      await Promise.resolve();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  function dismiss() {
+    const modal = document.querySelector('#dynamicModal');
+    modal.dispatchEvent(new Event('hide.bs.modal'));
+    modal.dispatchEvent(new Event('hidden.bs.modal'));
+  }
+
+  test.each(['resolves', 'rejects'])('a read that %s after dismissal changes nothing', async (outcome) => {
+    const { fetchImpl, calls } = deferredFetch();
+    const processElement = vi.fn();
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const binding = new ModalBinding({ fetchImpl, processElement, logger });
+    const opened = spyOn('sten:modal:opened');
+    const failed = spyOn('sten:modal:error');
+    const loaded = vi.fn();
+
+    const pending = binding.handleModalTrigger(null, document.querySelector('#trigger-a'), { onFormLoaded: loaded });
+    await settle();
+    const bodyWhileLoading = document.querySelector('#dynamicModalBody').innerHTML;
+    dismiss();
+
+    expect(calls[0].init.signal).toBeDefined();
+    expect(calls[0].init.signal.aborted).toBe(true);
+
+    if (outcome === 'resolves') {
+      calls[0].resolve(htmlResponse('<form id="late-a"><input name="value" value="A"></form>'));
+    } else {
+      calls[0].reject(new DOMException('The operation was aborted.', 'AbortError'));
+    }
+
+    await expect(pending).resolves.toBeNull();
+    await settle();
+
+    expect(document.querySelector('#late-a')).toBeNull();
+    expect(document.querySelector('#dynamicModalBody').innerHTML).toBe(bodyWhileLoading);
+    expect(processElement).not.toHaveBeenCalled();
+    expect(loaded).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  test.each(['resolves', 'rejects'])('an obsolete A read that %s after B loaded cannot replace B', async (outcome) => {
+    const { fetchImpl, calls } = deferredFetch();
+    const processElement = vi.fn();
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const binding = new ModalBinding({ fetchImpl, processElement, logger });
+    const opened = spyOn('sten:modal:opened');
+    const failed = spyOn('sten:modal:error');
+
+    const pendingA = binding.handleModalTrigger(null, document.querySelector('#trigger-a'));
+    await settle();
+    const pendingB = binding.handleModalTrigger(null, document.querySelector('#trigger-b'));
+    await settle();
+
+    expect(calls[0].init.signal.aborted).toBe(true);
+    expect(calls[1].init.signal.aborted).toBe(false);
+
+    calls[1].resolve(htmlResponse('<form id="form-b"><input name="value" value="B"></form>'));
+    await pendingB;
+    await settle();
+
+    if (outcome === 'resolves') {
+      calls[0].resolve(htmlResponse('<form id="late-a"><input name="value" value="A"></form>'));
+    } else {
+      calls[0].reject(new TypeError('Failed to fetch'));
+    }
+    await expect(pendingA).resolves.toBeNull();
+    await settle();
+
+    expect(document.querySelector('#late-a')).toBeNull();
+    expect(document.querySelector('#form-b')).not.toBeNull();
+    expect(document.querySelector('#dynamicModalLabel').textContent).toBe('Edit B');
+    expect(processElement).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened.mock.calls[0][0].detail.trigger.id).toBe('trigger-b');
+    expect(failed).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  test('a current read still reports its own failure', async () => {
+    const { fetchImpl, calls } = deferredFetch();
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const binding = new ModalBinding({ fetchImpl, logger });
+    const failed = spyOn('sten:modal:error');
+
+    const pending = binding.handleModalTrigger(null, document.querySelector('#trigger-a'));
+    await settle();
+    calls[0].reject(new TypeError('Failed to fetch'));
+    await pending;
+
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('#dynamicModalBody').textContent).toContain('Failed to load content.');
   });
 });

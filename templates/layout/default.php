@@ -112,6 +112,7 @@
 	<?= $this->Html->script('/js/core/CsrfTokenProvider.js') ?>
 	<?= $this->Html->script('/js/core/RequestState.js') ?>
 	<?= $this->Html->script('/js/core/FragmentUpdater.js') ?>
+    <?= $this->Html->script('/js/core/FormDirtyState.js') ?>
 	<?= $this->Html->script('/js/bindings/AjaxFormBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ModalBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/DependentFieldBinding.js') ?>

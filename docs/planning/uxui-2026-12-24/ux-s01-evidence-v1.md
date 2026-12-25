@@ -225,3 +225,38 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on changed or new lines |
 | G11 (option A) | `phpstan analyse` on `ResponseModeResolver`, `AppController`, `ResponseModeComponent`: no errors |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T07 / AC06–07 — read generations, one handler per element, exact dirty baseline (base `394e9e88`)
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| U `ModalBinding read generations`: a read that resolves or rejects after dismissal (`hide.bs.modal`, which Cancel, X, Escape and backdrop all fire) | 2 red: the read had no abort signal, and its response was still written into the closed modal | `ModalBinding`: every read gets a generation and an `AbortController`. `hide.bs.modal`, `hidden.bs.modal` and any newer read invalidate it. An obsolete response or failure changes nothing: no DOM change, no `sten:modal:opened`/`error`, no callback, no log |
+| U: an obsolete A read that resolves or rejects after B loaded | 2 red: A was not aborted, and A's late response replaced B | Same |
+| U: a current read still reports its own failure | Green at HEAD (characterization) | none |
+| U `FormDirtyState` (13 cases): whitespace, differently composed Unicode, emptying and filling, textarea line breaks, checkbox, single and multi select, radio; hidden security/version fields, `_method`, checkbox companions, buttons and presentation-only changes are not edits; a missing baseline or form counts as dirty | All red: no dirty comparison existed | New `webroot/js/core/FormDirtyState.js` (`capture`, `isDirty`), loaded by `templates/layout/default.php` |
+| J `ModalOwnership.integration.test.js`: double scan and attach, reopen, collection replacement after a save | Green at HEAD (characterization): one GET per click, one write per Save | none |
+| J: dirty state follows the loaded editor | Red: `isDirty` did not exist | `ModalBinding` captures the baseline after the form is hydrated and bound; `isDirty()` compares the modal's current form with it; closing clears it |
+| J: a dismissed read that arrives after the editor was reopened | Red: the obsolete form ("Obsolete", `lock_version` 1) replaced the fresh one | Read generations |
+| B `ux-s01-t07-modal-ownership.spec.js`: Escape while loading, then the held read is released | Red: the stale form (with a marker) appeared in the closed modal | Read generations |
+| B: Escape while loading, reopen, release the held read, then Save | Red: the stale form replaced the new editor. Green: the new editor and its draft stay; exactly one write; the row shows the saved value | Read generations |
+
+The J red/green checks swapped in the HEAD `ModalBinding.js`, kept the new `FormDirtyState.js`, and restored the file afterwards. The B red run used the same swap on the isolated `ld_browser_*` database.
+
+Findings and decisions for owner review:
+
+- **Choice made:** the baseline is taken after the loaded form is hydrated and bound, because that is the state the user first sees. Because the baseline is kept per modal session and compared with whatever form is in the modal, a later 422 redisplay keeps the original baseline (design §4.1). Conflict and reapply baselines belong to T09.
+- **Choice made:** `FormDirtyState.isDirty` treats an unknown baseline as dirty (the safe answer for a confirmation). `ModalBinding.isDirty()` returns false when no editor form is open.
+- **Not in T07:** the "Loading editor" title and disabled Save while loading (design §4.1 table), and any confirmation prompt. The prompts are T08; the loading title will be raised with T08/T13.
+- **Test harness fix (new test only):** the J tests first attached a new `AjaxFormBinding` to `document.body` in each test. `document.body` survives between tests, so the third test saw three listeners and three writes. Each test now uses its own root element.
+- **Layout indentation:** `templates/layout/default.php` is indented with tabs, which PHPCS flags on almost every line. The added line uses spaces so that it adds no finding (G10 option A).
+- No existing test was changed.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (259 tests, 1388 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 21 files, 102 tests passed |
+| G12 | exit 0; 6 passed; database dropped, `.ui-smoke.env` restored |
+| G10 (option A) | 0 findings on the changed layout line |
+| G11 (option A) | No PHP source changed |
+| G8/G9 | Not run (would stop the live 8765 site) |

@@ -42,6 +42,9 @@
       this.activeTrigger = null;
       this.pendingFocusTarget = null;
       this.modalLifecycleBound = false;
+      this.readGeneration = 0;
+      this.readController = null;
+      this.dirtyBaseline = null;
       this.boundOnRequestSuccess = this.onRequestSuccess.bind(this);
     }
 
@@ -206,7 +209,12 @@
         return;
       }
 
+      // Cancel, X, Escape and backdrop all start with hide.bs.modal.
+      modal.addEventListener('hide.bs.modal', () => this.invalidateRead());
+
       modal.addEventListener('hidden.bs.modal', () => {
+        this.invalidateRead();
+        this.dirtyBaseline = null;
         const trigger = this.activeTrigger;
         this.activeTrigger = null;
 
@@ -227,6 +235,30 @@
 
       document.addEventListener('sten:request:success', this.boundOnRequestSuccess);
       this.modalLifecycleBound = true;
+    }
+
+    /**
+     * Makes any in-flight modal read obsolete so its response can never reach the modal.
+     */
+    invalidateRead() {
+      this.readGeneration += 1;
+      if (this.readController) {
+        this.readController.abort();
+        this.readController = null;
+      }
+    }
+
+    /**
+     * True when the open editor's values differ from the values it was issued with.
+     */
+    isDirty() {
+      const { body } = this.getModalElements();
+      const form = body ? body.querySelector('form') : null;
+      if (!form || this.dirtyBaseline === null || !window.FormDirtyState) {
+        return false;
+      }
+
+      return window.FormDirtyState.isDirty(form, this.dirtyBaseline);
     }
 
     onRequestSuccess(event) {
@@ -325,6 +357,13 @@
 
       this.ensureModalLifecycleBindings(modal);
 
+      this.invalidateRead();
+      this.dirtyBaseline = null;
+      const generation = this.readGeneration;
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      this.readController = controller;
+      const isObsolete = () => generation !== this.readGeneration;
+
       if (title) {
         title.textContent = 'Loading...';
       }
@@ -346,7 +385,11 @@
           method: 'GET',
           headers,
           credentials: 'same-origin',
+          signal: controller ? controller.signal : undefined,
         });
+        if (isObsolete()) {
+          return null;
+        }
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
@@ -356,6 +399,10 @@
         }
 
         const html = await response.text();
+        if (isObsolete()) {
+          return null;
+        }
+        this.readController = null;
         body.innerHTML = this.wrapModalBody(html, options.modalBodyTarget);
 
         if (title) {
@@ -364,6 +411,11 @@
 
         this.hydrateSelectedValues(body);
         this.processElement(body);
+
+        const loadedForm = body.querySelector('form');
+        this.dirtyBaseline = loadedForm && window.FormDirtyState
+          ? window.FormDirtyState.capture(loadedForm)
+          : null;
 
         document.dispatchEvent(new CustomEvent('sten:modal:opened', {
           bubbles: true,
@@ -385,6 +437,10 @@
 
         return { modal: modalContent, body, url, options };
       } catch (error) {
+        if (isObsolete()) {
+          return null;
+        }
+        this.readController = null;
         this.logger.error('Failed to load modal content:', error);
         body.innerHTML = "<div class='alert alert-danger'>Failed to load content.</div>";
 
