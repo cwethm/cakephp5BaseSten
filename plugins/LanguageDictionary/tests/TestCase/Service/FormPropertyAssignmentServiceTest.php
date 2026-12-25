@@ -6,11 +6,6 @@ namespace LanguageDictionary\Test\TestCase\Service;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
-use LemonInterop\Contract\SemanticAssignmentValidatorInterface;
-use LemonInterop\Semantic\SemanticAssignment;
-use LemonInterop\Semantic\SemanticSeverity;
-use LemonInterop\Semantic\SemanticValidationIssue;
-use LemonInterop\Semantic\SemanticValidationResult;
 use LanguageDictionary\Service\FormPropertyAssignmentService;
 use LemonInterop\Vocabulary\LexInfo;
 
@@ -286,30 +281,5 @@ class FormPropertyAssignmentServiceTest extends TestCase
             ['deprecated_property', 'deprecated_value'],
             array_map(static fn (array $warning): string => (string)($warning['code'] ?? ''), $warnings),
         );
-    }
-}
-
-class DeprecatedWarningsOnlyValidator implements SemanticAssignmentValidatorInterface
-{
-    public function validate(SemanticAssignment $assignment): SemanticValidationResult
-    {
-        return new SemanticValidationResult([
-            new SemanticValidationIssue(
-                code: 'deprecated_property',
-                severity: SemanticSeverity::WARNING,
-                message: 'This property is deprecated.',
-                path: 'propertyUri',
-                propertyUri: (string)$assignment->propertyUri,
-                valueUri: null,
-            ),
-            new SemanticValidationIssue(
-                code: 'deprecated_value',
-                severity: SemanticSeverity::WARNING,
-                message: 'This value is deprecated.',
-                path: 'ontologyTermUri',
-                propertyUri: (string)$assignment->propertyUri,
-                valueUri: $assignment->ontologyTermUri,
-            ),
-        ]);
     }
 }
