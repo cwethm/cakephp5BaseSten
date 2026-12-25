@@ -52,11 +52,15 @@ class FormRepresentationsController extends AppController
         $representationTypes = $this->optionalList('LanguageDictionary.RepresentationTypes');
         $languages = $this->optionalList('LanguageDictionary.Languages');
 
+        $service ??= new FormRepresentationService();
         if ($this->request->is('patch')) {
-            $service ??= new FormRepresentationService();
+            $writeId = $this->request->getHeaderLine('X-Sten-Write-Id');
+            if ($writeId !== '' && preg_match(FormRepresentationService::WRITE_ID_PATTERN, $writeId) !== 1) {
+                return $this->failureEnvelope(400, 'bad_request', __('Invalid write identifier.'));
+            }
             $payload = $this->request->getData();
             $result = $this->buildRepresentationValidationResult($representation, $payload)
-                ?? $service->update($formId, $representationId, $payload);
+                ?? $service->update($formId, $representationId, $payload, $writeId !== '' ? $writeId : null);
 
             $form = $representation->get('form');
             $lexicalEntryId = $form instanceof Form ? (int)$form->get('lexical_entry_id') : 0;
@@ -90,6 +94,8 @@ class FormRepresentationsController extends AppController
         $languageVarieties = $this->languageVarietyList($languageId);
         $orthographies = $this->orthographyList($languageId, $languageVarietyId);
         $this->set(compact('representation', 'formId', 'representationTypes', 'languages', 'languageVarieties', 'orthographies'));
+        $writeOutcome = $this->request->is('get') ? $this->requestedWriteOutcome($service, $representation) : null;
+        $this->set('writeOutcome', $writeOutcome);
 
         // Modal loads render only the contextual form, never the page layout.
         if ($this->prefersFragmentResponse()) {
@@ -97,6 +103,30 @@ class FormRepresentationsController extends AppController
         }
 
         return null;
+    }
+
+    /**
+     * M6 outcome check for `?write_id=&version=` on the authorized editor read; malformed input is ignored.
+     *
+     * @return array{outcome: string, resultingVersion: int|null}|null
+     */
+    private function requestedWriteOutcome(FormRepresentationService $service, EntityInterface $representation): ?array
+    {
+        $writeId = $this->request->getQuery('write_id');
+        $version = $this->request->getQuery('version');
+        if (
+            !is_string($writeId) || preg_match(FormRepresentationService::WRITE_ID_PATTERN, $writeId) !== 1
+            || !is_string($version) || !ctype_digit($version)
+        ) {
+            return null;
+        }
+
+        return $service->writeOutcome(
+            (int)$representation->get('id'),
+            $writeId,
+            (int)$version,
+            (int)$representation->get('lock_version'),
+        );
     }
 
     /**

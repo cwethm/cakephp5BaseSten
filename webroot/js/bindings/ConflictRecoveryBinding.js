@@ -2,10 +2,14 @@
   'use strict';
 
   const SECURITY_FIELD = /^(_|lock_version$)/;
+  const INCONCLUSIVE = 'This check cannot tell whether your save was applied: the same value or a newer version '
+    + 'may come from another editor. Your draft is kept, and Save stays disabled until the server answers '
+    + 'or you discard the draft.';
 
   /**
-   * Deliberate recovery from a legitimate save conflict (design §4.2). Every continuation uses a
-   * freshly issued server form; nothing here ever writes.
+   * Deliberate recovery from a legitimate save conflict (design §4.2), and the read-only check offered
+   * while a save's outcome is unknown (T10). Every continuation uses a freshly issued server form;
+   * nothing here ever writes.
    */
   class ConflictRecoveryBinding {
     constructor(options = {}) {
@@ -15,8 +19,10 @@
         : (...args) => fetch(...args);
       this.logger = options.logger || console;
       this.attachedRoots = new WeakSet();
+      this.roots = new Set();
       this.boundOnClick = this.onClick.bind(this);
-      this.busy = false;
+      this.boundOnUnknown = this.onUnknown.bind(this);
+      this.pendingReads = new WeakSet();
     }
 
     attach(root = document) {
@@ -26,6 +32,10 @@
 
       root.addEventListener('click', this.boundOnClick);
       this.attachedRoots.add(root);
+      this.roots.add(root);
+      if (this.roots.size === 1) {
+        document.addEventListener('sten:request:unknown', this.boundOnUnknown);
+      }
     }
 
     detach(root = document) {
@@ -35,18 +45,56 @@
 
       root.removeEventListener('click', this.boundOnClick);
       this.attachedRoots.delete(root);
+      this.roots.delete(root);
+      if (this.roots.size === 0) {
+        document.removeEventListener('sten:request:unknown', this.boundOnUnknown);
+      }
+    }
+
+    /**
+     * Offers the read-only check on an outcome-unknown form. AjaxFormBinding removes it when the
+     * save's own response arrives.
+     */
+    onUnknown(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      if (!form || !form.isConnected || !form.dataset.stenCurrentUrl
+        || form.querySelector('[data-sten-unknown-recovery]')
+        || !Array.from(this.roots).some((root) => root.contains(form))) {
+        return;
+      }
+
+      const container = document.createElement('div');
+      container.setAttribute('data-sten-unknown-recovery', '');
+      container.className = 'mt-2';
+      const check = this.button('Check current record', 'btn btn-sm btn-outline-secondary');
+      check.setAttribute('data-sten-unknown-action', 'check');
+      container.appendChild(check);
+      form.appendChild(container);
     }
 
     onClick(event) {
       const button = event.target && event.target.closest
-        ? event.target.closest('[data-sten-conflict-action], [data-sten-comparison-action]')
+        ? event.target.closest('[data-sten-conflict-action], [data-sten-comparison-action], [data-sten-unknown-action]')
         : null;
       if (!button) {
         return;
       }
 
+      if (button.dataset.stenUnknownAction === 'check') {
+        const pending = button.closest('form');
+        const container = button.closest('[data-sten-unknown-recovery]');
+        if (pending && container) {
+          event.preventDefault();
+          this.checkCurrent(container, pending);
+        }
+
+        return;
+      }
+
       const owner = this.ownerOf(button);
-      const form = owner ? owner.querySelector('form[data-sten-conflict="true"]') : null;
+      const form = owner
+        ? owner.querySelector('form[data-sten-conflict="true"], form[data-sten-write-outcome-state="not_committed"]')
+        : null;
       if (!form) {
         return;
       }
@@ -76,8 +124,8 @@
     /**
      * Authorized read of the current editor. Resolves to null when it failed or became obsolete.
      */
-    async readCurrent(owner, form) {
-      if (this.busy) {
+    async readCurrent(owner, form, options = {}) {
+      if (this.pendingReads.has(form)) {
         return null;
       }
 
@@ -85,12 +133,15 @@
       if (url.origin !== window.location.origin || !form.dataset.stenCurrentUrl) {
         return null;
       }
+      Object.entries(options.query || {}).forEach(([name, value]) => url.searchParams.set(name, value));
 
       const generation = this.modalBinding ? this.modalBinding.readGeneration : 0;
+      const stillWanted = typeof options.stillWanted === 'function' ? options.stillWanted : () => true;
       const isObsolete = () => !form.isConnected
-        || (this.modalBinding && this.modalBinding.readGeneration !== generation);
+        || (this.modalBinding && this.modalBinding.readGeneration !== generation)
+        || !stillWanted();
 
-      this.busy = true;
+      this.pendingReads.add(form);
       this.setStatus(owner, 'Loading the current version…');
       try {
         const response = await this.fetchImpl(url.toString(), {
@@ -120,13 +171,126 @@
       } catch (error) {
         if (!isObsolete()) {
           this.logger.error('Failed to load the current version:', error);
-          this.setStatus(owner, 'The current version could not be loaded. Your draft is unchanged.');
+          this.setStatus(owner, options.failed || 'The current version could not be loaded. Your draft is unchanged.');
         }
 
         return null;
       } finally {
-        this.busy = false;
+        this.pendingReads.delete(form);
       }
+    }
+
+    /**
+     * T10: shows the current record next to the draft. Only the server's correlation of this save's write
+     * identifier (M6) proves an outcome; any other read is inconclusive and never resends, reapplies or
+     * clears the unknown state.
+     */
+    async checkCurrent(container, form) {
+      const stillWanted = () => form.dataset.stenRequestState === 'unknown' && container.isConnected;
+      const writeId = form.dataset.stenWriteId || '';
+      const query = writeId !== '' ? { write_id: writeId, version: form.dataset.stenWriteVersion || '' } : {};
+      const current = await this.readCurrent(container, form, {
+        stillWanted,
+        query,
+        failed: 'The current record could not be loaded. Your draft is unchanged. You can check again.',
+      });
+      if (!current || !stillWanted()) {
+        return;
+      }
+
+      const outcome = writeId !== '' ? current.fresh.dataset.stenWriteOutcome : '';
+      const currentVersion = Number(this.versionOf(current.fresh));
+      const resultingVersion = Number(current.fresh.dataset.stenWriteResultingVersion);
+      if (outcome === 'committed' && this.modalBinding
+        && Number.isInteger(resultingVersion) && resultingVersion > 0 && currentVersion >= resultingVersion) {
+        this.reconcileCommitted(form, current, resultingVersion, currentVersion);
+
+        return;
+      }
+      const notCommitted = outcome === 'not_committed' && this.modalBinding !== null;
+      if (notCommitted) {
+        form.dataset.stenWriteOutcomeState = 'not_committed';
+        this.resolved(form, outcome);
+      }
+
+      const panel = document.createElement('section');
+      panel.setAttribute('data-sten-current-check', '');
+      panel.setAttribute('aria-labelledby', 'sten-current-check-heading');
+      panel.className = 'mt-2';
+
+      const heading = document.createElement('h3');
+      heading.id = 'sten-current-check-heading';
+      heading.className = 'h5';
+      heading.tabIndex = -1;
+      heading.textContent = notCommitted ? 'Your save was not applied' : 'Current saved record';
+
+      const context = document.createElement('p');
+      context.textContent = `Your draft was based on version ${this.versionOf(form)}. `
+        + `The current saved version is ${this.versionOf(current.fresh)}. `
+        + (notCommitted
+          ? 'The record changed before your save could be applied, so it can no longer be applied. '
+            + 'Your draft is kept: reapply it to the current version, or discard it.'
+          : INCONCLUSIVE);
+
+      const table = document.createElement('table');
+      table.className = 'table table-sm';
+      const head = table.createTHead().insertRow();
+      ['Field', 'Your draft', 'Current saved record'].forEach((label) => {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = label;
+        head.appendChild(cell);
+      });
+      const body = table.createTBody();
+      const freshValues = this.displayValues(current.fresh);
+      this.displayValues(form).forEach((draft, name) => {
+        const row = body.insertRow();
+        const label = document.createElement('th');
+        label.scope = 'row';
+        label.textContent = draft.label;
+        row.appendChild(label);
+        row.insertCell().textContent = draft.text;
+        row.insertCell().textContent = freshValues.has(name) ? freshValues.get(name).text : '';
+      });
+
+      panel.append(heading, context, table);
+      if (notCommitted) {
+        const reapply = this.button('Reapply draft to fresh form', 'btn btn-primary me-2');
+        reapply.setAttribute('data-sten-conflict-action', 'reapply');
+        const discard = this.button('Discard my draft and use current', 'btn btn-outline-danger');
+        discard.setAttribute('data-sten-conflict-action', 'discard');
+        panel.append(reapply, discard);
+      }
+      container.querySelectorAll('[data-sten-current-check]').forEach((previous) => previous.remove());
+      container.appendChild(panel);
+      heading.focus();
+    }
+
+    /**
+     * The server proved this save committed: the editor becomes the current record, and the save's late
+     * response is ignored because its editor is gone.
+     */
+    reconcileCommitted(form, current, resultingVersion, currentVersion) {
+      this.resolved(form, 'committed');
+      const fresh = this.modalBinding.replaceEditorContent(current.html);
+      if (!fresh) {
+        return;
+      }
+      const superseded = currentVersion > resultingVersion
+        ? ` The record has since changed; this editor shows the current version ${currentVersion}.`
+        : '';
+      this.setStatus(this.ownerOf(fresh) || fresh.parentNode, `Your save was applied as version ${resultingVersion}.${superseded}`);
+      const value = fresh.querySelector('[name="value"]') || this.editableControls(fresh)[0];
+      if (value) {
+        value.focus();
+      }
+    }
+
+    resolved(form, outcome) {
+      document.dispatchEvent(new CustomEvent('sten:request:resolved', {
+        bubbles: true,
+        detail: { form, outcome },
+      }));
     }
 
     async compare(owner, form) {

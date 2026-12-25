@@ -52,6 +52,10 @@ mysql_root -e "CREATE DATABASE \`${BROWSER_DB}\`; GRANT ALL PRIVILEGES ON \`${BR
 UI_SMOKE_DB="${BROWSER_DB}" UI_SMOKE_BASE_URL="http://127.0.0.1:8766" APP_ENV=smoke XDEBUG_MODE=off \
   bash scripts/ui-smoke/setup.sh
 
+# The copy mirrors the application database's schema; bring it up to this checkout's plugin migrations.
+DB_DATABASE="${BROWSER_DB}" DB_TEST_DATABASE="${BROWSER_DB}" APP_ENV=smoke XDEBUG_MODE=off \
+  bin/cake migrations migrate -p LanguageDictionary --no-lock
+
 set +e
 BROWSER_DB="${BROWSER_DB}" npx playwright test "$@" 2>&1 | tee "${REPORT}"
 status=${PIPESTATUS[0]}

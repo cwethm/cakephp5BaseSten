@@ -7,6 +7,7 @@
 /** @var \Cake\Collection\CollectionInterface|array $languageVarieties */
 /** @var \Cake\Collection\CollectionInterface|array $orthographies */
 /** @var bool|null $conflictRecovery */
+/** @var array{outcome: string, resultingVersion: int|null}|null $writeOutcome */
 // Script-enhanced conflict recovery (UX-S01 T09); the plain page keeps its own flow.
 $conflictRecovery = !empty($conflictRecovery);
 $this->assign('title', h(__('Edit Representation: {0}', $representation->display_value ?: $representation->id)));
@@ -61,13 +62,21 @@ $this->assign('title', h(__('Edit Representation: {0}', $representation->display
     <?php
     $conflictAttributes = $conflictRecovery && $lockMessage !== '' ? [
         'data-sten-conflict' => 'true',
-        'data-sten-current-url' => '/language-dictionary/forms/' . $formId
-            . '/representations/' . (int)$representation->id . '/edit',
         'data-sten-draft-version' => (string)(int)$representation->lock_version,
     ] : [];
+    // UX-S01 M6: correlated outcome of an outcome-unknown save, read with this editor.
+    $outcomeAttributes = [];
+    if (!empty($writeOutcome)) {
+        $outcomeAttributes['data-sten-write-outcome'] = (string)$writeOutcome['outcome'];
+        if ($writeOutcome['resultingVersion'] !== null) {
+            $outcomeAttributes['data-sten-write-resulting-version'] = (string)(int)$writeOutcome['resultingVersion'];
+        }
+    }
     ?>
-    <?= $this->Form->create($representation, $conflictAttributes + [
+    <?= $this->Form->create($representation, $conflictAttributes + $outcomeAttributes + [
         'id' => 'representation-form-' . (int)$representation->id,
+        'data-sten-current-url' => '/language-dictionary/forms/' . $formId
+            . '/representations/' . (int)$representation->id . '/edit',
         'type' => 'patch',
         'url' => '/language-dictionary/forms/' . $formId . '/representations/' . $representation->id,
         'data-sten-component' => 'ajax-form',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace LanguageDictionary\Service;
 
 use Cake\Datasource\EntityInterface;
+use Cake\I18n\DateTime;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use LanguageDictionary\Model\Table\FormRepresentationsTable;
@@ -24,11 +25,22 @@ class FormRepresentationService
 
     private const CONFLICT_MESSAGE = 'This record was changed by another editor.';
 
+    public const WRITE_ID_PATTERN = '/^[A-Za-z0-9-]{16,64}$/';
+
+    public const OUTCOME_COMMITTED = 'committed';
+    public const OUTCOME_NOT_COMMITTED = 'not_committed';
+    public const OUTCOME_PENDING = 'pending';
+
     /**
      * @param array<string, mixed> $payload
+     * @param string|null $writeId Client write identifier, recorded with the committed write (M6).
      */
-    public function update(int $formId, int $representationId, array $payload): EditorWriteResult
-    {
+    public function update(
+        int $formId,
+        int $representationId,
+        array $payload,
+        ?string $writeId = null,
+    ): EditorWriteResult {
         $representations = $this->representations();
         $representation = $representations->find()
             ->where([
@@ -75,7 +87,35 @@ class FormRepresentationService
             return EditorWriteResult::failure($representation, 'The representation could not be saved.');
         }
 
-        return $this->writeIfVersionMatches($formId, $representationId, $representation, $expectedVersion);
+        return $this->writeIfVersionMatches($formId, $representationId, $representation, $expectedVersion, $writeId);
+    }
+
+    /**
+     * Correlated outcome of a write that was based on $expectedVersion. $currentVersion must have been read
+     * before this lookup: a committed write records its identifier in the same transaction that advances
+     * the version, so a version past $expectedVersion without the identifier proves the write never committed.
+     *
+     * @return array{outcome: string, resultingVersion: int|null}
+     */
+    public function writeOutcome(
+        int $representationId,
+        string $writeId,
+        int $expectedVersion,
+        int $currentVersion,
+    ): array {
+        $row = $this->representations()->getConnection()
+            ->selectQuery(['resulting_lock_version'], 'form_representation_writes')
+            ->where(['form_representation_id' => $representationId, 'write_id' => $writeId])
+            ->execute()
+            ->fetch('assoc');
+        if (is_array($row)) {
+            return ['outcome' => self::OUTCOME_COMMITTED, 'resultingVersion' => (int)$row['resulting_lock_version']];
+        }
+
+        return [
+            'outcome' => $currentVersion > $expectedVersion ? self::OUTCOME_NOT_COMMITTED : self::OUTCOME_PENDING,
+            'resultingVersion' => null,
+        ];
     }
 
     /**
@@ -87,6 +127,7 @@ class FormRepresentationService
         int $representationId,
         EntityInterface $representation,
         int $expectedVersion,
+        ?string $writeId,
     ): EditorWriteResult {
         $representations = $this->representations();
         $outcome = 'failed';
@@ -98,6 +139,7 @@ class FormRepresentationService
                 $representationId,
                 $representation,
                 $expectedVersion,
+                $writeId,
                 &$outcome,
             ): bool {
                 $claimed = $representations->updateAll(
@@ -114,6 +156,14 @@ class FormRepresentationService
                 $representation->setDirty('lock_version', false);
                 if ($representations->save($representation, ['atomic' => false]) === false) {
                     return false;
+                }
+                if ($writeId !== null) {
+                    $representations->getConnection()->insert('form_representation_writes', [
+                        'form_representation_id' => $representationId,
+                        'write_id' => $writeId,
+                        'resulting_lock_version' => $expectedVersion + 1,
+                        'created' => DateTime::now(),
+                    ], ['created' => 'datetime']);
                 }
                 $outcome = 'saved';
 

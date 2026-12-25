@@ -27,6 +27,7 @@ class Slice2EditorControllerTest extends TestCase
         'plugin.LanguageDictionary.LexicalEntries',
         'plugin.LanguageDictionary.Forms',
         'plugin.LanguageDictionary.FormRepresentations',
+        'plugin.LanguageDictionary.FormRepresentationWrites',
         'plugin.LanguageDictionary.Senses',
         'plugin.LanguageDictionary.SenseDefinitions',
     ];
@@ -740,6 +741,112 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame(0, $page->query('//*[@data-sten-conflict-action]')->length);
         $this->assertSame(0, $page->query('//form[@data-sten-conflict]')->length);
         $this->assertSame(0, $page->query('//form//button[@type="submit"][@disabled]')->length);
+    }
+
+    /**
+     * UX-S01 T10: every editor names its read-only current-record URL, and reading it never mutates.
+     */
+    public function testEditorNamesReadOnlyCurrentRecordUrlAndCheckingNeverMutates(): void
+    {
+        $before = $this->rawRow('form_representations', 1);
+
+        foreach ([1, 2] as $attempt) {
+            $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+            $this->get('/language-dictionary/forms/1/representations/1/edit');
+            $this->assertResponseOk("read $attempt");
+            $form = $this->xpath()->query('//form[@id="representation-form-1"]');
+            $this->assertSame(1, $form->length);
+            $formNode = $form->item(0);
+            assert($formNode instanceof DOMElement);
+            $this->assertSame('/language-dictionary/forms/1/representations/1/edit', $formNode->getAttribute('data-sten-current-url'));
+            $this->assertFalse($formNode->hasAttribute('data-sten-conflict'));
+        }
+
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    /**
+     * UX-S01 T10b / M6-a: the write identifier is stored with the committed write, in the same transaction,
+     * and is absent when the write lost (R05 conflict) or the identifier was malformed.
+     */
+    public function testWriteIdentifierIsStoredOnlyWithTheCommittedWrite(): void
+    {
+        $this->enableCsrfToken();
+        $first = $this->issuedRepresentationForm();
+        $second = $this->issuedRepresentationForm();
+        $third = $this->issuedRepresentationForm();
+
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment', 'X-Sten-Write-Id' => 'write-aaaaaaaaaaaaaaaa']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Correlated value'] + $first);
+        $this->assertResponseCode(200);
+
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment', 'X-Sten-Write-Id' => 'write-bbbbbbbbbbbbbbbb']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Losing value'] + $second);
+        $this->assertResponseCode(409);
+
+        $before = $this->rawRow('form_representations', 1);
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment', 'X-Sten-Write-Id' => 'bad id; drop']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Malformed id value'] + $third);
+        $this->assertResponseCode(400);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertSame('bad_request', (string)($payload['kind'] ?? ''));
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+
+        $writes = ConnectionManager::get('test')
+            ->execute('SELECT form_representation_id, write_id, resulting_lock_version FROM form_representation_writes ORDER BY id')
+            ->fetchAll('assoc');
+        $this->assertSame([
+            ['form_representation_id' => 1, 'write_id' => 'write-aaaaaaaaaaaaaaaa', 'resulting_lock_version' => 2],
+        ], array_map(fn(array $row): array => [
+            'form_representation_id' => (int)$row['form_representation_id'],
+            'write_id' => (string)$row['write_id'],
+            'resulting_lock_version' => (int)$row['resulting_lock_version'],
+        ], $writes));
+    }
+
+    /**
+     * UX-S01 T10b / M6-b: the outcome check rides on the authorized editor read; it is scoped to the
+     * representation, distinguishes committed / not committed / pending, and never mutates.
+     */
+    public function testEditorReadReportsCorrelatedWriteOutcomeWithoutMutating(): void
+    {
+        $this->enableCsrfToken();
+        $issued = $this->issuedRepresentationForm();
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment', 'X-Sten-Write-Id' => 'write-cccccccccccccccc']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Committed value'] + $issued);
+        $this->assertResponseCode(200);
+
+        $before = $this->rawRow('form_representations', 1);
+        $writeCount = static fn(): int => (int)ConnectionManager::get('test')
+            ->execute('SELECT COUNT(*) AS n FROM form_representation_writes')->fetch('assoc')['n'];
+        $countBefore = $writeCount();
+
+        $outcome = function (int $representationId, string $query): array {
+            $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+            $this->get("/language-dictionary/forms/1/representations/$representationId/edit?$query");
+            $this->assertResponseOk($query);
+            $form = $this->xpath()->query('//form[@data-sten-current-url]')->item(0);
+            assert($form instanceof DOMElement);
+
+            return [$form->getAttribute('data-sten-write-outcome'), $form->getAttribute('data-sten-write-resulting-version')];
+        };
+
+        $this->assertSame(['committed', '2'], $outcome(1, 'write_id=write-cccccccccccccccc&version=1'));
+        $this->assertSame(['not_committed', ''], $outcome(1, 'write_id=write-dddddddddddddddd&version=1'));
+        $this->assertSame(['pending', ''], $outcome(1, 'write_id=write-dddddddddddddddd&version=2'));
+        $this->assertSame('committed', $outcome(1, 'write_id=write-cccccccccccccccc&version=7')[0]);
+        $this->assertNotSame('committed', $outcome(2, 'write_id=write-cccccccccccccccc&version=1')[0]);
+        $this->assertSame(['', ''], $outcome(1, 'write_id=bad%20id&version=1'));
+        $this->assertSame(['', ''], $outcome(1, 'write_id=write-cccccccccccccccc&version=x'));
+        $this->assertSame(['', ''], $outcome(1, ''));
+
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+        $this->get('/language-dictionary/forms/1/representations/999/edit?write_id=write-cccccccccccccccc&version=1');
+        $this->assertResponseCode(404);
+        $this->assertStringNotContainsString('write-cccccccccccccccc', (string)$this->_response->getBody());
+
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+        $this->assertSame($countBefore, $writeCount());
     }
 
     /**

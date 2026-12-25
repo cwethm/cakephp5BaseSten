@@ -7,6 +7,22 @@
   const UNKNOWN_MESSAGE = "We haven't heard back from the server. Your changes may or may not have been saved. "
     + 'Check the current record before trying again.';
 
+  /**
+   * Identifier the server records with a committed write so an outcome-unknown save can later be
+   * proven committed or not (M6). Null when the browser offers no secure random source.
+   */
+  function newWriteId() {
+    const crypto = globalThis.crypto;
+    if (crypto && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    if (crypto && typeof crypto.getRandomValues === 'function') {
+      return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    return null;
+  }
+
   class AjaxFormBinding {
     constructor(options = {}) {
       this.csrfTokenProvider = options.csrfTokenProvider || null;
@@ -23,7 +39,11 @@
       this.unknownAfterMs = Number.isFinite(options.unknownAfterMs) ? options.unknownAfterMs : UNKNOWN_AFTER_MS;
 
       this.attachedRoots = new WeakSet();
+      this.rootCount = 0;
       this.boundOnSubmit = this.onSubmit.bind(this);
+      this.boundOnResolved = this.onResolved.bind(this);
+      // Request key => form whose write currently holds it.
+      this.requestOwners = new Map();
     }
 
     attach(root = document.body) {
@@ -33,6 +53,10 @@
 
       root.addEventListener('submit', this.boundOnSubmit);
       this.attachedRoots.add(root);
+      this.rootCount += 1;
+      if (this.rootCount === 1) {
+        document.addEventListener('sten:request:resolved', this.boundOnResolved);
+      }
     }
 
     detach(root = document.body) {
@@ -42,6 +66,41 @@
 
       root.removeEventListener('submit', this.boundOnSubmit);
       this.attachedRoots.delete(root);
+      this.rootCount -= 1;
+      if (this.rootCount === 0) {
+        document.removeEventListener('sten:request:resolved', this.boundOnResolved);
+      }
+    }
+
+    /**
+     * The server proved an outcome-unknown write's outcome: its request key no longer blocks a new save,
+     * and its late response is ignored once its editor is replaced.
+     */
+    onResolved(event) {
+      const form = event && event.detail ? event.detail.form : null;
+      this.requestOwners.forEach((owner, requestKey) => {
+        if (owner === form) {
+          this.settleRequest(requestKey, form);
+        }
+      });
+    }
+
+    /**
+     * Finishes or fails a request key only while the given form's write still holds it.
+     */
+    settleRequest(requestKey, form, error = null) {
+      if (this.requestOwners.get(requestKey) !== form) {
+        return;
+      }
+      this.requestOwners.delete(requestKey);
+      if (!this.requestState) {
+        return;
+      }
+      if (error) {
+        this.requestState.fail(requestKey, error);
+      } else {
+        this.requestState.finish(requestKey);
+      }
     }
 
     async onSubmit(e) {
@@ -156,6 +215,7 @@
           return;
         }
       }
+      this.requestOwners.set(requestKey, form);
 
       const submitButton = form.querySelector('button[type="submit"], input[type="submit"]');
       if (submitButton) {
@@ -179,6 +239,9 @@
         form.removeAttribute('aria-busy');
         delete form.dataset.stenRequestState;
         this.setRequestStatus(form, '');
+        form.querySelectorAll('[data-sten-unknown-recovery]').forEach((recovery) => recovery.remove());
+        delete form.dataset.stenWriteId;
+        delete form.dataset.stenWriteVersion;
       };
 
       const headers = {
@@ -202,6 +265,12 @@
         }));
 
         const body = new FormData(form);
+        const writeId = form.dataset.stenCurrentUrl ? newWriteId() : null;
+        if (writeId) {
+          headers['X-Sten-Write-Id'] = writeId;
+          form.dataset.stenWriteId = writeId;
+          form.dataset.stenWriteVersion = String(body.get('lock_version') ?? '');
+        }
         frozen = this.freezeForm(form);
         this.setRequestStatus(form, SAVING_MESSAGE);
         unknownTimer = setTimeout(() => {
@@ -225,9 +294,7 @@
         const contentType = String(response.headers.get('content-type') || '').toLowerCase();
         // The editor that sent this request was discarded or replaced: nothing may change.
         if (!form.isConnected) {
-          if (this.requestState) {
-            this.requestState.finish(requestKey);
-          }
+          this.settleRequest(requestKey, form);
           document.dispatchEvent(new CustomEvent('sten:request:orphaned', {
             bubbles: true,
             detail: { form, status: response.status },
@@ -287,9 +354,7 @@
           }));
         }
 
-        if (this.requestState) {
-          this.requestState.finish(requestKey);
-        }
+        this.settleRequest(requestKey, form);
 
         document.dispatchEvent(new CustomEvent('sten:request:success', {
           bubbles: true,
@@ -303,9 +368,7 @@
           }
         }
       } catch (error) {
-        if (this.requestState) {
-          this.requestState.fail(requestKey, error);
-        }
+        this.settleRequest(requestKey, form, error);
         document.dispatchEvent(new CustomEvent('sten:request:error', {
           bubbles: true,
           detail: {

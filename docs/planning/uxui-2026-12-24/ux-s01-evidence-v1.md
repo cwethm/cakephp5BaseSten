@@ -339,3 +339,136 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on changed lines (template, controller, controller test, layout) |
 | G11 (option A) | `FormRepresentationsController.php`: no errors |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T10a / AC06 — outcome-unknown read-only check, without write correlation (base `9a84b2be`)
+
+**Scope split.** T10 requires "correlated authoritative terminal evidence" (M6). M6 needs a schema change (a column or a
+write-log table), and the M6 amendment requires explicit owner approval for it. The owner was asked and was unavailable,
+so no migration was added. T10a below covers everything that does not need correlation. T10b (M6 correlation) was
+first blocked on the storage decision; the owner then approved a new write-log table ("do a new table"), see T10b below.
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| C `testEditorNamesReadOnlyCurrentRecordUrlAndCheckingNeverMutates`: every editor fragment form carries `data-sten-current-url` (its GET edit route) without `data-sten-conflict`; two reads leave the stored row identical | Red: the URL was only on conflict forms | `edit_for_form.php` puts the URL on every form; conflict-only attributes are unchanged |
+| J `UnknownOutcomeCheck.integration.test.js`: outcome-unknown shows one `type="button"` "Check current record"; Save stays disabled; no conflict/reapply actions; nothing is read or resent | Red: no check action | `ConflictRecoveryBinding.onUnknown` adds the action on `sten:request:unknown` for forms inside its roots |
+| J (×4): a successful check — stored value differs, matches the draft, newer version holding the draft, newer version holding another value — always shows the same inconclusive result: heading "Current saved record" (focused), table Field / Your draft / Current saved record, "Your draft was based on version 1. The current saved version is N.", "This check cannot tell whether your save was applied…"; no buttons in the result; draft kept, Save disabled, state stays `unknown`, closing still asks | Red | `ConflictRecoveryBinding.checkCurrent`: one fragment GET, no reconcile or reapply |
+| J (×3): a check failing by 500, sign-in redirect or network error keeps the draft and says "The current record could not be loaded. Your draft is unchanged. You can check again."; a recheck works | Red | `readCurrent` takes a failure message and a still-wanted predicate |
+| J: the save's own late response removes the check; a check read arriving after it changes nothing and moves no focus | Red | `AjaxFormBinding` release removes `[data-sten-unknown-recovery]`; the check is applied only while the form is still `unknown` |
+| J: a check read held across discard → open B never mutates, focuses or announces in B | Red | Disconnected-form and read-generation guards; pending reads are tracked per form |
+| B `ux-s01-t10-unknown-outcome-check.spec.js`: a real save is held at the network; Playwright's clock skips 15 s; the check fails once (aborted read) with the recheck message, then succeeds with the focused heading and the inconclusive text; Save stays disabled; Escape asks with "may or may not have been saved"; releasing the save closes the editor and the row shows the value; exactly one write was sent | Red: no check action | All of the above |
+
+The J and B red runs swapped in the HEAD `AjaxFormBinding.js`, `ConflictRecoveryBinding.js` and template; the B run used
+the isolated `ld_browser_*` database. All files were restored afterwards.
+
+Findings and decisions for owner review:
+
+- **Decided by delegation (owner unavailable):** outcome-unknown keeps decisions §1 behaviour (Option A): closing asks,
+  and "Discard local changes" closes. Test-plan-v2 T10 says "no discard-close"; that row is superseded by decisions §1
+  until M6 lands.
+- **Decided by delegation (owner unavailable), later resolved:** no schema change in T10a. The owner then chose the
+  write-log table for M6 (T10b).
+- **Choice made:** the check result never offers reapply, reconcile or Save, because without correlation no value or
+  version proves either outcome.
+- **Not in T10a:** committed / not-committed reconciliation and fresh-form reapply after an unknown outcome (T10b/M6);
+  network/5xx/malformed write failures entering unknown immediately (T11); announcements tested with assistive
+  technology (T13).
+- No existing test was changed.
+- **Revised in T10b (same uncommitted tests):** the J ×4 rows with a newer version now set the mock server to report
+  no correlation, because with M6 a newer version without this save's identifier proves "not committed". The B test
+  was split into pending / committed / not-committed cases.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (263 tests, 1454 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 24 files, 134 tests passed |
+| G12 | exit 0; 12 passed; database dropped, `.ui-smoke.env` restored |
+| G10 (option A) | 0 findings on changed lines (template, controller test) |
+| G11 (option A) | No PHP source changed |
+| G8/G9 | Not run (would stop the live 8765 site) |
+
+## T10b / AC06 + M6 — write correlation: committed / not-committed outcome of an unknown save (base `9a84b2be`)
+
+**Owner decision:** M6 storage is a new write-log table ("do a new table").
+
+**Design.**
+- **Table.** Migration `20261225100000_CreateFormRepresentationWrites` creates `form_representation_writes`:
+  `id`, `form_representation_id`, `write_id` (varchar 64, unique), `resulting_lock_version`, `created`. It is
+  reversible (`down` drops the table).
+- **Recording a save.** An enhanced save sends `X-Sten-Write-Id`, a fresh `crypto.randomUUID()` for each attempt, only
+  on forms that carry `data-sten-current-url`.
+  - The server checks it against `/^[A-Za-z0-9-]{16,64}$/` before any write. A malformed id returns a 400
+    `bad_request` envelope.
+  - If the id is absent, no row is written, so plain forms are unchanged.
+  - The row is inserted inside the same transaction that claims the version and saves. A committed save therefore
+    always has its row, and a save that didn't commit never has one.
+- **Outcome check.** The same authorized GET edit route, with `?write_id=&version=`, so authorization and concealment
+  are unchanged. The controller reads the representation (current version) first, then the write row:
+  - row found → `committed` with the resulting version;
+  - no row and current version > the version the draft was based on → `not_committed`. That save can never apply,
+    because its version claim can no longer match.
+  - otherwise → `pending`.
+  - Malformed parameters are ignored.
+  - The result is rendered as `data-sten-write-outcome` / `data-sten-write-resulting-version` on the form.
+- **Client.**
+  - **Committed:** the editor is replaced with the current record, and the status reads "Your save was applied as
+    version R." If the record changed again afterwards, it adds "The record has since changed; this editor shows the
+    current version C."
+  - **Not committed:** "Your save was not applied" (focused) with the comparison table, plus Reapply draft / Discard
+    (the T09 flows).
+  - **Pending, no correlation, or contradictory evidence** (committed, but current version < resulting): the T10a
+    inconclusive result.
+- **Request keys.** `AjaxFormBinding` now records which form holds each request key. A proven outcome dispatches
+  `sten:request:resolved`, which frees the key so the next Save works while the original request is still hanging.
+  A late answer only settles the key while its own form still holds it, so it can't clear a newer save's key.
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| C `testWriteIdentifierIsStoredOnlyWithTheCommittedWrite`: a saved PATCH with an id stores one row (rep, resulting version 2); a stale PATCH with another id → 409, no row; a malformed id → 400 `bad_request`, row unchanged | Red: no table / 409 instead of 400 | Service `update(..., $writeId)` inserts in the transaction; controller validates the header |
+| C `testEditorReadReportsCorrelatedWriteOutcomeWithoutMutating`: committed (also when version is far behind), not committed, pending, wrong representation, invalid id/version/none → no attributes, missing representation → 404 without echoing the id; no row or write-count change | Red: no attributes | `FormRepresentationService::writeOutcome`, `requestedWriteOutcome`, template attributes |
+| J: every save sends a fresh valid id; the check asks with `write_id` and `version` | Red | `AjaxFormBinding` id/header; `checkCurrent` query |
+| J: committed → editor reconciled to version 2, Save enabled, status, focus on value; the late response is orphaned; the next Save is sent | Red | `reconcileCommitted`, `sten:request:resolved`, key ownership |
+| J: committed then superseded → current version 3 shown with the superseded note | Red | `reconcileCommitted` |
+| J: contradictory committed evidence stays inconclusive | Green at HEAD (the inconclusive result was already the default); kept as a guard | — |
+| J: not committed → focused heading, table, Reapply/Discard; Reapply gives a fresh form whose save sends the draft with the new version; Discard (confirmed) shows the current version | Red | `checkCurrent` not-committed panel; `onClick` accepts `data-sten-write-outcome-state="not_committed"` |
+| B pending: as T10a, but the save is held **before** it reaches the server; the check has no buttons | Red | All of the above |
+| B committed: the server commits and the response is held; the check reconciles ("Your save was applied as version N."); the late answer changes nothing; Escape closes without asking; after reload the row shows the draft | Red | All of the above |
+| B not committed: our save is held before the server; another tab saves; check → "Your save was not applied" → Reapply → Save stores the draft; releasing the stale save gets 409 and changes nothing | Red | All of the above |
+
+The red runs swapped in the HEAD `AjaxFormBinding.js`, `ConflictRecoveryBinding.js`, service, controller and template
+(C 2/2 failed, B 3/3 failed). The J red result is from before the bindings changed (5 failed, the contradictory guard
+passed). All files were restored.
+
+Database handling:
+- The test DB `cakephp_test` was migrated with `-c test`; rollback and re-migrate were checked there with `--no-lock`.
+- `scripts/browser/run-browser.sh` now migrates the isolated `ld_browser_*` copy with `--no-lock`, so browser runs
+  never rewrite the tracked lock file.
+- **The dev DB `cakephp_app` was migrated** so the live 8765 site can record saves. This updated the tracked
+  `schema-dump-default.lock`, as earlier migration commits did.
+
+Findings and decisions for owner review:
+
+- **Existing test file changed (additive):** `Slice2EditorControllerTest::$fixtures` gains
+  `plugin.LanguageDictionary.FormRepresentationWrites`. No existing assertion changed.
+- **Behaviour change:** a malformed `X-Sten-Write-Id` now returns 400 before any write. An absent header behaves as
+  before.
+- **Choice made:** a save proven not committed releases its request key and offers Reapply/Discard. It is not resent
+  automatically.
+- **Follow-ups:**
+  - No retention or pruning of `form_representation_writes` yet.
+  - The page's representation list is not refreshed after a committed reconcile (same as T09 discard); a reload
+    shows it.
+  - After a T08 discard-close of an unknown save, reopening the same editor still can't save until the hung request
+    ends. This is unchanged here; resolving the key on discard needs a decision.
+- **G12 note:** one full run made at the same time as G1/G4 had 5 failures, including "page crashed" (resource
+  contention). The same suite run alone passed 14/14. The table records the solo run.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (265 tests, 1493 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 24 files, 140 tests passed |
+| G12 | exit 0; 14 passed; database dropped, `.ui-smoke.env` restored |
+| G10 (option A) | 0 findings on changed lines (controller, service, template, migration, fixture, controller test) |
+| G11 (option A) | PHPStan: no errors (controller, service, migration) |
+| G8/G9 | Not run (would stop the live 8765 site) |
