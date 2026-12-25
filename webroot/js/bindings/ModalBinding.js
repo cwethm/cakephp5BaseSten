@@ -50,6 +50,7 @@
       this.activeWrite = null;
       this.writeState = null;
       this.lastFocused = null;
+      this.modalBodyTarget = null;
       this.boundOnRequestSuccess = this.onRequestSuccess.bind(this);
       this.boundOnRequestStart = this.onRequestStart.bind(this);
       this.boundOnRequestUnknown = this.onRequestUnknown.bind(this);
@@ -297,7 +298,7 @@
         return;
       }
 
-      if (this.writeState === 'unknown' || this.isDirty()) {
+      if (this.hasOutstandingState() || this.isDirty()) {
         event.preventDefault();
         this.openConfirmation({ type: 'close' });
 
@@ -305,6 +306,35 @@
       }
 
       this.invalidateRead();
+    }
+
+    /**
+     * Outcome-unknown and conflict need an explicit disposition even when the values equal the baseline.
+     */
+    hasOutstandingState() {
+      return this.writeState === 'unknown' || this.writeState === 'conflict';
+    }
+
+    /**
+     * Puts a freshly issued editor into the modal; its values become the new baseline.
+     */
+    replaceEditorContent(html) {
+      const { body } = this.getModalElements();
+      if (!body) {
+        return null;
+      }
+
+      const target = (this.modalBodyTarget && body.querySelector(this.modalBodyTarget)) || body;
+      target.innerHTML = html;
+      this.hydrateSelectedValues(body);
+      this.processElement(body);
+
+      const form = target.querySelector('form');
+      this.dirtyBaseline = form && window.FormDirtyState ? window.FormDirtyState.capture(form) : null;
+      this.activeWrite = null;
+      this.writeState = null;
+
+      return form;
     }
 
     /**
@@ -375,6 +405,8 @@
 
       this.removeConfirmation();
       const unknown = this.writeState === 'unknown';
+      const conflict = this.writeState === 'conflict';
+      const text = action.text || {};
 
       const panel = document.createElement('div');
       panel.setAttribute('data-sten-confirmation', '');
@@ -387,27 +419,34 @@
       const heading = document.createElement('p');
       heading.id = 'sten-confirmation-title';
       heading.className = 'fw-bold mb-1';
-      heading.textContent = 'Discard unsaved changes?';
+      heading.textContent = text.title || 'Discard unsaved changes?';
 
       const message = document.createElement('p');
       message.id = 'sten-confirmation-message';
-      message.textContent = unknown
-        ? "We haven't heard back from the server about your last save. Your changes may or may not have been saved. "
-          + 'Discarding closes this editor without sending anything; check the current record afterwards.'
-        : 'The changes in this editor have not been saved. Discarding them cannot be undone.';
+      if (text.message) {
+        message.textContent = text.message;
+      } else if (unknown) {
+        message.textContent = "We haven't heard back from the server about your last save. Your changes may or may not have been saved. "
+          + 'Discarding closes this editor without sending anything; check the current record afterwards.';
+      } else if (conflict) {
+        message.textContent = 'Your draft was not saved because another editor changed this record. '
+          + 'Discarding closes this editor and leaves the current server version as it is.';
+      } else {
+        message.textContent = 'The changes in this editor have not been saved. Discarding them cannot be undone.';
+      }
 
       const keep = document.createElement('button');
       keep.type = 'button';
       keep.className = 'btn btn-primary me-2';
       keep.setAttribute('data-sten-confirm', 'keep');
-      keep.textContent = 'Keep editing';
+      keep.textContent = text.keep || 'Keep editing';
       keep.addEventListener('click', () => this.keepEditing());
 
       const discard = document.createElement('button');
       discard.type = 'button';
       discard.className = 'btn btn-outline-danger';
       discard.setAttribute('data-sten-confirm', 'discard');
-      discard.textContent = 'Discard local changes';
+      discard.textContent = text.discard || 'Discard local changes';
       discard.addEventListener('click', () => this.discardLocalChanges());
 
       panel.append(heading, message, keep, discard);
@@ -441,6 +480,9 @@
       const action = this.confirmation ? this.confirmation.action : { type: 'close' };
       const { body } = this.getModalElements();
       this.removeConfirmation();
+      if (action.type === 'custom') {
+        return typeof action.onConfirm === 'function' ? action.onConfirm() : null;
+      }
       this.dirtyBaseline = null;
       this.activeWrite = null;
       this.writeState = null;
@@ -517,8 +559,8 @@
 
       if (form === this.activeWrite) {
         this.activeWrite = null;
-        this.writeState = null;
         const status = Number(detail.status);
+        this.writeState = status === 409 || payload.kind === 'conflict' ? 'conflict' : null;
         const saved = status >= 200 && status < 300 && payload.success !== false
           && payload.kind !== 'validation' && payload.kind !== 'conflict';
         // Saved values are the new baseline, so closing after a save never asks.
@@ -602,7 +644,7 @@
         return null;
       }
 
-      if (this.writeState === 'unknown' || this.isDirty()) {
+      if (this.hasOutstandingState() || this.isDirty()) {
         this.openConfirmation({ type: 'open', trigger, context });
 
         return null;
@@ -635,6 +677,7 @@
 
       this.invalidateRead();
       this.dirtyBaseline = null;
+      this.modalBodyTarget = options.modalBodyTarget || null;
       const generation = this.readGeneration;
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
       this.readController = controller;

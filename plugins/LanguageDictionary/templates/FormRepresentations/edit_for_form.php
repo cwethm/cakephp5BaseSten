@@ -6,6 +6,9 @@
 /** @var \Cake\Collection\CollectionInterface $languages */
 /** @var \Cake\Collection\CollectionInterface|array $languageVarieties */
 /** @var \Cake\Collection\CollectionInterface|array $orthographies */
+/** @var bool|null $conflictRecovery */
+// Script-enhanced conflict recovery (UX-S01 T09); the plain page keeps its own flow.
+$conflictRecovery = !empty($conflictRecovery);
 $this->assign('title', h(__('Edit Representation: {0}', $representation->display_value ?: $representation->id)));
 ?>
 <div class="form-representations form content">
@@ -33,12 +36,37 @@ $this->assign('title', h(__('Edit Representation: {0}', $representation->display
     }
     ?>
     <?php if ($lockMessage !== '') : ?>
-        <div id="representation-conflict-summary" class="alert alert-warning" role="alert">
+        <div id="representation-conflict-summary" class="alert alert-warning" role="alert" tabindex="-1">
             <?= h($lockMessage) ?>
+            <?php if ($conflictRecovery) : ?>
+                <p class="mb-2"><?= h(__(
+                    'Your draft was based on version {0}. Nothing has been saved.',
+                    (int)$representation->lock_version,
+                )) ?></p>
+                <div data-sten-conflict-recovery="true">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-sten-conflict-action="compare">
+                        <?= __('Compare current version') ?>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary" data-sten-conflict-action="reapply">
+                        <?= __('Reapply draft to fresh form') ?>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-sten-conflict-action="discard">
+                        <?= __('Discard my draft and use current') ?>
+                    </button>
+                </div>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 
-    <?= $this->Form->create($representation, [
+    <?php
+    $conflictAttributes = $conflictRecovery && $lockMessage !== '' ? [
+        'data-sten-conflict' => 'true',
+        'data-sten-current-url' => '/language-dictionary/forms/' . $formId
+            . '/representations/' . (int)$representation->id . '/edit',
+        'data-sten-draft-version' => (string)(int)$representation->lock_version,
+    ] : [];
+    ?>
+    <?= $this->Form->create($representation, $conflictAttributes + [
         'id' => 'representation-form-' . (int)$representation->id,
         'type' => 'patch',
         'url' => '/language-dictionary/forms/' . $formId . '/representations/' . $representation->id,
@@ -99,7 +127,10 @@ $this->assign('title', h(__('Edit Representation: {0}', $representation->display
         ]) ?>
         <?= $this->Form->hidden('lock_version', ['id' => 'representation-lock-version']) ?>
     </fieldset>
-    <?= $this->Form->button(__('Save Representation'), ['class' => 'btn btn-primary']) ?>
+    <?= $this->Form->button(__('Save Representation'), [
+        'class' => 'btn btn-primary',
+        'disabled' => $conflictAttributes !== [],
+    ]) ?>
     <?php if (!empty($representation->form)) : ?>
         <?= $this->Html->link(
             __('Back to Form'),

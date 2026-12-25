@@ -303,3 +303,39 @@ Findings and decisions for owner review:
 | G10 (option A) | 0 findings on the changed template line (107); the only finding is on unchanged line 106 |
 | G11 (option A) | No PHP source changed |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T09 / AC09 — conflict recovery: compare, reapply and discard (base `9fac786f`)
+
+| Test | Red (HEAD production code) | Fix |
+|---|---|---|
+| C `testConflictFragmentBlocksSaveAndOffersLabelledRecovery`: the 409 fragment form carries `data-sten-conflict="true"`, `data-sten-current-url` (the GET edit route) and `data-sten-draft-version="1"`; `lock_version` stays 1 and the draft is escaped; Save is `disabled`; the `role="alert"` summary has `tabindex="-1"` and says "Your draft was based on version 1. Nothing has been saved."; three `type="button"` actions are labelled "Compare current version", "Reapply draft to fresh form" and "Discard my draft and use current"; no duplicate IDs | Red: no recovery markup and Save enabled | The controller passes `conflictRecovery` for 409 fragments; `edit_for_form.php` renders the recovery markup and attributes |
+| C `testReapplyNeedsFreshIssuedFormAndSecondConflictKeepsLatestDraft`: a fresh GET issues lock 2 and a new form token; a save with that form succeeds once; a second stale save returns a conflict carrying `data-sten-draft-version="2"` | Red only at the version-2 attribute; the server contract before it already held | Same |
+| C `testPlainConflictKeepsSaveAndHasNoScriptOnlyRecovery`: the plain (non-fragment) 409 page keeps Save and has no script-only buttons | Green at HEAD (characterization) | none; plain-form recovery is T12 |
+| J `ConflictRecovery.integration.test.js`: a conflict blocks the stale Save (submit sends nothing) and dismissal always asks, even with an unchanged draft, saying "another editor changed this record" | Red | `AjaxFormBinding` ignores submits of a `data-sten-conflict` form; `ModalBinding` tracks a `conflict` write state and guards it like outcome-unknown |
+| J: Compare makes one fragment GET of the edit route and shows a table (Field / Your submitted draft / Current server version) with escaped text, "Your draft was based on version 1. The current server version is 2.", focus on its heading and the form hidden; Back to draft restores the form, focuses the summary, and changes neither draft nor baseline | Red | New `ConflictRecoveryBinding` |
+| J: Reapply loads a fresh form (lock 2, new token), copies only editable draft fields, focuses the first copied field, says "Nothing has been saved yet. Review the reapplied draft, then choose Save.", keeps a read-only "Your submitted draft" summary and baselines on the fresh values; Save is a single write with lock 2; a second 409 returns to conflict with draft version 2 and no automatic retry | Red | `ModalBinding.replaceEditorContent` and `ConflictRecoveryBinding.reapply` |
+| J: Discard asks "Discard your draft and use the current version?" with "Keep my draft" focused; Keep makes no read; a failed read keeps the draft and says "The current version could not be loaded. Your draft is unchanged."; a successful read shows a clean current form and closing no longer asks | Red | `ConflictRecoveryBinding.confirmDiscard` / `useCurrent` and custom confirmation text in `ModalBinding.openConfirmation` |
+| J: a held Reapply read arriving after a confirmed discard-close changes nothing | Green with the stub binding (no read is made); kept as a guard | Reads are ignored if the form is disconnected or the modal's read generation changed |
+| B `ux-s01-t09-conflict-recovery.spec.js`: a real conflict (second tab saves first) → 409, Save disabled, summary focused; Escape asks, Escape keeps; Compare shows both versions; Back keeps the draft; Reapply gives an enabled fresh form; Save closes and the row shows the draft | Red: summary was not focused | All of the above, wired in `DOMMutationBinder` and the layout |
+| B: Discard my draft → confirmation with Keep focused → Discard shows the current value; Escape closes without asking; after reload the stored value is the other editor's | Red: summary was not focused | Same |
+
+The C red checks ran against HEAD production code. The J red check swapped in the HEAD `ModalBinding.js`, `AjaxFormBinding.js`, `DOMMutationBinder.js`, an empty stub binding and the HEAD template/controller/layout; the B red run used the same HEAD files without the binding, on the isolated `ld_browser_*` database. All files were restored afterwards.
+
+Findings and decisions for owner review:
+
+- **Choice made:** fresh reads reuse the existing GET edit route in fragment mode (`X-Sten-Response-Mode: fragment`). No new endpoint was added.
+- **Choice made:** Reapply copies only editable, named, visible controls; hidden fields, buttons, `_*` tokens and `lock_version` come from the fresh form. A select missing the draft's option gets that option appended. No change events are fired, so dependent fields do not reload and overwrite the copied values.
+- **Choice made:** a conflicted editor always asks before closing, like outcome-unknown, even when the draft equals the stored values.
+- **Choice made:** the conflict summary got `tabindex="-1"` so the response's focus target can actually receive focus.
+- **Not in T09:** plain-form (no-JavaScript) compare/reapply (T12); announcements tested with assistive technology (T13); the 409 page outside the modal is unchanged.
+- No existing test was changed.
+
+| Gate | Result |
+|---|---|
+| G1 | OK (262 tests, 1443 assertions) |
+| G4 | OK (162 tests, 469 assertions) |
+| JS | 23 files, 124 tests passed |
+| G12 | exit 0; 11 passed; database dropped, `.ui-smoke.env` restored |
+| G10 (option A) | 0 findings on changed lines (template, controller, controller test, layout) |
+| G11 (option A) | `FormRepresentationsController.php`: no errors |
+| G8/G9 | Not run (would stop the live 8765 site) |

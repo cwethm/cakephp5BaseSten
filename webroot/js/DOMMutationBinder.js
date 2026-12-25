@@ -9,6 +9,7 @@ class DOMMutationBinder {
   static modalBinding = null;
   static dependentFieldBinding = null;
   static validationFocusBinding = null;
+  static conflictRecoveryBinding = null;
   static compatibilityWarningsSeen = new Set();
 
   static handlers = {
@@ -268,11 +269,20 @@ class DOMMutationBinder {
         logger: console,
       });
     }
+    if (!this.conflictRecoveryBinding && window.ConflictRecoveryBinding && this.modalBinding) {
+      this.conflictRecoveryBinding = new window.ConflictRecoveryBinding({
+        modalBinding: this.modalBinding,
+        logger: console,
+      });
+    }
   }
 
   static setupValidationFocusBinding() {
     if (this.validationFocusBinding) {
       this.validationFocusBinding.attach(document);
+    }
+    if (this.conflictRecoveryBinding) {
+      this.conflictRecoveryBinding.attach(document);
     }
   }
 

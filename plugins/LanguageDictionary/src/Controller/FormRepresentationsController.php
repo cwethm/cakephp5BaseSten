@@ -158,6 +158,7 @@ class FormRepresentationsController extends AppController
             'languages' => $languages,
             'languageVarieties' => $languageVarieties,
             'orthographies' => $orthographies,
+            'conflictRecovery' => $status === 409,
         ]);
 
         $payload = new FragmentResponse(

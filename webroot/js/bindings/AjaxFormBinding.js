@@ -135,6 +135,11 @@
     }
 
     async handleStenAjaxFormSubmit(form) {
+      // A conflicted form carries a stale version; only a freshly issued form may be saved.
+      if (form.dataset.stenConflict === 'true') {
+        return;
+      }
+
       const action = form.getAttribute('action') || window.location.href;
       const method = String(form.getAttribute('method') || 'POST').toUpperCase();
       const componentKey = form.dataset.stenKey || form.id || action;
