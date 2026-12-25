@@ -1,7 +1,7 @@
 <?php
 /** @var \App\View\AppView $this */
 /** @var \LanguageDictionary\Model\Entity\Form $form */
-$this->assign('title', h($form->written_rep));
+$this->assign('title', $form->written_rep);
 ?>
 <div class="forms view content">
     <h3><?= h($form->written_rep) ?></h3>

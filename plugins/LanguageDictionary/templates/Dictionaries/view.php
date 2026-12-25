@@ -1,7 +1,7 @@
 <?php
 /** @var \App\View\AppView $this */
 /** @var \LanguageDictionary\Model\Entity\Dictionary $dictionary */
-$this->assign('title', h($dictionary->name));
+$this->assign('title', $dictionary->name);
 ?>
 <div class="dictionaries view content">
     <h3><?= h($dictionary->name) ?></h3>

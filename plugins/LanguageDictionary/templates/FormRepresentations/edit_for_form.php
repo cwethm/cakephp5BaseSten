@@ -10,7 +10,7 @@
 /** @var array{outcome: string, resultingVersion: int|null}|null $writeOutcome */
 // Script-enhanced conflict recovery (UX-S01 T09); the plain page keeps its own flow.
 $conflictRecovery = !empty($conflictRecovery);
-$this->assign('title', h(__('Edit Representation: {0}', $representation->display_value ?: $representation->id)));
+$this->assign('title', __('Edit Representation: {0}', $representation->display_value ?: $representation->id));
 ?>
 <div class="form-representations form content">
     <h2><?= __('Edit Representation') ?></h2>

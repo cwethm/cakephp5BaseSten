@@ -12,6 +12,7 @@ use Cake\Utility\Security;
 use Cake\Routing\Router;
 use Cake\Event\Event;
 use Cake\Http\Cookie\Cookie;
+use Cake\Http\Response;
 use Cake\Cache\Cache;
 use Cake\Core\Configure;
 use Cake\Database\Expression\QueryExpression;
@@ -44,10 +45,8 @@ class UserAuthComponent extends Component {
 		$this->usermgmtInIt();
 	}
 
-	public function startup() {
-		$this->checkAuthentication();
-
-		$this->checkAuthorization();
+	public function startup(): ?Response {
+		return $this->checkAuthentication() ?? $this->checkAuthorization();
 	}
 
 	public function beforeRender(EventInterface $event) {
@@ -214,9 +213,9 @@ class UserAuthComponent extends Component {
 	 * Used to check authentication with or without cakephp Authentication plugin
 	 *
 	 * @access public
-	 * @return void
+	 * @return \Cake\Http\Response|null
 	 */
-	public function checkAuthentication() {
+	public function checkAuthentication(): ?Response {
 		if($this->request->getAttribute('authentication') && !$this->controller->components()->has('Authentication')) {
 			die('Please load Authentication.Authentication component in AppController or remove authentication middleware from Application.php');
 		}
@@ -232,20 +231,22 @@ class UserAuthComponent extends Component {
 				}
 			} else {
 				if(!$this->isAllowedGuestAccess()) {
-					$this->controller->redirect($this->getUnauthenticatedRedirectUrl());
+					return $this->controller->redirect($this->getUnauthenticatedRedirectUrl());
 				}
 			}
 		}
+
+		return null;
 	}
 
 	/**
 	 * Used to check authorization with or without cakephp Authorization plugin
 	 *
 	 * @access public
-	 * @return void
+	 * @return \Cake\Http\Response|null
 	 */
 
-	public function checkAuthorization() {
+	public function checkAuthorization(): ?Response {
 		if($this->isLogged()) {
 			$allowedUserAccess = $this->isAllowedUserAccess();
 
@@ -255,9 +256,11 @@ class UserAuthComponent extends Component {
 					echo json_encode($response);exit;
 				}
 
-				$this->controller->redirect(['controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false]);
+				return $this->controller->redirect(['controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false]);
 			}
 		}
+
+		return null;
 	}
 
 	public function isAllowedGuestAccess() {

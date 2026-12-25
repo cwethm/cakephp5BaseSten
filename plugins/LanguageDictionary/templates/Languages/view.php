@@ -1,7 +1,7 @@
 <?php
 /** @var \App\View\AppView $this */
 /** @var \LanguageDictionary\Model\Entity\Language $language */
-$this->assign('title', h($language->name));
+$this->assign('title', $language->name);
 ?>
 <div class="languages view content">
     <h3><?= h($language->name) ?></h3>
