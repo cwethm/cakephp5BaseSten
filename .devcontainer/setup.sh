@@ -80,6 +80,8 @@ fi
 ensure_usermgmt_schema "${DB_DATABASE:-cakephp_app}"
 ensure_usermgmt_schema "${DB_TEST_DATABASE:-cakephp_test}"
 
+bash scripts/test-db/provision-test-db.sh "${DB_TEST_DATABASE:-cakephp_test}"
+
 echo "==> Setup complete"
 echo "Run:"
 echo "  composer run serve"
