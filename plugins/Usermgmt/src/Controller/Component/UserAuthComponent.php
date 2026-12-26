@@ -264,7 +264,9 @@ class UserAuthComponent extends Component {
 					echo json_encode($response);exit;
 				}
 
-				return $this->controller->redirect(['controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false]);
+				return $this->controller->redirect([
+                    'controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false,
+                ]);
 			}
 		}
 

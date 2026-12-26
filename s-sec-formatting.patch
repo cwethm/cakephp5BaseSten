@@ -1,0 +1,68 @@
+diff --git a/plugins/Usermgmt/src/Controller/Component/UserAuthComponent.php b/plugins/Usermgmt/src/Controller/Component/UserAuthComponent.php
+index 5ace6172..697c3d18 100755
+--- a/plugins/Usermgmt/src/Controller/Component/UserAuthComponent.php
++++ b/plugins/Usermgmt/src/Controller/Component/UserAuthComponent.php
+@@ -264,7 +264,9 @@ class UserAuthComponent extends Component {
+ 					echo json_encode($response);exit;
+ 				}
+ 
+-				return $this->controller->redirect(['controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false]);
++				return $this->controller->redirect([
++                    'controller'=>'Users', 'action'=>'accessDenied', 'plugin'=>'Usermgmt', 'prefix'=>false,
++                ]);
+ 			}
+ 		}
+ 
+diff --git a/src/Controller/AppController.php b/src/Controller/AppController.php
+index dcf6b220..ba0869d2 100644
+--- a/src/Controller/AppController.php
++++ b/src/Controller/AppController.php
+@@ -4,12 +4,12 @@
+ 	namespace App\Controller;
+ 
+ 	use Cake\Controller\Controller;
+-	use Cake\Event\EventInterface;
+-	use Cake\Http\Exception\BadRequestException;
+-	use Cake\Http\Response;
+ 	use Cake\Datasource\Paging\PaginatedInterface;
+ 	use Cake\Datasource\QueryInterface;
+ 	use Cake\Datasource\RepositoryInterface;
++	use Cake\Event\EventInterface;
++	use Cake\Http\Exception\BadRequestException;
++	use Cake\Http\Response;
+ 
+ 	class AppController extends Controller {
+ 	    /**
+@@ -32,7 +32,8 @@
+ 			$this->loadComponent('Usermgmt.UserAuth');
+ 			$this->loadComponent('FormProtection');
+ 
+-			$this->FormProtection->setConfig('validationFailureCallback', function (BadRequestException $exception): Response {
++			$this->FormProtection
++                ->setConfig('validationFailureCallback', function (BadRequestException $exception): Response {
+ 				$this->viewBuilder()->setPlugin(null)->setTemplatePath('Error')->setTemplate('form_integrity');
+ 				$this->set([
+ 					'message' => __('This form has expired or was changed. Reload it and try again.'),
+@@ -40,7 +41,7 @@
+ 				]);
+ 
+ 				return $this->render()->withStatus(400);
+-			});
++                });
+ 	    }
+ 
+ 		/* Override functions */
+diff --git a/templates/layout/default.php b/templates/layout/default.php
+index 962309ee..34c041d6 100644
+--- a/templates/layout/default.php
++++ b/templates/layout/default.php
+@@ -2,7 +2,8 @@
+ <html lang="en">
+ <head>
+ 	<?php echo $this->Html->charset();?>
+-	<title><?php echo h($this->fetch('title'));?> Cakephp 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
++	<title><?php echo h($this->fetch('title'));
++    ?> Cakephp 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
+ 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+ 
+ 	<script language="javascript">

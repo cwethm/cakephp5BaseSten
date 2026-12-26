@@ -4,12 +4,12 @@
 	namespace App\Controller;
 
 	use Cake\Controller\Controller;
-	use Cake\Event\EventInterface;
-	use Cake\Http\Exception\BadRequestException;
-	use Cake\Http\Response;
 	use Cake\Datasource\Paging\PaginatedInterface;
 	use Cake\Datasource\QueryInterface;
 	use Cake\Datasource\RepositoryInterface;
+	use Cake\Event\EventInterface;
+	use Cake\Http\Exception\BadRequestException;
+	use Cake\Http\Response;
 
 	class AppController extends Controller {
 	    /**
@@ -32,7 +32,8 @@
 			$this->loadComponent('Usermgmt.UserAuth');
 			$this->loadComponent('FormProtection');
 
-			$this->FormProtection->setConfig('validationFailureCallback', function (BadRequestException $exception): Response {
+			$this->FormProtection
+                ->setConfig('validationFailureCallback', function (BadRequestException $exception): Response {
 				$this->viewBuilder()->setPlugin(null)->setTemplatePath('Error')->setTemplate('form_integrity');
 				$this->set([
 					'message' => __('This form has expired or was changed. Reload it and try again.'),
@@ -40,7 +41,7 @@
 				]);
 
 				return $this->render()->withStatus(400);
-			});
+                });
 	    }
 
 		/* Override functions */
