@@ -1,0 +1,15 @@
+<div class="d-grid gap-3">
+  <p class="mb-0 small text-muted">Loaded on first open through FragmentUpdater; the fields below are bound after insertion.</p>
+  <div>
+    <label for="play-adv-gloss" class="form-label">Gloss (max 12 characters)</label>
+    <input id="play-adv-gloss" class="form-control" data-play="char-count" data-play-max-graphemes="12">
+  </div>
+  <div data-play="counter">
+    <label for="play-adv-order" class="form-label d-block">Sense order</label>
+    <div class="input-group" style="max-width: 12rem">
+      <button type="button" class="btn btn-outline-secondary" data-play-dec hidden aria-label="Decrease sense order">−</button>
+      <input id="play-adv-order" name="order" type="number" class="form-control text-center" min="1" max="9" step="1" value="1">
+      <button type="button" class="btn btn-outline-secondary" data-play-inc hidden aria-label="Increase sense order">+</button>
+    </div>
+  </div>
+</div>
