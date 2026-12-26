@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOMMutationBinder playground</title>
+  <link rel="stylesheet" href="/plugins/bootstrap/css/bootstrap.min.css">
+  <style>
+    .event-log { font: 0.8rem/1.4 monospace; max-height: 14rem; overflow: auto; }
+  </style>
+</head>
+<body>
+<main class="container py-4">
+  <h1 class="h3">DOMMutationBinder playground</h1>
+  <p class="text-muted">
+    Exemplar bindings from <code>/js/playground/StenPlayground.js</code>. Development only; static page, no server calls.
+  </p>
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+
+      <section class="card mb-4" aria-labelledby="ex-counter">
+        <div class="card-body">
+          <h2 id="ex-counter" class="h5">1. Counter</h2>
+          <div data-play="counter" data-play-min="0" data-play-max="5" class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-play-dec aria-label="Decrease">−</button>
+            <output data-play-value class="fs-4 px-2">2</output>
+            <button type="button" class="btn btn-outline-secondary" data-play-inc aria-label="Increase">+</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ex-count">
+        <div class="card-body">
+          <h2 id="ex-count" class="h5">2. Character count</h2>
+          <label for="play-note" class="form-label">Note</label>
+          <textarea id="play-note" class="form-control" maxlength="40" data-play="char-count">ā combining-safe</textarea>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ex-disclosure">
+        <div class="card-body">
+          <h2 id="ex-disclosure" class="h5">3. Disclosure</h2>
+          <button type="button" class="btn btn-link px-0" data-play="disclosure" aria-controls="play-details">
+            Show details
+          </button>
+          <div id="play-details" class="border rounded p-2">
+            Visible without JavaScript; hidden by the binding until opened.
+          </div>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ex-repeater">
+        <div class="card-body">
+          <h2 id="ex-repeater" class="h5">4. Repeater (nested bindings via MutationObserver)</h2>
+          <div data-play="repeater">
+            <ul class="list-unstyled d-grid gap-2" data-play-list></ul>
+            <template data-play-template>
+              <li class="border rounded p-2">
+                <label for="__ID__-name" class="form-label">Item name</label>
+                <input id="__ID__-name" class="form-control mb-2" maxlength="20" data-play="char-count">
+                <div data-play="counter" data-play-min="1" data-play-max="9" class="d-flex align-items-center gap-2">
+                  <span>Qty</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" data-play-dec aria-label="Decrease quantity">−</button>
+                  <output data-play-value>1</output>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" data-play-inc aria-label="Increase quantity">+</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-play-remove>Remove</button>
+                </div>
+              </li>
+            </template>
+            <button type="button" class="btn btn-primary btn-sm" data-play-add>Add item</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ex-filter">
+        <div class="card-body">
+          <h2 id="ex-filter" class="h5">5. Live filter (accent-insensitive)</h2>
+          <label for="play-filter" class="form-label">Filter words</label>
+          <input id="play-filter" type="search" class="form-control" data-play="live-filter" data-play-target="#play-words">
+          <ul id="play-words" class="mt-2">
+            <li data-play-filter-item>mā (mother)</li>
+            <li data-play-filter-item>má (hemp)</li>
+            <li data-play-filter-item>mǎ (horse)</li>
+            <li data-play-filter-item>mà (scold)</li>
+            <li data-play-filter-item>façade</li>
+            <li data-play-filter-item>naïve</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ex-inject">
+        <div class="card-body">
+          <h2 id="ex-inject" class="h5">6. Simulated fragment and rescan</h2>
+          <p class="small text-muted mb-2">
+            "Inject" inserts server-style HTML with <code>innerHTML</code>; the observer binds it.
+            "Rescan" calls <code>DOMMutationBinder.processElement(document.body)</code>; nothing binds twice.
+          </p>
+          <div class="d-flex gap-2 mb-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="play-inject">Inject fragment</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="play-rescan">Rescan page</button>
+          </div>
+          <div id="play-fragment-target"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-lg-4">
+      <h2 class="h6">sten:play:* events</h2>
+      <ol id="play-log" class="event-log border rounded p-2 ps-4"></ol>
+    </div>
+  </div>
+</main>
+
+<script src="/plugins/jquery-3.7.1.min.js"></script>
+<script src="/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/js/core/ComponentRegistry.js"></script>
+<script src="/js/core/CsrfTokenProvider.js"></script>
+<script src="/js/core/RequestState.js"></script>
+<script src="/js/core/FragmentUpdater.js"></script>
+<script src="/js/DOMMutationBinder.js"></script>
+<script src="/js/playground/StenPlayground.js"></script>
+<script>
+  (function () {
+    const log = document.getElementById('play-log');
+    ['counter', 'disclosure', 'repeater'].forEach((name) => {
+      document.addEventListener(`sten:play:${name}`, (event) => {
+        const li = document.createElement('li');
+        li.textContent = `${name} ${JSON.stringify(event.detail)}`;
+        log.prepend(li);
+      });
+    });
+
+    let fragments = 0;
+    document.getElementById('play-inject').addEventListener('click', () => {
+      fragments += 1;
+      document.getElementById('play-fragment-target').insertAdjacentHTML('beforeend',
+        `<div class="border rounded p-2 mb-2">
+           <strong>Fragment ${fragments}</strong>
+           <div data-play="counter" data-play-min="0" data-play-max="3" class="d-flex align-items-center gap-2">
+             <button type="button" class="btn btn-sm btn-outline-secondary" data-play-dec aria-label="Decrease">−</button>
+             <output data-play-value>0</output>
+             <button type="button" class="btn btn-sm btn-outline-secondary" data-play-inc aria-label="Increase">+</button>
+           </div>
+         </div>`);
+    });
+    document.getElementById('play-rescan').addEventListener('click', () => {
+      DOMMutationBinder.processElement(document.body); // eslint-disable-line no-undef
+    });
+  })();
+</script>
+</body>
+</html>
