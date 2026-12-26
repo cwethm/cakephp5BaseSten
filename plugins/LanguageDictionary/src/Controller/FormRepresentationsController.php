@@ -88,12 +88,79 @@ class FormRepresentationsController extends AppController
 
             $this->Flash->error(__($result->getMessage()));
             $representation = $result->getEntity();
+            if ($form instanceof Form) {
+                $representation->set('form', $form);
+            }
+            $plainFailureStatus = array_key_exists('required', $representation->getError('lock_version'))
+                ? 422
+                : $this->resolveFailureStatus($representation);
+            $plainConflict = $plainFailureStatus === 409;
+            $plainFallbackDraft = true;
+            $currentRepresentation = null;
+            $reapplyRepresentation = null;
+            $plainDraftValue = null;
+            if ($plainConflict) {
+                $currentRepresentation = $this->FormRepresentations->find()
+                    ->where([
+                        'FormRepresentations.id' => $representationId,
+                        'FormRepresentations.form_id' => $formId,
+                    ])
+                    ->first();
+                if ($currentRepresentation !== null) {
+                    $plainDraftValue = $payload['value'] ?? null;
+                    $currentLanguageId = $this->toNullableInt($currentRepresentation->get('language_id'));
+                    $currentVarietyId = $this->toNullableInt($currentRepresentation->get('language_variety_id'));
+                    $currentLanguageVarieties = $this->languageVarietyList($currentLanguageId);
+                    $currentOrthographies = $this->orthographyList($currentLanguageId, $currentVarietyId);
+                    $reapplyRepresentation = clone $currentRepresentation;
+                    foreach (
+                        [
+                            'representation_type_id',
+                            'language_id',
+                            'language_variety_id',
+                            'orthography_id',
+                            'value',
+                            'is_preferred',
+                        ] as $field
+                    ) {
+                        if (array_key_exists($field, $payload)) {
+                            $reapplyRepresentation->set($field, $payload[$field]);
+                        }
+                    }
+                    $reapplyRepresentation->set(
+                        'lock_version',
+                        (int)$currentRepresentation->get('lock_version'),
+                    );
+                }
+            }
         }
+        $plainFailureStatus ??= null;
+        $plainConflict ??= false;
+        $plainFallbackDraft ??= false;
+        $currentRepresentation ??= null;
+        $reapplyRepresentation ??= null;
+        $plainDraftValue ??= null;
+        $currentLanguageVarieties ??= [];
+        $currentOrthographies ??= [];
         $languageId = $this->toNullableInt($representation->get('language_id'));
         $languageVarietyId = $this->toNullableInt($representation->get('language_variety_id'));
         $languageVarieties = $this->languageVarietyList($languageId);
         $orthographies = $this->orthographyList($languageId, $languageVarietyId);
-        $this->set(compact('representation', 'formId', 'representationTypes', 'languages', 'languageVarieties', 'orthographies'));
+        $this->set(compact(
+            'representation',
+            'formId',
+            'representationTypes',
+            'languages',
+            'languageVarieties',
+            'orthographies',
+            'plainConflict',
+            'plainFallbackDraft',
+            'currentRepresentation',
+            'reapplyRepresentation',
+            'plainDraftValue',
+            'currentLanguageVarieties',
+            'currentOrthographies',
+        ));
         $writeOutcome = $this->request->is('get') ? $this->requestedWriteOutcome($service, $representation) : null;
         $this->set('writeOutcome', $writeOutcome);
 
@@ -102,7 +169,7 @@ class FormRepresentationsController extends AppController
             $this->viewBuilder()->disableAutoLayout();
         }
 
-        return null;
+        return $plainFailureStatus !== null ? $this->render()->withStatus($plainFailureStatus) : null;
     }
 
     /**

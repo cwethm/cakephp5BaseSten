@@ -8,8 +8,17 @@
 /** @var \Cake\Collection\CollectionInterface|array $orthographies */
 /** @var bool|null $conflictRecovery */
 /** @var array{outcome: string, resultingVersion: int|null}|null $writeOutcome */
+/** @var bool|null $plainConflict */
+/** @var bool|null $plainFallbackDraft */
+/** @var \LanguageDictionary\Model\Entity\FormRepresentation|null $currentRepresentation */
+/** @var \LanguageDictionary\Model\Entity\FormRepresentation|null $reapplyRepresentation */
+/** @var mixed $plainDraftValue */
+/** @var array<int|string, string> $currentLanguageVarieties */
+/** @var array<int|string, string> $currentOrthographies */
 // Script-enhanced conflict recovery (UX-S01 T09); the plain page keeps its own flow.
 $conflictRecovery = !empty($conflictRecovery);
+$plainConflict = !empty($plainConflict);
+$plainFallbackDraft = !empty($plainFallbackDraft);
 $this->assign('title', __('Edit Representation: {0}', $representation->display_value ?: $representation->id));
 ?>
 <div class="form-representations form content">
@@ -57,6 +66,108 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
                 </div>
             <?php endif; ?>
         </div>
+    <?php endif; ?>
+
+    <?php if ($plainConflict && $currentRepresentation !== null && $reapplyRepresentation !== null) : ?>
+        <?php
+        $currentValue = (string)$currentRepresentation->display_value;
+        $typeId = $currentRepresentation->representation_type_id;
+        $currentLanguageId = $currentRepresentation->language_id;
+        $varietyId = $currentRepresentation->language_variety_id;
+        $orthographyId = $currentRepresentation->orthography_id;
+        ?>
+        <section data-sten-plain-conflict="true" aria-labelledby="representation-plain-conflict-heading">
+            <h3 id="representation-plain-conflict-heading"><?= __('Compare and reapply') ?></h3>
+            <p>
+                <?= __('Nothing has been saved. Review the current record and choose whether to reapply your draft.') ?>
+            </p>
+            <dl class="row">
+                <dt class="col-sm-3"><?= __('Current value') ?></dt>
+                <dd class="col-sm-9" data-sten-current-value><?= h($currentValue) ?></dd>
+                <dt class="col-sm-3"><?= __('Current representation type') ?></dt>
+                <dd class="col-sm-9" data-sten-current-type><?= h($typeId === null
+                    ? $currentRepresentation->representation_type
+                    : ($representationTypes[$typeId] ?? __('Unknown (ID: {0})', $typeId))) ?></dd>
+                <dt class="col-sm-3"><?= __('Current language') ?></dt>
+                <dd class="col-sm-9" data-sten-current-language><?= h($currentLanguageId === null
+                    ? __('-- none --')
+                    : ($languages[$currentLanguageId] ?? __('Unknown (ID: {0})', $currentLanguageId))) ?></dd>
+                <dt class="col-sm-3"><?= __('Current language variety') ?></dt>
+                <dd class="col-sm-9" data-sten-current-variety><?= h($varietyId === null
+                    ? __('-- none --')
+                    : ($currentLanguageVarieties[$varietyId] ?? __('Unknown (ID: {0})', $varietyId))) ?></dd>
+                <dt class="col-sm-3"><?= __('Current orthography') ?></dt>
+                <dd class="col-sm-9" data-sten-current-orthography><?= h($orthographyId === null
+                    ? __('-- none --')
+                    : ($currentOrthographies[$orthographyId] ?? __('Unknown (ID: {0})', $orthographyId))) ?></dd>
+                <dt class="col-sm-3"><?= __('Currently preferred') ?></dt>
+                <dd class="col-sm-9" data-sten-current-preferred><?= $currentRepresentation->is_preferred
+                    ? __('Yes')
+                    : __('No') ?></dd>
+                <dt class="col-sm-3"><?= __('Your submitted draft') ?></dt>
+                <dd class="col-sm-9" data-sten-draft-value><?= h(is_string($plainDraftValue)
+                    ? $plainDraftValue
+                    : (string)$representation->display_value) ?></dd>
+                <dt class="col-sm-3"><?= __('Current version') ?></dt>
+                <dd class="col-sm-9"><?= h((string)(int)$currentRepresentation->lock_version) ?></dd>
+                <dt class="col-sm-3"><?= __('Draft version') ?></dt>
+                <dd class="col-sm-9"><?= h((string)(int)$representation->lock_version) ?></dd>
+            </dl>
+
+            <?= $this->Form->create($reapplyRepresentation, [
+                'id' => 'representation-reapply-form',
+                'type' => 'patch',
+                'url' => '/language-dictionary/forms/' . $formId . '/representations/' . (int)$representation->id,
+            ]) ?>
+            <fieldset>
+                <?= $this->Form->control('representation_type_id', [
+                    'id' => 'representation-reapply-type-id',
+                    'options' => $representationTypes,
+                    'empty' => __('-- legacy type --'),
+                    'required' => false,
+                ]) ?>
+                <?= $this->Form->control('language_id', [
+                    'id' => 'representation-reapply-language-id',
+                    'options' => $languages,
+                    'empty' => __('-- none --'),
+                    'required' => false,
+                ]) ?>
+                <?= $this->Form->control('language_variety_id', [
+                    'id' => 'representation-reapply-language-variety-id',
+                    'options' => $languageVarieties,
+                    'empty' => __('-- none --'),
+                    'required' => false,
+                ]) ?>
+                <?= $this->Form->control('orthography_id', [
+                    'id' => 'representation-reapply-orthography-id',
+                    'options' => $orthographies,
+                    'empty' => __('-- none --'),
+                    'required' => false,
+                ]) ?>
+                <?= $this->Form->control('value', [
+                    'id' => 'representation-reapply-value',
+                    'value' => is_string($plainDraftValue)
+                        ? $plainDraftValue
+                        : $reapplyRepresentation->display_value,
+                    'label' => __('Value'),
+                ]) ?>
+                <?= $this->Form->control('is_preferred', [
+                    'id' => 'representation-reapply-is-preferred',
+                    'type' => 'checkbox',
+                ]) ?>
+                <?= $this->Form->hidden('lock_version', [
+                    'id' => 'representation-reapply-lock-version',
+                    'value' => (int)$currentRepresentation->lock_version,
+                ]) ?>
+            </fieldset>
+            <?= $this->Form->button(__('Reapply my changes'), ['class' => 'btn btn-primary', 'type' => 'submit']) ?>
+            <?= $this->Html->link(
+                __('Discard my changes and use current'),
+                '/language-dictionary/forms/' . $formId . '/representations/' . (int)$representation->id . '/edit',
+                ['class' => 'btn btn-outline-danger ms-2'],
+            ) ?>
+            <?= $this->Form->end() ?>
+        </section>
     <?php endif; ?>
 
     <?php
@@ -138,7 +249,7 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
     </fieldset>
     <?= $this->Form->button(__('Save Representation'), [
         'class' => 'btn btn-primary',
-        'disabled' => $conflictAttributes !== [],
+        'disabled' => $conflictAttributes !== [] || $plainConflict,
     ]) ?>
     <?php if (!empty($representation->form)) : ?>
         <?= $this->Html->link(
@@ -146,6 +257,9 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
             '/language-dictionary/lexical-entries/' . $representation->form->lexical_entry_id . '/forms/' . $formId . '/edit#representations',
             ['class' => 'btn btn-outline-secondary ms-2', 'data-sten-modal-cancel' => 'true'],
         ) ?>
+    <?php endif; ?>
+    <?php if ($plainFallbackDraft) : ?>
+        <p class="mt-3 text-muted"><?= __('Unsaved changes may be lost if you leave this page.') ?></p>
     <?php endif; ?>
     <?= $this->Form->end() ?>
 </div>

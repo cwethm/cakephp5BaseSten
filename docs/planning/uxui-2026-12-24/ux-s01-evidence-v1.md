@@ -509,3 +509,29 @@ bindings (7 failed), then green. No PHP, migration, fixture, database, or server
 | G12 | exit 0; 21 passed; isolated database dropped, `.ui-smoke.env` restored |
 | G10/G11 | No PHP files changed |
 | G8/G9 | Not run (would stop the live 8765 site) |
+
+## T12 / AC07 — native validation and conflict recovery (base `fe24651b`)
+
+Plain validation now returns 422 and retains the draft. A stale write returns 409 with the current
+record, the escaped draft, and a separately protected reapply form carrying the current version.
+Reapply is a deliberate new submission; another intervening edit causes another conflict. Discard
+and Back use local routes, and the page warns that leaving may lose unsaved changes.
+
+The controller tests cover validation, escaped drafts, current values, fresh protection and version,
+an actual reapply, a second conflict, and unchanged parent and sibling records. The browser tests use
+JavaScript-disabled pages. Both browser tests failed against the baseline (200 instead of 409/422)
+and passed against the patch.
+
+| Check | Result |
+|---|---|
+| LanguageDictionary PHPUnit | 271 tests passed, 1575 assertions |
+| Root PHPUnit | 174 tests passed, 523 assertions |
+| JavaScript | 25 files, 157 tests passed |
+| Browser | 23 tests passed in a network-isolated container using synthetic data; the existing G12 wrapper was not run |
+| G10 | Full gate fails: 99 errors and 170 warnings; equivalent baseline comparison found no new findings |
+| G11 | Full gate fails: 56 findings, identical to the equivalent baseline |
+| G8/G9 | Not run; existing setup copies an application database and cleanup is not safely scoped |
+
+The PHP and browser runs used separate disposable MySQL containers with no published ports and
+restricted task-only accounts. The browser suite ran with external network access disabled. These
+results do not waive the remaining full-gate failures or constitute approval to start another slice.

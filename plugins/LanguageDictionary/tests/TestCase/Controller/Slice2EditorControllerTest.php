@@ -726,21 +726,165 @@ class Slice2EditorControllerTest extends TestCase
     }
 
     /**
-     * UX-S01 T09: script-only recovery controls never appear on the plain page (plain recovery is T12).
+     * UX-S01 T12: plain conflict retains the draft and offers native current/draft/reapply/discard recovery.
      */
-    public function testPlainConflictKeepsSaveAndHasNoScriptOnlyRecovery(): void
+    public function testPlainConflictOffersNativeReapplyAndDiscardRecovery(): void
+    {
+        $this->enableCsrfToken();
+        $first = $this->issuedRepresentationForm();
+        $second = $this->issuedRepresentationForm();
+        $this->post('/language-dictionary/forms/1/representations/1', [
+            'value' => 'First editor value',
+            'language_id' => '2',
+            'is_preferred' => '0',
+        ] + $first);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Plain <b>draft</b>'] + $second);
+
+        $this->assertResponseCode(409);
+        $page = $this->xpath();
+        $this->assertSame('Plain <b>draft</b>', (string)$page->evaluate('string(//*[@id="representation-value"]/@value)'));
+        $this->assertSame(0, $page->query('//*[@data-sten-conflict-action]')->length);
+        $this->assertSame(0, $page->query('//form[@data-sten-conflict]')->length);
+        $this->assertSame(1, $page->query('//*[@data-sten-plain-conflict="true"]')->length);
+        $this->assertSame('First editor value', (string)$page->evaluate('string(//*[@data-sten-current-value])'));
+        $this->assertSame('written', (string)$page->evaluate('string(//*[@data-sten-current-type])'));
+        $this->assertSame('English', (string)$page->evaluate('string(//*[@data-sten-current-language])'));
+        $this->assertSame('-- none --', (string)$page->evaluate('string(//*[@data-sten-current-variety])'));
+        $this->assertSame('-- none --', (string)$page->evaluate('string(//*[@data-sten-current-orthography])'));
+        $this->assertSame('No', (string)$page->evaluate('string(//*[@data-sten-current-preferred])'));
+        $this->assertSame('Plain <b>draft</b>', (string)$page->evaluate('string(//*[@data-sten-draft-value])'));
+        $this->assertSame(0, $page->query('//*[@data-sten-draft-value]//b')->length);
+
+        $reapply = $page->query('//form[@id="representation-reapply-form"]');
+        $this->assertSame(1, $reapply->length);
+        $reapplyNode = $reapply->item(0);
+        assert($reapplyNode instanceof DOMElement);
+        $this->assertSame('post', strtolower($reapplyNode->getAttribute('method')));
+        $this->assertSame(
+            'PATCH',
+            (string)$page->evaluate('string(//form[@id="representation-reapply-form"]//input[@name="_method"]/@value)'),
+        );
+        $this->assertSame(
+            '2',
+            (string)$page->evaluate('string(//form[@id="representation-reapply-form"]//input[@name="lock_version"]/@value)'),
+        );
+        $this->assertSame(
+            'Plain <b>draft</b>',
+            (string)$page->evaluate('string(//form[@id="representation-reapply-form"]//*[@id="representation-reapply-value"]/@value)'),
+        );
+        $this->assertSame(
+            1,
+            $page->query('//form[@id="representation-reapply-form"]//button[@type="submit"][normalize-space()="Reapply my changes"]')->length,
+        );
+        $this->assertSame(
+            1,
+            $page->query('//a[@href="/language-dictionary/forms/1/representations/1/edit"][normalize-space()="Discard my changes and use current"]')->length,
+        );
+        $this->assertSame(
+            1,
+            $page->query('//a[@href="/language-dictionary/lexical-entries/1/forms/1/edit#representations"][normalize-space()="Back to Form"]')->length,
+        );
+        $this->assertSame(
+            1,
+            $page->query('//form[@id="representation-form-1"]//button[@type="submit"][@disabled]')->length,
+        );
+    }
+
+    /**
+     * UX-S01 T12/M9-b: a deliberate plain reapply uses the freshly issued version and can succeed once.
+     */
+    public function testPlainReapplyUsesFreshIssuedVersion(): void
+    {
+        $this->enableCsrfToken();
+        $first = $this->issuedRepresentationForm();
+        $second = $this->issuedRepresentationForm();
+
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'First editor value'] + $first);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Plain reapplied draft'] + $second);
+        $this->assertResponseCode(409);
+
+        $reapply = $this->formFields($this->xpath(), '//form[@id="representation-reapply-form"]');
+        $this->assertSame('2', $reapply['lock_version']);
+        $this->assertSame('Plain reapplied draft', $reapply['value']);
+        $this->assertNotEmpty($reapply['_csrfToken']);
+        $this->assertNotEmpty($reapply['_Token']['fields']);
+        $parent = $this->rawRow('forms', 1);
+        $sibling = $this->rawRow('form_representations', 2);
+
+        $this->post('/language-dictionary/forms/1/representations/1', $reapply);
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit');
+
+        $stored = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
+        $this->assertSame('Plain reapplied draft', $stored->representation);
+        $this->assertSame(3, (int)$stored->lock_version);
+        $this->assertSame($parent, $this->rawRow('forms', 1));
+        $this->assertSame($sibling, $this->rawRow('form_representations', 2));
+    }
+
+    /**
+     * UX-S01 M9-c: a second conflict preserves the draft and never overwrites the later editor.
+     */
+    public function testPlainReapplyConflictsAgainAfterAnotherEdit(): void
     {
         $this->enableCsrfToken();
         $first = $this->issuedRepresentationForm();
         $second = $this->issuedRepresentationForm();
         $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'First editor value'] + $first);
-        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Plain draft'] + $second);
+        $third = $this->issuedRepresentationForm();
 
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'My draft'] + $second);
+        $this->assertResponseCode(409);
+        $reapply = $this->formFields($this->xpath(), '//form[@id="representation-reapply-form"]');
+        $this->assertSame('2', $reapply['lock_version']);
+
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'Later editor value'] + $third);
+        $this->assertRedirectContains('/language-dictionary/lexical-entries/1/forms/1/edit');
+        $afterLaterEdit = $this->rawRow('form_representations', 1);
+
+        $this->post('/language-dictionary/forms/1/representations/1', $reapply);
+        $this->assertResponseCode(409);
         $page = $this->xpath();
-        $this->assertSame('Plain draft', (string)$page->evaluate('string(//*[@id="representation-value"]/@value)'));
-        $this->assertSame(0, $page->query('//*[@data-sten-conflict-action]')->length);
-        $this->assertSame(0, $page->query('//form[@data-sten-conflict]')->length);
-        $this->assertSame(0, $page->query('//form//button[@type="submit"][@disabled]')->length);
+        $this->assertSame('Later editor value', (string)$page->evaluate('string(//*[@data-sten-current-value])'));
+        $this->assertSame('My draft', (string)$page->evaluate('string(//*[@data-sten-draft-value])'));
+        $this->assertSame(
+            '3',
+            (string)$page->evaluate('string(//form[@id="representation-reapply-form"]//input[@name="lock_version"]/@value)'),
+        );
+        $this->assertSame($afterLaterEdit, $this->rawRow('form_representations', 1));
+    }
+
+    public function testPlainMissingVersionDoesNotOfferConflictReapply(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $before = $this->rawRow('form_representations', 1);
+
+        $this->patch('/language-dictionary/forms/1/representations/1', ['value' => 'Versionless draft']);
+
+        $this->assertResponseCode(422);
+        $this->assertSame(0, $this->xpath()->query('//form[@id="representation-reapply-form"]')->length);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    #[DataProvider('invalidRepresentationValues')]
+    public function testPlainValidationKeepsDraftAndWarnsBeforeLeaving(string $submitted, string $field): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $before = $this->rawRow('form_representations', 1);
+
+        $this->patch('/language-dictionary/forms/1/representations/1', [
+            'value' => $submitted,
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(422);
+        $page = $this->xpathForUtf8Html((string)$this->_response->getBody());
+        $this->assertSame($submitted, (string)$page->evaluate('string(//*[@id="representation-value"]/@value)'));
+        $this->assertSame('true', (string)$page->evaluate('string(//*[@name="' . $field . '"]/@aria-invalid)'));
+        $this->assertSame(0, $page->query('//form[@id="representation-reapply-form"]')->length);
+        $this->assertStringContainsString('Unsaved changes may be lost', (string)$page->evaluate('string(//body)'));
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
     }
 
     /**
@@ -1222,7 +1366,7 @@ class Slice2EditorControllerTest extends TestCase
             ['value' => $draft, 'lock_version' => 0],
         );
 
-        $this->assertResponseCode($fragment ? 409 : 200);
+        $this->assertResponseCode(409);
         $html = (string)$this->_response->getBody();
         if ($fragment) {
             $payload = json_decode($html, true);
@@ -1236,7 +1380,7 @@ class Slice2EditorControllerTest extends TestCase
             $this->assertInstanceOf(DOMElement::class, $node);
             $values[] = $node->tagName === 'textarea' ? $node->textContent : $node->getAttribute('value');
         }
-        $this->assertSame([$draft], $values);
+        $this->assertSame($fragment ? [$draft] : [$draft, $draft], $values);
         $this->assertSame($before, $this->rawRow('form_representations', 1));
     }
 
@@ -1364,9 +1508,19 @@ class Slice2EditorControllerTest extends TestCase
         }
         $this->get('/language-dictionary/forms/1/representations/1/edit?response_mode=fragment');
         $this->assertResponseOk();
-        $form = $this->xpath();
+
+        return $this->formFields($this->xpath(), '//form');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formFields(DOMXPath $form, string $selector): array
+    {
         $pairs = [];
-        foreach ($form->query('//form//input[@name] | //form//select[@name] | //form//textarea[@name]') as $node) {
+        $fields = $selector . '//input[@name] | ' . $selector . '//select[@name] | '
+            . $selector . '//textarea[@name]';
+        foreach ($form->query($fields) as $node) {
             assert($node instanceof DOMElement);
             $name = $node->getAttribute('name');
             $type = strtolower($node->getAttribute('type'));
