@@ -10,6 +10,7 @@ describe('StenPlayground exemplars', () => {
 
   beforeEach(async () => {
     previousFetch = globalThis.fetch;
+    window.StenPlaygroundManual = true;
     await loadBrowserScript('webroot/js/core/ComponentRegistry.js');
     await loadBrowserScript('webroot/js/core/FragmentUpdater.js');
     await loadBrowserScript('webroot/js/playground/StenPlayground.js');
@@ -237,6 +238,22 @@ describe('StenPlayground exemplars', () => {
     const input = counter.querySelector('input');
     counter.querySelector('[data-play-inc]').click();
     expect(input.value).toBe('1');
+  });
+
+  test('standalone mode runs the exemplars when DOMMutationBinder is absent', async () => {
+    observer.disconnect();
+    delete window.StenPlaygroundManual;
+    document.body.innerHTML = counterHtml(0, 5);
+    await loadBrowserScript('webroot/js/playground/StenPlayground.js');
+
+    expect(window.StenPlayground.mode).toBe('standalone (DOMMutationBinder not loaded)');
+    document.querySelector('[data-play-inc]').click();
+    expect(document.getElementById('q').value).toBe('1');
+
+    document.body.insertAdjacentHTML('beforeend', '<textarea id="t" data-play="char-count" data-play-max-graphemes="3"></textarea>');
+    await tick();
+    expect(document.getElementById('t-count').textContent).toBe('3 of 3 characters left');
+    window.StenPlaygroundManual = true;
   });
 
   test('live filter folds marks and non-decomposing letters, with per-list extras', () => {

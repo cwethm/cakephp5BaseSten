@@ -230,7 +230,31 @@
       if (typeof DOMMutationBinder !== 'undefined' && DOMMutationBinder.fragmentUpdater) { // eslint-disable-line no-undef
         return DOMMutationBinder.fragmentUpdater; // eslint-disable-line no-undef
       }
-      return window.FragmentUpdater ? new window.FragmentUpdater() : null;
+      if (window.FragmentUpdater) {
+        return new window.FragmentUpdater();
+      }
+      // Standalone fallback: same rules as the hardened FragmentUpdater (allowlist, no scripts,
+      // no on* attributes, no javascript:/vbscript: URLs).
+      return {
+        applyFragment(fragment, context) {
+          if (!(context.allowedTargets || []).includes(fragment.target)) {
+            throw new Error(`Undeclared fragment target: ${fragment.target}`);
+          }
+          const el = document.querySelector(fragment.target);
+          const tpl = document.createElement('template');
+          tpl.innerHTML = fragment.html;
+          tpl.content.querySelectorAll('script').forEach((node) => node.remove());
+          tpl.content.querySelectorAll('*').forEach((node) => {
+            [...node.attributes].forEach((attr) => {
+              const value = attr.value.replace(/[\u0000-\u0020]/g, '').toLowerCase();
+              if (/^on/i.test(attr.name) || /^(javascript|vbscript):/.test(value)) {
+                node.removeAttribute(attr.name);
+              }
+            });
+          });
+          el.replaceChildren(tpl.content);
+        },
+      };
     };
 
     // Only 'idle' loads. A failure waits for the Retry button: browsers also fire `toggle`
@@ -477,11 +501,101 @@
     return true;
   }
 
-  window.StenPlayground = { bindings, register, stats, graphemeLength, makeFolder };
+  /**
+   * Standalone mode: when DOMMutationBinder is not on the page (e.g. the demo opened from disk),
+   * run the same bindings on a minimal registry and an added-nodes observer, so the exemplars
+   * still work. With the real binder present this is never used.
+   */
+  function createStandaloneBinder() {
+    const registry = window.ComponentRegistry ? new window.ComponentRegistry() : {
+      bindings: [],
+      boundMap: new WeakMap(),
+      registerBinding(binding) {
+        this.bindings.push(binding);
+      },
+      scan(root) {
+        const scanRoot = root && root.nodeType === Node.ELEMENT_NODE ? root : document.body;
+        this.bindings.forEach((binding) => {
+          const matches = [...scanRoot.querySelectorAll(binding.selector)];
+          if (scanRoot.matches && scanRoot.matches(binding.selector)) {
+            matches.unshift(scanRoot);
+          }
+          matches.forEach((el) => {
+            const keys = this.boundMap.get(el) || new Set();
+            if (!keys.has(binding.key)) {
+              binding.bind(el);
+              keys.add(binding.key);
+              this.boundMap.set(el, keys);
+            }
+          });
+        });
+      },
+      unbindTree(root) {
+        const nodes = root.querySelectorAll ? [root, ...root.querySelectorAll('*')] : [root];
+        nodes.forEach((el) => {
+          const keys = this.boundMap.get(el);
+          if (!keys) {
+            return;
+          }
+          this.bindings.forEach((binding) => {
+            if (keys.has(binding.key) && binding.unbind) {
+              binding.unbind(el);
+            }
+          });
+          this.boundMap.delete(el);
+        });
+      },
+    };
 
-  if (typeof DOMMutationBinder !== 'undefined') { // eslint-disable-line no-undef
+    const binder = {
+      handlers: {},
+      componentRegistry: registry,
+      processElement(el) {
+        registry.scan(el);
+      },
+    };
+    new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          binder.processElement(node);
+        }
+      }));
+    }).observe(document.body, { childList: true, subtree: true });
+
+    return binder;
+  }
+
+  const api = { bindings, register, stats, graphemeLength, makeFolder, mode: 'pending', binder: null };
+  api.rescan = () => api.binder && api.binder.processElement(document.body);
+  window.StenPlayground = api;
+
+  const hasBinder = typeof DOMMutationBinder !== 'undefined'; // eslint-disable-line no-undef
+
+  const start = () => {
+    if (hasBinder) {
+      api.binder = DOMMutationBinder; // eslint-disable-line no-undef
+      api.mode = DOMMutationBinder.componentRegistry ? 'DOMMutationBinder' : 'DOMMutationBinder (legacy handlers)'; // eslint-disable-line no-undef
+    } else {
+      api.binder = createStandaloneBinder();
+      api.mode = 'standalone (DOMMutationBinder not loaded)';
+    }
+    register(api.binder);
+    document.dispatchEvent(new CustomEvent('sten:play:ready', { detail: { mode: api.mode } }));
+  };
+
+  // Set window.StenPlaygroundManual = true before loading to skip auto-start and call
+  // StenPlayground.register(yourBinder) yourself (used by the unit tests).
+  if (window.StenPlaygroundManual === true) {
+    api.mode = 'manual';
+    return;
+  }
+  if (hasBinder) {
     register(DOMMutationBinder); // eslint-disable-line no-undef
+  }
+  if (document.readyState === 'loading') {
     // Runs after the binder's own DOMContentLoaded handler (registered earlier), i.e. after init().
-    document.addEventListener('DOMContentLoaded', () => register(DOMMutationBinder)); // eslint-disable-line no-undef
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
   }
 })();
