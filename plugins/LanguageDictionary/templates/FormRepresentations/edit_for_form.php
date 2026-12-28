@@ -146,12 +146,11 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
                     'empty' => __('-- none --'),
                     'required' => false,
                 ]) ?>
-                <?= $this->Form->control('value', [
+                <?= $this->element('LanguageDictionary.FormRepresentations/value_field', [
                     'id' => 'representation-reapply-value',
                     'value' => is_string($plainDraftValue)
                         ? $plainDraftValue
                         : $reapplyRepresentation->display_value,
-                    'label' => __('Value'),
                 ]) ?>
                 <?= $this->Form->control('is_preferred', [
                     'id' => 'representation-reapply-is-preferred',
@@ -238,10 +237,9 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
         // Redisplay the exact submitted draft; invalid values never reach the entity.
         $submittedValue = $this->getRequest()->getData('value');
         ?>
-        <?= $this->Form->control('value', [
+        <?= $this->element('LanguageDictionary.FormRepresentations/value_field', [
             'id' => 'representation-value',
             'value' => is_string($submittedValue) ? $submittedValue : $representation->display_value,
-            'label' => __('Value'),
         ]) ?>
         <?= $this->Form->control('is_preferred', [
             'id' => 'representation-is-preferred',

@@ -18,6 +18,8 @@ class Slice2EditorControllerTest extends TestCase
 {
     use IntegrationTestTrait;
 
+    private const VALUE_HELP = 'Type the value exactly as written, including any special characters.';
+
     protected array $fixtures = [
         'plugin.LanguageDictionary.Languages',
         'plugin.LanguageDictionary.EntryTypes',
@@ -1382,6 +1384,172 @@ class Slice2EditorControllerTest extends TestCase
         }
         $this->assertSame($fragment ? [$draft] : [$draft, $draft], $values);
         $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    /**
+     * UX-S02 T14: the composed value field keeps the original control's attributes and links its label and help.
+     */
+    public function testValueFieldComposesLabelAndHelpWithOriginalControlAttributes(): void
+    {
+        $this->get('/language-dictionary/forms/1/representations/1/edit?response_mode=fragment');
+
+        $this->assertResponseOk();
+        $page = $this->xpathForUtf8Html((string)$this->_response->getBody());
+        $input = $this->assertValueFieldRelationships($page, 'representation-value', null);
+        $this->assertSame('text', $input->getAttribute('type'));
+        $this->assertSame('value', $input->getAttribute('name'));
+        $this->assertSame('258', $input->getAttribute('maxlength'));
+        $this->assertFalse($input->hasAttribute('required'));
+        $this->assertFalse($input->hasAttribute('aria-required'));
+        $stored = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations')->get(1);
+        $this->assertSame((string)$stored->display_value, $input->getAttribute('value'));
+        $this->assertNoDuplicateElementIds($page);
+    }
+
+    /**
+     * UX-S02 T14: after a 422 the value control is invalid and references both its error and its help.
+     */
+    public function testValueFieldInvalidStateReferencesErrorAndHelp(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->patch('/language-dictionary/forms/1/representations/1?response_mode=fragment', [
+            'value' => " \u{00A0}",
+            'is_preferred' => '0',
+            'lock_version' => 1,
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true);
+        $this->assertIsArray($payload);
+        $errorText = (string)array_values((array)$payload['errors']['value'])[0];
+        $fragment = $this->xpathForUtf8Html((string)($payload['fragments'][0]['html'] ?? ''));
+        $input = $this->assertValueFieldRelationships($fragment, 'representation-value', $errorText);
+        $this->assertSame(" \u{00A0}", $input->getAttribute('value'));
+        $this->assertSame(0, $fragment->query('//*[@id="value-error"]')->length);
+        $this->assertNoDuplicateElementIds($fragment);
+    }
+
+    /**
+     * UX-S02 T14: an issued form registers the composed field exactly like FormHelper did, accepts Unicode edits
+     * and still rejects a submission that drops the protected field.
+     */
+    public function testIssuedValueFieldKeepsFormProtectionRegistrationAndUnicode(): void
+    {
+        Configure::write('debug', true);
+        $this->enableCsrfToken();
+        $issued = $this->issuedRepresentationForm();
+
+        $debug = json_decode(urldecode((string)$issued['_Token']['debug']), true);
+        $this->assertIsArray($debug);
+        [, $fields, $unlocked] = $debug;
+        $secured = [];
+        $valueUnlocked = [];
+        foreach ((array)$fields as $key => $field) {
+            $secured[] = is_int($key) ? (string)$field : (string)$key;
+            if (is_int($key)) {
+                $valueUnlocked[] = (string)$field;
+            }
+        }
+        sort($secured);
+        $this->assertSame([
+            'is_preferred',
+            'language_id',
+            'language_variety_id',
+            'lock_version',
+            'orthography_id',
+            'representation_type_id',
+            'value',
+        ], $secured);
+        $this->assertContains('value', $valueUnlocked, 'The value is secured by name, not locked to its issued value.');
+        $this->assertNotContains('value', (array)$unlocked);
+
+        $submitted = "sx\u{02B7}\u{0259}\u{0294}e\u{0301}m\u{0313} \u{0101}";
+        $this->configRequest(['headers' => ['X-Sten-Response-Mode' => 'fragment']]);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => $submitted] + $issued);
+        $this->assertResponseCode(200);
+        $this->assertSame($submitted, $this->rawRow('form_representations', 1)['representation']);
+
+        $this->get('/language-dictionary/forms/1/representations/1/edit?response_mode=fragment');
+        $this->assertResponseOk();
+        $this->assertSame(
+            $submitted,
+            (string)$this->xpathForUtf8Html((string)$this->_response->getBody())
+                ->evaluate('string(//*[@id="representation-value"]/@value)'),
+        );
+
+        $tampered = $this->issuedRepresentationForm();
+        unset($tampered['value']);
+        $before = $this->rawRow('form_representations', 1);
+        $this->post('/language-dictionary/forms/1/representations/1', $tampered);
+        $this->assertResponseCode(400);
+        $this->assertSame($before, $this->rawRow('form_representations', 1));
+    }
+
+    /**
+     * UX-S02 T14: two value instances on the plain conflict page keep their own label, help and IDs.
+     */
+    public function testPlainConflictValueInstancesKeepOwnRelationships(): void
+    {
+        $this->enableCsrfToken();
+        $first = $this->issuedRepresentationForm();
+        $second = $this->issuedRepresentationForm();
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => 'First editor value'] + $first);
+        $this->post('/language-dictionary/forms/1/representations/1', ['value' => "Draft \u{0294}a\u{0301}"] + $second);
+
+        $this->assertResponseCode(409);
+        $page = $this->xpathForUtf8Html((string)$this->_response->getBody());
+        foreach (['representation-value', 'representation-reapply-value'] as $id) {
+            $input = $this->assertValueFieldRelationships($page, $id, null);
+            $this->assertSame('value', $input->getAttribute('name'));
+            $this->assertSame("Draft \u{0294}a\u{0301}", $input->getAttribute('value'));
+        }
+        $this->assertNoDuplicateElementIds($page);
+    }
+
+    private function assertValueFieldRelationships(DOMXPath $page, string $id, ?string $error): DOMElement
+    {
+        $inputs = $page->query('//input[@id="' . $id . '"]');
+        $this->assertSame(1, $inputs->length, $id);
+        $input = $inputs->item(0);
+        assert($input instanceof DOMElement);
+
+        $labels = $page->query('//label[@for="' . $id . '"]');
+        $this->assertSame(1, $labels->length, $id . ' label');
+        $this->assertSame('Value', trim((string)$labels->item(0)?->textContent));
+
+        $help = $page->query('//*[@id="' . $id . '-help"]');
+        $this->assertSame(1, $help->length, $id . ' help');
+        $helpNode = $help->item(0);
+        assert($helpNode instanceof DOMElement);
+        $this->assertContains('form-text', explode(' ', $helpNode->getAttribute('class')));
+        $this->assertSame(self::VALUE_HELP, trim($helpNode->textContent));
+
+        $classes = explode(' ', $input->getAttribute('class'));
+        $this->assertContains('form-control', $classes);
+        $describedBy = preg_split('/\s+/', trim($input->getAttribute('aria-describedby'))) ?: [];
+        if ($error === null) {
+            $this->assertSame([$id . '-help'], $describedBy);
+            $this->assertFalse($input->hasAttribute('aria-invalid'));
+            $this->assertNotContains('is-invalid', $classes);
+            $this->assertSame(0, $page->query('//*[@id="' . $id . '-error"]')->length);
+
+            return $input;
+        }
+
+        $this->assertSame([$id . '-error', $id . '-help'], $describedBy);
+        $this->assertSame('true', $input->getAttribute('aria-invalid'));
+        $this->assertContains('is-invalid', $classes);
+        $errors = $page->query('//*[@id="' . $id . '-error"]');
+        $this->assertSame(1, $errors->length, $id . ' error');
+        $errorNode = $errors->item(0);
+        assert($errorNode instanceof DOMElement);
+        $this->assertContains('invalid-feedback', explode(' ', $errorNode->getAttribute('class')));
+        $this->assertSame($error, trim($errorNode->textContent));
+        $this->assertTrue($errorNode->parentNode?->isSameNode($input->parentNode) ?? false);
+
+        return $input;
     }
 
     private function modeUrl(string $path, ?string $query, ?string $header): string

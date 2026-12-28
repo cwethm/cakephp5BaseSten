@@ -78,14 +78,36 @@ class DynamicFormHelper extends Helper
 
         $requiredAttribute = !empty($options['required']) ? ' required' : '';
 
+        $invalidAttribute = !empty($options['aria-invalid']) ? ' aria-invalid="true"' : '';
+
+        $maxlengthAttribute = '';
+        $maxlength = $options['maxlength'] ?? null;
+        if ($maxlength !== null && $maxlength !== 0 && $maxlength !== '') {
+            if (
+                (!is_int($maxlength) && !is_string($maxlength))
+                || filter_var($maxlength, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+            ) {
+                throw new InvalidArgumentException('Maxlength must be a positive integer.');
+            }
+            $maxlengthAttribute = sprintf(' maxlength="%d"', (int)$maxlength);
+        }
+
+        $langAttribute = '';
+        if (isset($options['lang']) && $options['lang'] !== '') {
+            $langAttribute = sprintf(' lang="%s"', h((string)$options['lang']));
+        }
+
         return sprintf(
-            '<input type="text" name="%s" value="%s" id="%s"%s%s%s>',
+            '<input type="text" name="%s" value="%s" id="%s"%s%s%s%s%s%s>',
             h($submittedField),
             h($stringValue),
             h((string)$id),
             $classAttribute,
             $ariaAttribute,
             $requiredAttribute,
+            $invalidAttribute,
+            $maxlengthAttribute,
+            $langAttribute,
         );
     }
 

@@ -945,4 +945,67 @@ class DynamicFormHelperContractTest extends TestCase
             $full,
         );
     }
+
+    /**
+     * UX-S02 T14: bare-control composition needs invalid state, length limit and language on the text input.
+     */
+    public function testTextControlMarkupContractWithCompositionOptions(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(
+            '<input type="text" name="name" value="Alice" id="dynamic-form-name">',
+            $helper->textControl('name', 'Alice'),
+        );
+        $this->assertSame(
+            '<input type="text" name="name" value="Alice" id="dynamic-form-name">',
+            $helper->textControl('name', 'Alice', ['aria-invalid' => false, 'maxlength' => 0, 'lang' => '']),
+        );
+
+        $this->assertSame(
+            "<input type=\"text\" name=\"value\" value=\"\u{0294}a\u{0301} &lt;b&gt;\" id=\"representation-value\""
+                . ' class="form-control is-invalid"'
+                . ' aria-describedby="representation-value-error representation-value-help" required'
+                . ' aria-invalid="true" maxlength="258" lang="x-&quot;q&quot;">',
+            $helper->textControl('value', "\u{0294}a\u{0301} <b>", [
+                'id' => 'representation-value',
+                'class' => 'form-control is-invalid',
+                'aria-describedby' => 'representation-value-error representation-value-help',
+                'required' => true,
+                'aria-invalid' => true,
+                'maxlength' => 258,
+                'lang' => 'x-"q"',
+            ]),
+        );
+    }
+
+    public function testTextControlRejectsInvalidMaxlength(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->expectException(InvalidArgumentException::class);
+        $helper->textControl('name', 'Alice', ['maxlength' => '12" onfocus="x']);
+    }
+
+    public function testTextFieldContractIgnoresCompositionOptions(): void
+    {
+        $view = new View();
+
+        /** @var \LemonTools\View\Helper\DynamicFormHelper $helper */
+        $helper = $view->loadHelper('LemonTools.DynamicForm');
+
+        $this->assertSame(
+            '<div class="mb-3">'
+                . '<label for="dynamic-form-name" class="form-label">Name</label>'
+                . '<input type="text" name="name" value="Alice" id="dynamic-form-name" class="form-control">'
+                . '</div>',
+            $helper->textField('name', 'Alice', ['aria-invalid' => true, 'maxlength' => 5, 'lang' => 'shs']),
+        );
+    }
 }

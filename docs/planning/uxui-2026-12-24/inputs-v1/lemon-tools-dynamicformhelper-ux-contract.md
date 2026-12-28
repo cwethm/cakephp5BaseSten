@@ -85,6 +85,14 @@ it as the default `id`; an explicit `$options['id']` overrides it.
   `$options['required']` is truthy; absent by default.
 - **Checkbox fallback** — `checkboxControl()` always emits a hidden input with
   value `0` before the checkbox so unchecked state submits deterministically.
+- **`textControl()` composition options** (UX-S02) — optional, appended after
+  `required` in this order, and omitted when falsy so default output is
+  byte-for-byte unchanged:
+  - `aria-invalid` → `aria-invalid="true"` when truthy;
+  - `maxlength` → positive integer (`null`, `0`, `''` omitted; any other
+    non-positive-integer throws `InvalidArgumentException`);
+  - `lang` → escaped BCP 47 tag when non-empty.
+  `textField()` ignores these options and its markup contract is frozen.
 
 ## Bare controls vs composed field groups
 
@@ -104,8 +112,15 @@ it as the default `id`; an explicit `$options['id']` overrides it.
 - modal generation (see `ModalLauncherHelper`);
 - JavaScript behavior of any kind;
 - global AppView loading;
-- runtime template wiring (no active template consumes the helper yet);
-- validation error rendering (`invalid-feedback` / `is-invalid`).
+- broad runtime template wiring — the only consumer is the UX-S02 canary,
+  `plugins/LanguageDictionary/templates/element/FormRepresentations/value_field.php`
+  (representation `value` only), which loads the helper explicitly, composes
+  `labelFor()` + `textControl()`, and registers `value` with FormProtection
+  itself (`getFormProtector()?->addField('value')`) because bare controls do
+  not;
+- validation error rendering (`invalid-feedback` / `is-invalid`) — consumers
+  render errors with FormHelper's `error` template and pass `aria-invalid` /
+  `aria-describedby` (error id, then help id) into `textControl()`.
 
 Each of these requires its own future prompt slice with test-first coverage.
 

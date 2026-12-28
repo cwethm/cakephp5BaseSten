@@ -10,13 +10,13 @@ const writePath = `/language-dictionary/forms/${seed.formId}/representations/${s
 const isWrite = (url) => url.pathname === writePath;
 const triggerSelector = `[data-sten-key="representation-modal-trigger-${seed.representationId}"]`;
 
-async function waitForModalEvent(page, eventName, action) {
-  await page.evaluate((name) => {
-    window.__t13ModalEvent = new Promise((resolve) => {
+async function waitForModalEvent(page, eventNames, action) {
+  await page.evaluate((names) => {
+    window.__t13ModalEvent = Promise.all(names.map((name) => new Promise((resolve) => {
       const source = name.startsWith('sten:') ? document : document.querySelector('#dynamicModal');
       source.addEventListener(name, resolve, { once: true });
-    });
-  }, eventName);
+    })));
+  }, [eventNames].flat());
   await action();
   await page.evaluate(() => window.__t13ModalEvent);
 }
@@ -24,7 +24,8 @@ async function waitForModalEvent(page, eventName, action) {
 async function openEditor(page, { keyboard = false } = {}) {
   const trigger = page.locator(triggerSelector);
   const modal = page.locator('#dynamicModal');
-  await waitForModalEvent(page, 'sten:modal:opened', async () => {
+  // Content can load before Bootstrap finishes showing; Escape is ignored while the modal is still transitioning.
+  await waitForModalEvent(page, ['sten:modal:opened', 'shown.bs.modal'], async () => {
     if (keyboard) {
       await trigger.focus();
       await page.keyboard.press('Enter');
