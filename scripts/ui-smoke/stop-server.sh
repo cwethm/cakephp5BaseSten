@@ -7,6 +7,23 @@ PID_FILE="${SCRIPT_DIR}/.server.pid"
 COOKIE_FILE="${SCRIPT_DIR}/.ui-smoke.cookies"
 WORK_DIR="${SCRIPT_DIR}/.work"
 
+if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+  source "${ROOT_DIR}/scripts/test-db/run-isolated-gates.sh"
+  isolated_context browser
+  isolated_listener stop smoke
+  isolated_listener free smoke
+  rm -f -- "${COOKIE_FILE}"
+  shopt -s nullglob
+  for path in "${WORK_DIR}"/*; do
+    if ! isolated_file "${path}"; then
+      isolated_fail 'Unowned smoke runtime artifact; refusing cleanup.'
+      exit 2
+    fi
+    rm -- "${path}"
+  done
+  exit 0
+fi
+
 kill_smoke_listener() {
   local listener_pid="$1"
   local command_line=""

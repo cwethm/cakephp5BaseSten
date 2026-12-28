@@ -27,6 +27,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
 
     <h3 id="relationships" class="mt-4"><?= __('Relationships') ?></h3>
     <?php if (!empty($form->form_relations)) : ?>
+    <div class="table-responsive">
     <table class="table table-bordered">
         <thead>
             <tr>
@@ -45,6 +46,7 @@ $this->assign('title', __('Edit Form: {0}', $form->written_representation ?: $fo
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php else : ?>
     <p><?= __('No relationships are defined yet.') ?></p>
     <?php endif; ?>

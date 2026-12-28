@@ -4,6 +4,55 @@
 # Usage: scripts/browser/run-browser.sh [extra playwright test args]
 set -euo pipefail
 
+isolated=0
+playwright_args=()
+for argument in "$@"; do
+  if [[ "${argument}" == "--isolated" ]]; then
+    isolated=1
+  else
+    playwright_args+=("${argument}")
+  fi
+done
+
+if [[ "${isolated}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+  if [[ "${isolated}" != 1 || -z "${LD_ISOLATED_ROOT:-}" ]]; then
+    echo "Isolated browser setup requires --isolated and a private runner context." >&2
+    exit 2
+  fi
+  ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  source "${ROOT_DIR}/scripts/test-db/run-isolated-gates.sh"
+  isolated_context browser
+  isolated_listener free browser
+  isolated_verify_database
+  isolated_verify_bootstraps
+  if [[ "${LD_ISOLATED_CHROMIUM:-}" != "${LD_ISOLATED_STATE}/chromium" ]] ||
+    ! isolated_file "${LD_ISOLATED_CHROMIUM}" || [[ ! -x "${LD_ISOLATED_CHROMIUM}" ]]; then
+    isolated_fail 'A task-owned network-restricted Chromium launcher is required.'
+    exit 2
+  fi
+  "${LD_ISOLATED_CHROMIUM}" --verify-policy
+
+  export BROWSER_DB="${DB_DATABASE}" UI_SMOKE_ISOLATED=1 UI_SMOKE_BASE_URL=http://127.0.0.1:8766
+  bash scripts/ui-smoke/setup.sh --isolated
+  REPORT="$(mktemp "${LD_ISOLATED_STATE}/browser-report.XXXXXXXX")"
+  trap 'rm -f -- "${REPORT}"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  status=0
+  node_modules/.bin/playwright test "${playwright_args[@]}" 2>&1 | tee "${REPORT}" || status=$?
+  isolated_listener free browser
+  if (( status != 0 )); then
+    echo "[browser] FAIL (exit ${status})" >&2
+    exit "${status}"
+  fi
+  if ! grep -Eq '^[[:space:]]*[1-9][0-9]* passed' "${REPORT}"; then
+    echo '[browser] FAIL: no tests ran' >&2
+    exit 1
+  fi
+  echo '[browser] PASS'
+  exit 0
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 

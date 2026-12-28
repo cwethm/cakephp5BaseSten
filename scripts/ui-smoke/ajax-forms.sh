@@ -106,7 +106,7 @@ run_ajax_form_case \
   "${BASE_URL}/language-dictionary/forms/${FORM_ID}/properties/${PROPERTY_ASSIGNMENT_ID}/edit" \
   "form-property-edit-form-${PROPERTY_ASSIGNMENT_ID}" \
   "400" \
-  'Tampered field `lock_version`' \
+  '"kind":"integrity"' \
   "lock_version=0" \
   "property_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#number" \
   "value_uri=http://www.lexinfo.net/ontology/3.0/lexinfo#plural"

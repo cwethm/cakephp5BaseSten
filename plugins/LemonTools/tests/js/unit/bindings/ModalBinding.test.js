@@ -565,3 +565,212 @@ describe('ModalBinding dismissal guard (UX-S01 T08)', () => {
     expect(modal().classList.contains('show')).toBe(false);
   });
 });
+
+// UX-S01 T13: dialog naming, focus order, containment, background exclusion and announcements.
+describe('ModalBinding accessibility (UX-S01 T13)', () => {
+  let ModalBinding;
+  let previousBootstrap;
+
+  const EDITOR = `
+    <form id="editor-a" action="/language-dictionary/forms/1/representations/1" method="post">
+      <input type="hidden" name="lock_version" value="1">
+      <select id="type-a" name="representation_type"><option value="a" selected>A</option></select>
+      <input type="text" id="value-a" name="value" value="Stored">
+      <button type="submit">Save</button>
+    </form>`;
+
+  beforeEach(async () => {
+    await loadBrowserScript('webroot/js/core/FormDirtyState.js');
+    await loadBrowserScript('webroot/js/bindings/ModalBinding.js');
+    ModalBinding = window.ModalBinding;
+    previousBootstrap = window.bootstrap;
+    window.bootstrap = {
+      Modal: {
+        getOrCreateInstance: (modal) => ({
+          show: () => modal.classList.add('show'),
+          hide: () => {
+            const event = new Event('hide.bs.modal', { cancelable: true });
+            modal.dispatchEvent(event);
+            if (!event.defaultPrevented) {
+              modal.classList.remove('show');
+              modal.dispatchEvent(new Event('hidden.bs.modal'));
+            }
+          },
+        }),
+      },
+    };
+
+    document.body.innerHTML = `
+      <main id="page">
+        <div id="collection" data-sten-component="representation-collection">
+          <h3 id="collection-heading">Representations</h3>
+          <div id="row-1">
+            <span>Stored</span>
+            <button id="trigger-a" data-sten-key="trigger-1" data-sten-modal-title="Edit Representation"
+              data-sten-modal-context="<b>Stored</b>"
+              data-sten-endpoint="/language-dictionary/forms/1/representations/1/edit">Edit</button>
+          </div>
+        </div>
+      </main>
+      <div class="modal" id="dynamicModal" aria-hidden="true">
+        <div class="modal-content">
+          <h5 id="dynamicModalLabel" tabindex="-1"></h5>
+          <button type="button" class="btn-close" aria-label="Close"></button>
+          <div id="dynamicModalStatus" role="status" aria-live="polite"></div>
+          <div id="dynamicModalBody"></div>
+        </div>
+      </div>
+      <div id="dynamicModalAnnouncer" role="status" aria-live="polite"></div>
+    `;
+  });
+
+  afterEach(() => {
+    window.bootstrap = previousBootstrap;
+  });
+
+  function htmlResponse(html) {
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      headers: { get: () => 'text/html; charset=utf-8' },
+      text: async () => html,
+    };
+  }
+
+  function binding(fetchImpl = vi.fn(async () => htmlResponse(EDITOR))) {
+    return new ModalBinding({ fetchImpl, logger: { error: vi.fn(), warn: vi.fn() } });
+  }
+
+  function modal() {
+    return document.querySelector('#dynamicModal');
+  }
+
+  function close() {
+    window.bootstrap.Modal.getOrCreateInstance(modal()).hide();
+  }
+
+  function save(payload) {
+    const form = document.querySelector('#editor-a');
+    document.dispatchEvent(new CustomEvent('sten:request:start', { detail: { form, method: 'POST' } }));
+    document.dispatchEvent(new CustomEvent('sten:request:success', { detail: { form, status: 200, payload } }));
+  }
+
+  test('the dialog is named with its record context as text, never markup', async () => {
+    await binding().handleModalTrigger(null, document.querySelector('#trigger-a'));
+
+    const title = document.querySelector('#dynamicModalLabel');
+    expect(title.textContent).toBe('Edit Representation: <b>Stored</b>');
+    expect(title.querySelector('b')).toBeNull();
+    expect(modal().getAttribute('role')).toBe('dialog');
+    expect(modal().getAttribute('aria-modal')).toBe('true');
+    expect(modal().getAttribute('aria-labelledby')).toBe('dynamicModalLabel');
+  });
+
+  test('loading focuses the heading and reports busy; the loaded editor focuses its first editable control', async () => {
+    let release;
+    const fetchImpl = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    const pending = binding(fetchImpl).handleModalTrigger(null, document.querySelector('#trigger-a'));
+    await Promise.resolve();
+
+    expect(document.activeElement.id).toBe('dynamicModalLabel');
+    expect(document.querySelector('#dynamicModalBody').getAttribute('aria-busy')).toBe('true');
+    expect(document.querySelector('#dynamicModalStatus').textContent).toBe('Loading editor');
+
+    release(htmlResponse(EDITOR));
+    await pending;
+
+    expect(document.activeElement.id).toBe('type-a');
+    expect(document.querySelector('#dynamicModalBody').hasAttribute('aria-busy')).toBe(false);
+    expect(document.querySelector('#dynamicModalStatus').textContent).toBe('');
+  });
+
+  test('a loaded editor that opens with a recovery summary focuses that summary', async () => {
+    const html = `<div id="summary" role="alert" tabindex="-1">Changed by someone else</div>${EDITOR}`;
+    await binding(vi.fn(async () => htmlResponse(html))).handleModalTrigger(null, document.querySelector('#trigger-a'));
+
+    expect(document.activeElement.id).toBe('summary');
+  });
+
+  test('the background is inert while the dialog is open and restored when it closes', async () => {
+    await binding().handleModalTrigger(null, document.querySelector('#trigger-a'));
+
+    expect(document.querySelector('#page').hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('#dynamicModalAnnouncer').hasAttribute('inert')).toBe(false);
+    expect(modal().hasAttribute('inert')).toBe(false);
+
+    close();
+
+    expect(document.querySelector('#page').hasAttribute('inert')).toBe(false);
+    expect(document.activeElement.id).toBe('trigger-a');
+  });
+
+  test('Tab and Shift+Tab wrap inside the dialog instead of leaving the document', async () => {
+    await binding().handleModalTrigger(null, document.querySelector('#trigger-a'));
+    const closeButton = modal().querySelector('.btn-close');
+    const saveButton = modal().querySelector('#editor-a [type="submit"]');
+
+    saveButton.focus();
+    const forward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    saveButton.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(closeButton);
+
+    const backward = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    closeButton.dispatchEvent(backward);
+    expect(backward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(saveButton);
+  });
+
+  test('Tab and Shift+Tab stay inside the discard confirmation', async () => {
+    const instance = binding();
+    await instance.handleModalTrigger(null, document.querySelector('#trigger-a'));
+    document.querySelector('#value-a').value = 'Changed';
+    close();
+
+    const keep = modal().querySelector('[data-sten-confirm="keep"]');
+    const discard = modal().querySelector('[data-sten-confirm="discard"]');
+    expect(document.activeElement).toBe(keep);
+
+    discard.focus();
+    const forward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    discard.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(keep);
+
+    const backward = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    keep.dispatchEvent(backward);
+    expect(backward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(discard);
+  });
+
+  test('after a save replaces the trigger, focus goes to the updated record action and success is announced outside the dialog', async () => {
+    await binding().handleModalTrigger(null, document.querySelector('#trigger-a'));
+    save({ success: true, message: 'Representation saved.', state: { closeModal: true, focusTarget: '#row-1' } });
+    document.querySelector('#collection').outerHTML = `
+      <div id="collection" data-sten-component="representation-collection">
+        <h3>Representations</h3>
+        <div id="row-1"><span>Saved</span><button id="trigger-a-new" data-sten-key="trigger-1">Edit</button></div>
+      </div>`;
+
+    close();
+
+    expect(document.activeElement.id).toBe('trigger-a-new');
+    const announcer = document.querySelector('#dynamicModalAnnouncer');
+    expect(announcer.textContent).toBe('Representation saved.');
+    expect(modal().contains(announcer)).toBe(false);
+  });
+
+  test('without a surviving trigger or record action, focus goes to the owning component heading', async () => {
+    await binding().handleModalTrigger(null, document.querySelector('#trigger-a'));
+    document.querySelector('#collection').outerHTML = `
+      <div id="collection" data-sten-component="representation-collection">
+        <h3 id="new-heading">Representations</h3><p>No representations have been added yet.</p>
+      </div>`;
+
+    close();
+
+    expect(document.activeElement.id).toBe('new-heading');
+    expect(document.activeElement.getAttribute('tabindex')).toBe('-1');
+  });
+});

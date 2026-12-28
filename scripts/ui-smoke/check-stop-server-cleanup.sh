@@ -10,6 +10,13 @@ WORK_FILE="${WORK_DIR}/stop-cleanup-sentinel.tmp"
 OUTPUT_FILE="$(mktemp)"
 
 cleanup() {
+  if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+    if [[ "${LISTENER_STARTED:-0}" == 1 ]]; then
+      "${SCRIPT_DIR}/stop-server.sh"
+    fi
+    rm -- "${OUTPUT_FILE}"
+    return
+  fi
   if [[ -f "${PID_FILE}" ]]; then
     "${SCRIPT_DIR}/stop-server.sh" >/dev/null 2>&1 || true
   fi
@@ -34,11 +41,13 @@ if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
 fi
 
 "${SCRIPT_DIR}/start-server.sh" >"${OUTPUT_FILE}" 2>&1
+LISTENER_STARTED=1
 "${SCRIPT_DIR}/wait-for-server.sh" >>"${OUTPUT_FILE}" 2>&1
 mkdir -p "${WORK_DIR}"
 printf 'sentinel' > "${COOKIE_FILE}"
 printf 'sentinel' > "${WORK_FILE}"
 "${SCRIPT_DIR}/stop-server.sh" >>"${OUTPUT_FILE}" 2>&1
+LISTENER_STARTED=0
 
 if [[ -f "${PID_FILE}" ]]; then
   echo "stop-server.sh left a pid file behind." >&2

@@ -10,6 +10,7 @@
     <h3 id="properties" class="mt-4"><?= __('Form Properties') ?></h3>
 
     <?php if (!empty($form->form_property_assignments)) : ?>
+        <div class="table-responsive">
         <table class="table table-bordered">
             <thead>
                 <tr>
@@ -48,6 +49,7 @@
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php else : ?>
         <p><?= __('No form properties have been added yet.') ?></p>
     <?php endif; ?>

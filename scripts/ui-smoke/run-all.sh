@@ -5,6 +5,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/.ui-smoke.env"
 
 cleanup() {
+  if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+    source "${SCRIPT_DIR}/../test-db/run-isolated-gates.sh"
+    isolated_smoke_cleanup "${SCRIPT_DIR}"
+    return
+  fi
   "${SCRIPT_DIR}/stop-server.sh" >/dev/null 2>&1 || true
   "${SCRIPT_DIR}/setup.sh" --reset-only >/dev/null 2>&1 || true
 }

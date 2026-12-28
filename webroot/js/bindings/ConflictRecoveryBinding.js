@@ -80,6 +80,12 @@
         container.appendChild(signIn);
       }
       form.appendChild(container);
+
+      // Save is disabled while unsettled, so a keyboard user's focus has fallen to <body>; offer the safe action.
+      const active = document.activeElement;
+      if (!active || active === document.body || active.disabled || !active.isConnected) {
+        check.focus();
+      }
     }
 
     onClick(event) {

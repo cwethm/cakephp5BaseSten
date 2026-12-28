@@ -1,4 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Run through scripts/browser/run-browser.sh, which provisions the isolated database.
 const port = 8766;
@@ -8,8 +10,24 @@ if (!/^ld_browser_[A-Za-z0-9_]+$/.test(browserDb)) {
   throw new Error('BROWSER_DB must name an isolated ld_browser_* database; use scripts/browser/run-browser.sh.');
 }
 
+const root = process.env.LD_ISOLATED_ROOT;
+const isolated = root !== undefined;
+const artifacts = isolated ? join(root, 'state', 'playwright') : undefined;
+const chromium = process.env.LD_ISOLATED_CHROMIUM;
+if (isolated && (
+  process.env.LD_ISOLATED_TARGET !== 'browser' ||
+  browserDb !== process.env.LD_ISOLATED_BROWSER_DB ||
+  realpathSync(process.cwd()) !== join(root, 'checkout') ||
+  realpathSync(artifacts) !== artifacts ||
+  chromium !== join(root, 'state', 'chromium') ||
+  realpathSync(chromium) !== chromium
+)) {
+  throw new Error('Playwright requires the verified private browser context.');
+}
+
 export default defineConfig({
   testDir: './tests/browser',
+  ...(isolated ? { outputDir: artifacts } : {}),
   forbidOnly: true,
   fullyParallel: false,
   workers: 1,
@@ -18,6 +36,13 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
+    ...(isolated ? {
+      serviceWorkers: 'block',
+      launchOptions: {
+        executablePath: chromium,
+        args: ['--disable-quic', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+      },
+    } : {}),
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },

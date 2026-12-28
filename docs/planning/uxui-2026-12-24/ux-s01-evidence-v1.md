@@ -535,3 +535,102 @@ and passed against the patch.
 The PHP and browser runs used separate disposable MySQL containers with no published ports and
 restricted task-only accounts. The browser suite ran with external network access disabled. These
 results do not waive the remaining full-gate failures or constitute approval to start another slice.
+
+## Isolated gate runner — G8/G9/G12 before T13 (base `76f20b45`)
+
+`scripts/test-db/run-isolated-gates.sh` runs PHPUnit, G8, G9, and G12 inside a disposable,
+non-root container with no published ports and only an internal bridge route. It verifies the
+database server identity, task-only grants, and bootstrap hashes before every gate. The browser
+database is imported from a reviewed synthetic seed rather than copied from an application database.
+Smoke listeners are owned and stopped by the runner, and Chromium is denied connections to the smoke
+origin and database port.
+
+The G8 stale-lock case previously expected the debug text ``Tampered field `lock_version` ``. It now
+expects the approved T05/T11 integrity contract, HTTP 400 with `"kind":"integrity"`, with user approval.
+
+| Check | Result |
+|---|---|
+| LanguageDictionary PHPUnit (isolated) | 271 tests passed, 1575 assertions |
+| Root PHPUnit (isolated) | 231 tests passed, 735 assertions |
+| JavaScript | 91 unit and 66 integration tests passed |
+| Runner infrastructure tests | 57 tests passed, 212 assertions |
+| G8 | Pass: plain, AJAX valid/invalid, stale-lock 400 + `kind:integrity`, wrong-parent 404, port guard, stop cleanup |
+| G9 | Pass: order, role, and canonical persistence each changed and restored |
+| G12 | Pass: 23 tests passed |
+| G10 | Full gate still fails on the baseline (99 errors, 170 warnings); 0 new diagnostics; new runner files clean |
+| G11 | Full gate still fails on the baseline (56 findings); 0 new diagnostics; new runner files clean |
+
+All disposable databases, accounts, containers, the bridge network, and the image were removed afterwards,
+and removal was verified.
+
+## T13 — Representation editor accessibility
+
+The modal is named with the record value as text. It makes the background inert, focuses the heading
+while loading, and moves to the first editable control or the recovery summary once loaded. Tab and
+Shift+Tab stay inside the dialog or the discard confirmation. Closing returns focus to the owner;
+successful saves are announced in a polite live region outside the dialog. Validation has one error
+alert. The editor page uses responsive table containers so wide collection cells do not make the
+page scroll sideways while the dialog is open.
+
+Existing field IDs were retained: only one editor is mounted, and the browser checks assert
+document-wide ID uniqueness and resolved label/help/error references after opening, repeated 422
+replacement, and reopening after a save.
+
+| Check | Result |
+|---|---|
+| JavaScript | 166 tests passed across 25 files |
+| G8/G9 | Both passed on the final candidate in the isolated environment; one earlier G8 start failed closed on listener identity and passed on rerun |
+| G10 | Same baseline totals: 99 errors and 170 warnings; changed templates add no diagnostics |
+| G11 | Same baseline total: 56 findings at level 8; T13 changes no class source in the analysed paths |
+| G12 | All 31 cases passed across two runs: 23 existing cases in the full run, then all 8 T13 cases after replacing repeated Tab loops with direct keyboard wrap checks and increasing the T13 timeout. No application changes between these runs. |
+
+Chromium reported zero axe WCAG 2.1 A/AA violations in the open, validation, conflict, and
+outcome-unknown dialog states. At 320 px and at 640 px (the agreed 200% zoom emulation), the
+page and dialog had no horizontal overflow and the visible controls were reachable. The isolated
+databases, accounts, containers, network, and runtime image were removed and their removal verified.
+
+### Manual screen-reader sign-off (pending; not a G12 gate)
+
+Run once per release candidate with NVDA/Chrome on Windows and VoiceOver/Safari on macOS. Record
+the release candidate, tester, OS/browser/screen-reader versions, and pass/fail for each item:
+
+- Open with the keyboard. Hear the record-specific dialog name and loading status; confirm focus
+  moves from the heading to the first editable control and Tab/Shift+Tab cannot reach the background.
+- Submit an invalid draft. Hear one validation alert and the linked message when focus moves to the
+  invalid field. Repeat with a conflict and an unknown save; verify the recovery message and action.
+- Press Escape on a dirty draft. Verify that focus starts on Keep editing, stays within the
+  confirmation, and returns to the editor when keeping the draft.
+- Close a clean editor and save an updated record. Verify focus returns to the owner and the save
+  announcement is heard after the dialog closes.
+- Read a representation value containing non-English characters (glottal stops, combining marks,
+  superscripts). Record whether the text is pronounced or spelled acceptably.
+
+### Deferred screen-reader follow-ups (not yet observed; recorded 2026-12-28)
+
+No NVDA or VoiceOver run has occurred, so these items are risks found by code review, not
+confirmed failures. Check them during the manual sign-off and fix confirmed issues in a later slice.
+
+| # | Risk | Likely symptom | Possible mitigation |
+|---|------|----------------|---------------------|
+| SR1 | Representation values have no `lang` attribute (title, table cells, value field, comparison). | Dictionary words read with the English voice; special characters spelled out or skipped. | Add `lang` from the representation's language/variety. **Needs a decision** on the language-code source (BCP 47 / ISO 639-3 / private-use subtags). |
+| SR2 | `announceOutside()` sets the save message while focus returns to the owner button; identical repeat messages are not cleared first. | VoiceOver drops "Representation saved"; NVDA reads it late; a second identical save is silent. | Clear the region, then set the text after a short delay (≈150 ms) following focus restore. |
+| SR3 | Loading focuses the heading, announces "Loading editor", then moves focus to the first control. | Dialog name cut off or read twice; loading status never heard. | Keep focus on the heading until content loads, or drop the separate loading status when loading is fast. |
+| SR4 | The conflict summary is both `role="alert"` and focused; the hidden validation alert is inserted by HTML replacement while focus moves to the field. | NVDA reads the conflict message twice; VoiceOver/Safari ignores the replaced validation alert. | Use either focus or `role="alert"` for the conflict summary, not both; announce validation through a persistent live region. |
+| SR5 | Safari's `aria-modal` support has been inconsistent, and focus lands on a control rather than the dialog. | VoiceOver does not announce entering the dialog. | Confirm in testing; if needed, focus the dialog container first. |
+| SR6 | The discard confirmation is an `alertdialog` nested inside the dialog. | NVDA skips the description; VoiceOver arrow-key reading reaches the inert editor. | Confirm in testing; if needed, move the confirmation out of the dialog DOM. |
+| SR7 | Everything outside the dialog except the announcer is `inert` while it is open. | Existing flash toasts are silent while the editor is open. | Route toasts raised during the dialog through the announcer. |
+
+### Release follow-up: screen-reader CI runners (owner action, recorded 2026-12-28)
+
+**TODO (owner):** set up GitHub-hosted runners to automate the screen-reader checks before relying
+on them for a release. Until then, the manual NVDA and VoiceOver sign-off above remains required.
+
+- NVDA: `windows-latest` with `guidepup/setup-action`, Playwright using the real Chrome channel
+  (`channel: 'chrome'`), not bundled Chromium, so it matches the agreed NVDA/Chrome combination.
+- VoiceOver: `macos-latest` with `guidepup/setup-action`. Playwright drives WebKit, not Safari, so
+  either drive Safari directly with `@guidepup/guidepup` or amend decisions §2 to accept WebKit for
+  automated runs while keeping Safari for the manual check.
+- Serve the app to the runners from disposable isolated data only (macOS runners have no Docker);
+  never point at live services or data. Keep any SSH key in GitHub secrets, scoped to the isolated host.
+- Start as a non-blocking, on-demand or release-branch job (macOS minutes cost 10x, Windows 2x on
+  private repositories). Pronunciation (SR1) and overall listening experience stay manual.

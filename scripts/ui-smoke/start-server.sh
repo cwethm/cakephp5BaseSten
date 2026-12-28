@@ -7,6 +7,13 @@ ENV_FILE="${SCRIPT_DIR}/.ui-smoke.env"
 PID_FILE="${SCRIPT_DIR}/.server.pid"
 LOG_FILE="${SCRIPT_DIR}/.server.log"
 
+if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+  source "${ROOT_DIR}/scripts/test-db/run-isolated-gates.sh"
+  isolated_context browser
+  isolated_listener start smoke
+  exit 0
+fi
+
 if [[ -f "${ENV_FILE}" ]]; then
   # shellcheck disable=SC1090
   source "${ENV_FILE}"

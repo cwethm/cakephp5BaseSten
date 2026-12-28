@@ -51,6 +51,10 @@
       this.writeState = null;
       this.lastFocused = null;
       this.modalBodyTarget = null;
+      this.inertElements = [];
+      this.ownerKey = '';
+      this.ownerComponentId = '';
+      this.pendingAnnouncement = '';
       this.boundOnRequestSuccess = this.onRequestSuccess.bind(this);
       this.boundOnRequestStart = this.onRequestStart.bind(this);
       this.boundOnRequestUnknown = this.onRequestUnknown.bind(this);
@@ -152,6 +156,7 @@
           responseMode,
           modalBodyTarget,
           modalTitle,
+          modalContext: String(trigger.dataset.stenModalContext || '').trim(),
           allowedTargets,
           trigger,
         };
@@ -175,6 +180,7 @@
         modalTitle: typeof provided.modalTitle === 'string' && provided.modalTitle.trim() !== ''
           ? provided.modalTitle.trim()
           : defaults.modalTitle,
+        modalContext: typeof provided.modalContext === 'string' ? provided.modalContext.trim() : '',
         allowedTargets: this.parseAllowedTargets(provided.allowedTargets || '', modalBodyTarget),
         trigger: provided.trigger || null,
       };
@@ -207,11 +213,166 @@
     }
 
     getModalElements() {
+      const modal = document.querySelector(this.modalSelector);
+
       return {
-        modal: document.querySelector(this.modalSelector),
+        modal,
         body: document.querySelector(this.modalBodySelector),
         title: document.querySelector(this.modalTitleSelector),
+        status: modal ? modal.querySelector('#dynamicModalStatus') : null,
       };
+    }
+
+    setLoadingState(loading) {
+      const { body, status } = this.getModalElements();
+      if (body) {
+        if (loading) {
+          body.setAttribute('aria-busy', 'true');
+        } else {
+          body.removeAttribute('aria-busy');
+        }
+      }
+      if (status) {
+        status.textContent = loading ? 'Loading editor' : '';
+      }
+    }
+
+    /**
+     * Tabbable, enabled and rendered controls inside the container, in DOM order.
+     */
+    focusableWithin(container) {
+      const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, '
+        + '[tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+      return Array.from(container.querySelectorAll(selector)).filter((el) => {
+        if (el.disabled || el.getAttribute('tabindex') === '-1' || el.closest('[inert], [hidden]')) {
+          return false;
+        }
+        for (let node = el; node && node !== container.parentElement; node = node.parentElement) {
+          const style = window.getComputedStyle(node);
+          if (style.display === 'none' || style.visibility === 'hidden') {
+            return false;
+          }
+        }
+
+        return true;
+      });
+    }
+
+    focusTitle() {
+      const { title } = this.getModalElements();
+      if (!title) {
+        return;
+      }
+      if (!title.hasAttribute('tabindex')) {
+        title.setAttribute('tabindex', '-1');
+      }
+      title.focus();
+    }
+
+    /**
+     * A recovery or error summary delivered with the content wins; otherwise the first editable control.
+     */
+    applyInitialFocus() {
+      const { body } = this.getModalElements();
+      if (!body) {
+        return;
+      }
+
+      const summary = body.querySelector('[role="alert"][tabindex="-1"]');
+      if (summary) {
+        summary.focus();
+
+        return;
+      }
+
+      const control = body.querySelector(
+        'input:not([type="hidden"]):not([disabled]):not([readonly]), '
+          + 'select:not([disabled]), textarea:not([disabled]):not([readonly])',
+      );
+      if (control) {
+        control.focus();
+
+        return;
+      }
+
+      this.focusTitle();
+    }
+
+    /**
+     * Makes everything outside the dialog inert, walking from the dialog up to <body>.
+     */
+    excludeBackground(modal) {
+      this.restoreBackground();
+      const announcer = document.querySelector('#dynamicModalAnnouncer');
+      let node = modal;
+      while (node && node.parentElement && node !== document.body) {
+        Array.from(node.parentElement.children).forEach((sibling) => {
+          if (sibling === node || sibling === announcer || sibling.hasAttribute('inert')
+            || sibling.classList.contains('modal-backdrop') || ['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName)) {
+            return;
+          }
+          sibling.setAttribute('inert', '');
+          this.inertElements.push(sibling);
+        });
+        node = node.parentElement;
+      }
+    }
+
+    restoreBackground() {
+      this.inertElements.forEach((element) => element.removeAttribute('inert'));
+      this.inertElements = [];
+    }
+
+    /**
+     * Closing focus: prescribed focusable target, surviving trigger, the owner's record action or record
+     * heading, then the owning component's heading. Never leaves focus on <body> when any of those exist.
+     */
+    restoreOwnerFocus(trigger) {
+      const target = typeof this.pendingFocusTarget === 'string' && this.pendingFocusTarget.trim() !== ''
+        ? document.querySelector(this.pendingFocusTarget.trim())
+        : null;
+      const tryFocus = (element) => {
+        if (!element || !element.isConnected || typeof element.focus !== 'function' || element.closest('[hidden], [inert]')) {
+          return false;
+        }
+        element.focus();
+
+        return document.activeElement === element;
+      };
+      const focusHeading = (scope) => {
+        const heading = scope ? scope.querySelector('h1, h2, h3, h4, h5, h6') : null;
+        if (heading && !heading.hasAttribute('tabindex')) {
+          heading.setAttribute('tabindex', '-1');
+        }
+
+        return tryFocus(heading);
+      };
+      const ownerAction = this.ownerKey
+        ? Array.from(document.querySelectorAll('[data-sten-key]')).find((el) => el.dataset.stenKey === this.ownerKey)
+        : null;
+
+      if (target && (target.matches('a[href], button, input, select, textarea') || target.hasAttribute('tabindex'))
+        && tryFocus(target)) {
+        return;
+      }
+      if (tryFocus(trigger) || tryFocus(ownerAction) || focusHeading(target)) {
+        return;
+      }
+      focusHeading(this.ownerComponentId ? document.getElementById(this.ownerComponentId) : null);
+    }
+
+    announceOutside(message) {
+      let announcer = document.querySelector('#dynamicModalAnnouncer');
+      if (!announcer) {
+        announcer = document.createElement('div');
+        announcer.id = 'dynamicModalAnnouncer';
+        announcer.className = 'visually-hidden';
+        announcer.setAttribute('role', 'status');
+        announcer.setAttribute('aria-live', 'polite');
+        document.body.appendChild(announcer);
+      }
+      announcer.textContent = message;
     }
 
     ensureModalLifecycleBindings(modal) {
@@ -238,8 +399,48 @@
       // Cancel, X, Escape and backdrop all start with the cancelable hide.bs.modal.
       modal.addEventListener('hide.bs.modal', (event) => this.onModalHide(event, modal));
 
+      // With the background inert, Tab past either end would leave the document; wrap inside the dialog.
+      modal.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || event.defaultPrevented || this.confirmation) {
+          return;
+        }
+        const focusable = this.focusableWithin(modal);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          this.focusTitle();
+
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        const outside = !focusable.includes(active);
+        if (event.shiftKey && (active === first || outside)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || outside)) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
+
+      // Bootstrap's focus trap focuses the dialog element on shown; move focus to the state's target.
+      modal.addEventListener('shown.bs.modal', (event) => {
+        if (event.target !== modal) {
+          return;
+        }
+        const { body } = this.getModalElements();
+        if (body && body.getAttribute('aria-busy') === 'true') {
+          this.focusTitle();
+        } else if (document.activeElement === modal || !modal.contains(document.activeElement)) {
+          this.applyInitialFocus();
+        }
+      });
+
       modal.addEventListener('hidden.bs.modal', () => {
         this.invalidateRead();
+        this.setLoadingState(false);
+        this.restoreBackground();
         this.dirtyBaseline = null;
         this.allowHide = false;
         this.activeWrite = null;
@@ -249,10 +450,11 @@
         const trigger = this.activeTrigger;
         this.activeTrigger = null;
 
-        const focused = this.focusSelector(this.pendingFocusTarget);
+        this.restoreOwnerFocus(trigger);
         this.pendingFocusTarget = null;
-        if (!focused && trigger && typeof trigger.focus === 'function') {
-          trigger.focus();
+        if (this.pendingAnnouncement) {
+          this.announceOutside(this.pendingAnnouncement);
+          this.pendingAnnouncement = '';
         }
 
         document.dispatchEvent(new CustomEvent('sten:modal:closed', {
@@ -456,6 +658,16 @@
       discard.addEventListener('click', () => this.discardLocalChanges());
 
       panel.append(heading, message, keep, discard);
+      panel.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') {
+          return;
+        }
+        event.preventDefault();
+        const next = event.shiftKey
+          ? (document.activeElement === keep ? discard : keep)
+          : (document.activeElement === discard ? keep : discard);
+        next.focus();
+      });
       body.parentNode.insertBefore(panel, body);
       body.setAttribute('inert', '');
       this.confirmation = { panel, action };
@@ -605,6 +817,11 @@
       }
 
       if (state.closeModal) {
+        if (payload.success !== false) {
+          this.pendingAnnouncement = typeof payload.message === 'string' && payload.message.trim() !== ''
+            ? payload.message.trim()
+            : 'Saved.';
+        }
         document.dispatchEvent(new CustomEvent('sten:modal:saved', {
           bubbles: true,
           detail: {
@@ -616,25 +833,18 @@
       }
     }
 
-    focusSelector(selector) {
-      if (typeof selector !== 'string' || selector.trim() === '') {
-        return false;
-      }
-
-      const target = document.querySelector(selector.trim());
-      if (!target || typeof target.focus !== 'function') {
-        return false;
-      }
-
-      target.focus();
-
-      return document.activeElement === target;
-    }
-
     showModal(modal) {
       if (!modal) {
         return;
       }
+
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      const { title } = this.getModalElements();
+      if (title && title.id) {
+        modal.setAttribute('aria-labelledby', title.id);
+      }
+      this.excludeBackground(modal);
 
       if (window.bootstrap && window.bootstrap.Modal) {
         window.bootstrap.Modal.getOrCreateInstance(modal).show();
@@ -674,6 +884,10 @@
       }
 
       this.activeTrigger = trigger;
+      this.ownerKey = String(trigger?.dataset?.stenKey || '');
+      const owner = trigger?.parentElement?.closest?.('[data-sten-component][id]');
+      this.ownerComponentId = owner ? owner.id : '';
+      this.pendingAnnouncement = '';
 
       const request = this.resolveTriggerRequest(trigger, { allowLegacyModalUrl: false });
       const url = request.url;
@@ -716,6 +930,8 @@
 
       body.innerHTML = '<div class="text-center p-4"><div class="spinner-border"></div></div>';
       this.showModal(modal);
+      this.setLoadingState(true);
+      this.focusTitle();
 
       const headers = {
         'X-Requested-With': 'XMLHttpRequest',
@@ -769,7 +985,8 @@
         body.innerHTML = this.wrapModalBody(html, options.modalBodyTarget);
 
         if (title) {
-          title.textContent = options.modalTitle || (options.mode === 'form' ? 'Edit' : 'Details');
+          const name = options.modalTitle || (options.mode === 'form' ? 'Edit' : 'Details');
+          title.textContent = options.modalContext ? `${name}: ${options.modalContext}` : name;
         }
 
         this.hydrateSelectedValues(body);
@@ -779,6 +996,8 @@
         this.dirtyBaseline = loadedForm && window.FormDirtyState
           ? window.FormDirtyState.capture(loadedForm)
           : null;
+        this.setLoadingState(false);
+        this.applyInitialFocus();
 
         document.dispatchEvent(new CustomEvent('sten:modal:opened', {
           bubbles: true,
@@ -805,6 +1024,7 @@
         }
         this.readController = null;
         this.logger.error('Failed to load modal content:', error);
+        this.setLoadingState(false);
         this.dirtyBaseline = hadPreviousContent ? previousDirtyBaseline : null;
         this.renderModalLoadFailure(body, error, url, options, previousHtml, hadPreviousContent);
 

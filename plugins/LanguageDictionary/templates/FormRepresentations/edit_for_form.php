@@ -54,18 +54,20 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
                     (int)$representation->lock_version,
                 )) ?></p>
                 <div data-sten-conflict-recovery="true">
-                    <button type="button" class="btn btn-sm btn-outline-primary" data-sten-conflict-action="compare">
+                    <button type="button" class="btn btn-sm btn-outline-dark" data-sten-conflict-action="compare">
                         <?= __('Compare current version') ?>
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" data-sten-conflict-action="reapply">
                         <?= __('Reapply draft to fresh form') ?>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" data-sten-conflict-action="discard">
+                    <button type="button" class="btn btn-sm btn-danger" data-sten-conflict-action="discard">
                         <?= __('Discard my draft and use current') ?>
                     </button>
                 </div>
             <?php endif; ?>
         </div>
+    <?php elseif ($representation->hasErrors()) : ?>
+        <p class="visually-hidden" role="alert"><?= __('Please correct the errors in the form.') ?></p>
     <?php endif; ?>
 
     <?php if ($plainConflict && $currentRepresentation !== null && $reapplyRepresentation !== null) : ?>

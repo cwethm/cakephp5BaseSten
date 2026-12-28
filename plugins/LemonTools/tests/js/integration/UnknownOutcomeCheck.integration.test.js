@@ -246,6 +246,19 @@ describe('Integration: outcome-unknown read-only check (UX-S01 T10)', () => {
     expect(server.writes).toHaveLength(1);
   });
 
+  test('a keyboard save that becomes unknown moves focus from the disabled Save to the check', async () => {
+    await open('trigger-a');
+    $('#representation-value').value = 'My draft';
+    save().focus();
+    const unknown = nextEvent('sten:request:unknown');
+    $('#representation-form-1').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await unknown;
+    await settle();
+
+    expect(save().disabled).toBe(true);
+    expect(document.activeElement).toBe(checkButton());
+  });
+
   test.each([
     ['the write is still pending and the stored value differs from the draft', 1, 'Stored', true],
     ['the write is still pending and the stored value matches the draft', 1, 'My draft', true],
