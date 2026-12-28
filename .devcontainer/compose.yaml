@@ -13,26 +13,23 @@ services:
       DEBUG: "true"
       SECURITY_SALT: "change-this-in-real-project"
       XDEBUG_MODE: "off"
-      DB_HOST: db
+      DB_HOST: t13-db
       DB_PORT: 3306
       DB_USERNAME: cake
       DB_PASSWORD: cake
-      DB_DATABASE: cakephp_app
-      DB_TEST_DATABASE: cakephp_test
-      DB_ROOT_HOST: db
-      DB_ROOT_PORT: 3306
-      DB_ROOT_USERNAME: root
-      DB_ROOT_PASSWORD: root
+      DB_DATABASE: t13review
+      DB_TEST_DATABASE: t13review
+      T13_REVIEW: "1"
     depends_on:
-      db:
+      t13-db:
         condition: service_healthy
 
-  db:
+  t13-db:
     image: mysql:8.4
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: cakephp_app
+      MYSQL_DATABASE: t13review
       MYSQL_USER: cake
       MYSQL_PASSWORD: cake
     healthcheck:
@@ -41,7 +38,7 @@ services:
       timeout: 5s
       retries: 12
     volumes:
-      - mysql-data:/var/lib/mysql
+      - t13-review-data:/var/lib/mysql
 
 volumes:
-  mysql-data:
+  t13-review-data:

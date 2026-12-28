@@ -8,6 +8,25 @@ A skeleton for creating applications with [CakePHP](https://cakephp.org) 5.x.
 
 The framework source code can be found here: [cakephp/cakephp](https://github.com/cakephp/cakephp).
 
+## T13 disposable review Codespace
+
+This branch is for manual accessibility review only. Do not merge its devcontainer
+configuration into the application branch or rebuild an existing Codespace with it.
+Create a new Codespace from `t13-disposable-review`. Setup uses its own MySQL
+container and volume, imports only the bundled Usermgmt sample schema, and provisions
+one synthetic lexical entry, form, and representation. It does not import the
+application database dump.
+
+Once setup finishes, run `cat ~/.t13-review/login` in the Codespace terminal to
+see the disposable login. Keep that credential private. In the same terminal,
+run `bash .devcontainer/t13-review.sh serve` and leave it running.
+
+In the **Ports** tab, confirm `8765` is **Private** and open it in your browser.
+Log in, then visit `/language-dictionary/lexical-entries/900001/forms/900001/edit#representations`
+and choose **Edit Representation**. Use the
+[manual screen-reader checklist](docs/planning/uxui-2026-12-24/ux-s01-evidence-v1.md#manual-screen-reader-sign-off-pending-not-a-g12-gate).
+Do not forward MySQL. Delete this Codespace once the review is recorded.
+
 ## Installation
 
 1. Download [Composer](https://getcomposer.org/doc/00-intro.md) or update `composer self-update`.
