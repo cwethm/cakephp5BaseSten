@@ -591,6 +591,14 @@ databases, accounts, containers, network, and runtime image were removed and the
 
 ### Manual screen-reader sign-off (pending; not a G12 gate)
 
+**2026-12-28: Manual sign-off was blocked: no test representation available.**
+The Codespace database had no form representations to edit, so the manual NVDA and VoiceOver
+checks were not run. This was a test-data blocker, not an accessibility failure.
+
+**2026-12-31: The owner reported that the T13 form and representation interface worked as expected.**
+The disposable review Codespace is available. This records a functional check only; no results
+for the NVDA or VoiceOver checklist have been recorded, so manual accessibility sign-off is pending.
+
 Run once per release candidate with NVDA/Chrome on Windows and VoiceOver/Safari on macOS. Record
 the release candidate, tester, OS/browser/screen-reader versions, and pass/fail for each item:
 
@@ -607,7 +615,7 @@ the release candidate, tester, OS/browser/screen-reader versions, and pass/fail 
 
 ### Deferred screen-reader follow-ups (not yet observed; recorded 2026-12-28)
 
-No NVDA or VoiceOver run has occurred, so these items are risks found by code review, not
+No NVDA or VoiceOver results have been recorded, so these items are risks found by code review, not
 confirmed failures. Check them during the manual sign-off and fix confirmed issues in a later slice.
 
 | # | Risk | Likely symptom | Possible mitigation |
