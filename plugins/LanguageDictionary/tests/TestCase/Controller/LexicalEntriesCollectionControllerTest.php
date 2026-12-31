@@ -72,6 +72,21 @@ class LexicalEntriesCollectionControllerTest extends TestCase
             'modified DATETIME NULL' .
             ')',
         );
+
+        // The entry view page contains Dictionaries, which has no fixture.
+        $connection->execute(
+            'CREATE TABLE IF NOT EXISTS dictionaries (' .
+            'id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, ' .
+            'name VARCHAR(255) NULL' .
+            ')',
+        );
+        $connection->execute(
+            'CREATE TABLE IF NOT EXISTS dictionaries_lexical_entries (' .
+            'id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY, ' .
+            'dictionary_id INTEGER NOT NULL, ' .
+            'lexical_entry_id INTEGER NOT NULL' .
+            ')',
+        );
     }
 
     public function testIndexRendersPlainGetSearchFormWithLanguageFilter(): void
@@ -185,6 +200,74 @@ class LexicalEntriesCollectionControllerTest extends TestCase
         foreach (array_values($this->tokens($xpath)) as $href) {
             $this->assertStringNotContainsString('page=', $href, 'Removing a filter restarts at page 1.');
         }
+    }
+
+    public function testEditCancelAndViewListLinkReturnToTheLastListedPage(): void
+    {
+        $this->get('/language-dictionary/lexical-entries/1/edit');
+        $this->assertResponseOk();
+        $this->assertSame(self::INDEX, $this->linkHref('Cancel'));
+        $this->get('/language-dictionary/lexical-entries/view/1');
+        $this->assertResponseOk();
+        $this->assertSame(self::INDEX, $this->linkHref('List Entries'));
+
+        $rows = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $rows[] = ['display_headword' => sprintf('Pager %02d', $i), 'language_id' => 3];
+        }
+        $this->insertEntries($rows);
+
+        $this->get(self::INDEX . '?q=Pager&language_id=3&page=2&sort=id&direction=desc&bogus=1');
+        $this->assertResponseOk();
+        // Reading the closed CLI test session object would reset it, so carry $_SESSION over directly.
+        $this->assertSession('Pager', 'LanguageDictionary.LexicalEntries.listQuery.q');
+        $this->session(['LanguageDictionary' => $_SESSION['LanguageDictionary']]);
+
+        $this->get('/language-dictionary/lexical-entries/1/edit');
+        $this->assertResponseOk();
+        $href = $this->linkHref('Cancel');
+        $this->assertSame(self::INDEX, parse_url($href, PHP_URL_PATH));
+        parse_str((string)parse_url($href, PHP_URL_QUERY), $query);
+        ksort($query);
+        $this->assertSame(
+            ['direction' => 'desc', 'language_id' => '3', 'page' => '2', 'q' => 'Pager', 'sort' => 'id'],
+            $query,
+        );
+
+        $this->get('/language-dictionary/lexical-entries/view/1');
+        $this->assertResponseOk();
+        $this->assertSame($href, $this->linkHref('List Entries'));
+
+        $this->get($href);
+        $this->assertResponseOk();
+        $this->assertCount(5, $this->headwords($this->xpath()));
+    }
+
+    public function testDeleteReturnsToTheListedPageOrItsLastRemainingPage(): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 22; $i++) {
+            $rows[] = ['display_headword' => sprintf('Pager %02d', $i), 'language_id' => 3];
+        }
+        $this->insertEntries($rows);
+        $ids = ConnectionManager::get('test')
+            ->execute("SELECT id FROM lexical_entries WHERE display_headword LIKE 'Pager %' ORDER BY id")
+            ->fetchAll('assoc');
+
+        $this->get(self::INDEX . '?q=Pager&language_id=3&page=2');
+        $this->assertCount(2, $this->headwords($this->xpath()));
+        $this->session(['LanguageDictionary' => $_SESSION['LanguageDictionary']]);
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/language-dictionary/lexical-entries/delete/' . $ids[0]['id']);
+        $this->assertRedirect(['plugin' => 'LanguageDictionary', 'controller' => 'LexicalEntries', 'action' => 'index',
+            '?' => ['q' => 'Pager', 'language_id' => 3, 'page' => '2']]);
+
+        $this->session(['LanguageDictionary' => $_SESSION['LanguageDictionary']]);
+        $this->post('/language-dictionary/lexical-entries/delete/' . $ids[1]['id']);
+        $this->assertRedirect(['plugin' => 'LanguageDictionary', 'controller' => 'LexicalEntries', 'action' => 'index',
+            '?' => ['q' => 'Pager', 'language_id' => 3]]);
     }
 
     public function testNoMatchesOffersClearingAndDiffersFromNoRecords(): void
@@ -315,6 +398,13 @@ class LexicalEntriesCollectionControllerTest extends TestCase
         }
 
         return $tokens;
+    }
+
+    private function linkHref(string $text): string
+    {
+        $link = $this->single($this->xpath(), sprintf('//a[normalize-space()="%s"]', $text));
+
+        return html_entity_decode($link->getAttribute('href'));
     }
 
     private function statusText(DOMXPath $xpath): string

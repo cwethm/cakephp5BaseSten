@@ -5,6 +5,7 @@ namespace LanguageDictionary\Controller;
 
 use Cake\Datasource\EntityInterface;
 use Cake\Http\Response;
+use Cake\ORM\Query\SelectQuery;
 use LanguageDictionary\Model\Entity\LexicalEntry;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
 use LanguageDictionary\Service\PrimaryMediaService;
@@ -18,6 +19,9 @@ use Throwable;
  */
 class LexicalEntriesController extends AppController
 {
+    private const LIST_QUERY_SESSION_KEY = 'LanguageDictionary.LexicalEntries.listQuery';
+    private const LIST_PER_PAGE_SESSION_KEY = 'LanguageDictionary.LexicalEntries.listPerPage';
+
     /**
      * index method.
      */
@@ -36,19 +40,10 @@ class LexicalEntriesController extends AppController
             ? (int)$languageId
             : null;
 
-        $query = $this->LexicalEntries->find()->contain(['Languages']);
-        if ($search !== '') {
-            $pattern = '%' . addcslashes($search, '%_\\') . '%';
-            $query->where(['OR' => [
-                'LexicalEntries.name LIKE' => $pattern,
-                'LexicalEntries.display_headword LIKE' => $pattern,
-            ]]);
-        }
-        if ($languageId !== null) {
-            $query->where(['LexicalEntries.language_id' => $languageId]);
-        }
+        $query = $this->filteredEntries($search, $languageId)->contain(['Languages']);
 
         $lexicalEntries = $this->paginate($query);
+        $this->rememberListQuery($search, $languageId, $lexicalEntries->perPage());
         $isFiltered = $search !== '' || $languageId !== null;
         // Only a filtered empty page needs a second query to tell "no matches" from "no records".
         $hasAnyEntries = $lexicalEntries->count() > 0 || (
@@ -71,7 +66,7 @@ class LexicalEntriesController extends AppController
             'Dictionaries',
         ]);
 
-        $this->set(compact('lexicalEntry'));
+        $this->set(compact('lexicalEntry') + ['listUrl' => $this->listUrl()]);
     }
 
     /**
@@ -199,6 +194,35 @@ class LexicalEntriesController extends AppController
     }
 
     /**
+     * Stores the list position so the editor can return to the same list page.
+     */
+    private function rememberListQuery(string $search, ?int $languageId, int $perPage): void
+    {
+        $listQuery = array_filter(
+            ['q' => $search, 'language_id' => $languageId],
+            static fn($value): bool => $value !== '' && $value !== null,
+        );
+        foreach (['page', 'sort', 'direction', 'limit'] as $key) {
+            $value = $this->getRequest()->getQuery($key);
+            if (is_string($value) && $value !== '' && strlen($value) <= 64) {
+                $listQuery[$key] = $value;
+            }
+        }
+        $this->getRequest()->getSession()->write(self::LIST_QUERY_SESSION_KEY, $listQuery);
+        $this->getRequest()->getSession()->write(self::LIST_PER_PAGE_SESSION_KEY, $perPage);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function listUrl(): array
+    {
+        $listQuery = $this->getRequest()->getSession()->read(self::LIST_QUERY_SESSION_KEY);
+
+        return ['action' => 'index'] + (is_array($listQuery) && $listQuery !== [] ? ['?' => $listQuery] : []);
+    }
+
+    /**
      * identity method.
      */
     public function identity(int $entryId, ?LexicalEntryIdentityService $service = null): ?Response
@@ -287,7 +311,53 @@ class LexicalEntriesController extends AppController
             $this->Flash->error(__('The lexical entry could not be deleted. Please, try again.'));
         }
 
-        return $this->redirect(['action' => 'index']);
+        return $this->redirect($this->listUrlAfterDelete());
+    }
+
+    /**
+     * The saved list page may no longer exist once an entry is gone, so clamp it to the last page.
+     *
+     * @return array<string, mixed>
+     */
+    private function listUrlAfterDelete(): array
+    {
+        $session = $this->getRequest()->getSession();
+        $listQuery = $session->read(self::LIST_QUERY_SESSION_KEY);
+        $perPage = (int)$session->read(self::LIST_PER_PAGE_SESSION_KEY);
+        if (!is_array($listQuery) || (int)($listQuery['page'] ?? 1) <= 1 || $perPage < 1) {
+            return $this->listUrl();
+        }
+
+        $search = is_string($listQuery['q'] ?? null) ? $listQuery['q'] : '';
+        $languageId = isset($listQuery['language_id']) ? (int)$listQuery['language_id'] : null;
+        $lastPage = max(1, (int)ceil($this->filteredEntries($search, $languageId)->count() / $perPage));
+        if ((int)$listQuery['page'] > $lastPage) {
+            if ($lastPage === 1) {
+                unset($listQuery['page']);
+            } else {
+                $listQuery['page'] = (string)$lastPage;
+            }
+            $session->write(self::LIST_QUERY_SESSION_KEY, $listQuery);
+        }
+
+        return $this->listUrl();
+    }
+
+    private function filteredEntries(string $search, ?int $languageId): SelectQuery
+    {
+        $query = $this->LexicalEntries->find();
+        if ($search !== '') {
+            $pattern = '%' . addcslashes($search, '%_\\') . '%';
+            $query->where(['OR' => [
+                'LexicalEntries.name LIKE' => $pattern,
+                'LexicalEntries.display_headword LIKE' => $pattern,
+            ]]);
+        }
+        if ($languageId !== null) {
+            $query->where(['LexicalEntries.language_id' => $languageId]);
+        }
+
+        return $query;
     }
 
     /**
@@ -295,7 +365,7 @@ class LexicalEntriesController extends AppController
      */
     private function setEditorOptions(mixed $lexicalEntry): void
     {
-        $this->set($this->editorOptions() + compact('lexicalEntry'));
+        $this->set($this->editorOptions() + compact('lexicalEntry') + ['listUrl' => $this->listUrl()]);
     }
 
     /**

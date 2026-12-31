@@ -1,6 +1,7 @@
 <?php
 /** @var \App\View\AppView $this */
 /** @var \LanguageDictionary\Model\Entity\LexicalEntry $lexicalEntry */
+/** @var array<string, mixed> $listUrl */
 $this->assign('title', (string)$lexicalEntry->headword);
 ?>
 <div class="lexical-entries view content">
@@ -21,7 +22,7 @@ $this->assign('title', (string)$lexicalEntry->headword);
             'confirm' => __('Are you sure you want to delete {0}?', (string)$lexicalEntry->headword),
             'class' => 'btn btn-danger',
         ]) ?>
-        <?= $this->Html->link(__('List Entries'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
+        <?= $this->Html->link(__('List Entries'), $listUrl ?? ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
     </div>
 
     <?php if (!empty($lexicalEntry->senses)) : ?>
