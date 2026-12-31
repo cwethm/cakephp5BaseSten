@@ -153,7 +153,7 @@ class Slice2EditorControllerTest extends TestCase
         $entries = $locator->get('LanguageDictionary.LexicalEntries');
         $forms = $locator->get('LanguageDictionary.Forms');
         $connection = $entries->getConnection();
-        // Legacy entry tables are MyISAM, where the transaction rollback cannot remove the entry.
+        // Simulates a legacy MyISAM entry table not yet converted, where the rollback cannot remove the entry.
         $connection->execute('ALTER TABLE lexical_entries DROP INDEX uq_lexical_entries_uri, ENGINE=MyISAM');
         $forms->getEventManager()->on('Model.beforeSave', function (): void {
             throw new RuntimeException('Simulated form save failure');

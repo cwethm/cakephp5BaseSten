@@ -126,7 +126,8 @@ class LexicalEntriesController extends AppController
 
         $removeOrphanedEntry = function () use ($lexicalEntry): void {
             if (!$lexicalEntry->isNew() && $lexicalEntry->get('id') !== null) {
-                // Legacy MyISAM entry tables ignore the rollback, so remove the orphaned entry explicitly.
+                // A legacy MyISAM entry table (before ConvertLexicalEntriesToInnoDb has run) ignores the
+                // rollback, so remove the orphaned entry explicitly. On InnoDB this deletes nothing.
                 $this->LexicalEntries->deleteAll(['id' => $lexicalEntry->get('id')]);
                 $lexicalEntry->setNew(true);
                 $lexicalEntry->unset('id');

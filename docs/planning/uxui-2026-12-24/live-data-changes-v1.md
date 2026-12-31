@@ -106,6 +106,7 @@ All backups are in the Codespace session folder, `/home/vscode/.copilot/session-
 | `language5-before-abbrev.tsv` | 10:32 | 67 | §1.4 |
 | `cakephp_app-before-attachments-7930.sql` | 10:37 | 407,010 | §1.5 |
 | `cakephp_app-before-oneoff-migrations.sql` | 12:07 | 15,050,272 | full database, before the migrations in §3 were recorded |
+| `cakephp_app-before-innodb-conversion.sql` | 12:18 | 1,894,714 | `lexical_entries` (MyISAM) and `language_dictionary_phinxlog`, before §5 |
 
 To undo a change, restore its tables from the matching file, for example `mysql cakephp_app < cakephp_app-before-language-merge.sql`. Restoring an older file also undoes every later change to the same tables.
 
@@ -169,3 +170,47 @@ I have no access to production, so this decision rests on one assumption: produc
 
 - **Attachments `model`.** `LexicalEntriesTable` reads attachments where `Attachments.model = 'Words'`, which matches only 1 row in `cakephp_app`. Of the rest, 2,919 rows use `LexicalEntries` and 10 use `LanguageDictionary.LexicalEntries`, including 7930–7933. So these attachments don't appear in the editor yet, in dev or in production. Choose one canonical model name. Then change the association and convert the other rows in a later migration.
 - **Migrations `090001`–`090006` on fresh databases.** These are pre-existing. They have to be marked as migrated after the app's Phase 2 migration.
+
+## 5. Storage engine of `lexical_entries` (12:18)
+
+This change was not one-off SQL. It is a schema migration, run on `cakephp_app` with a backup. It is recorded here because it changes the live database.
+
+### Why
+
+Of the tables in `cakephp_app`, 42 are InnoDB and 20 are MyISAM. MyISAM ignores transactions. The only LanguageDictionary table among the MyISAM ones was `lexical_entries`, imported from the legacy database. The others are `assets` (DigitalAssetManager) and the Usermgmt user and auth tables.
+
+| Claim | Tables written inside the transaction | Held on live before §5? |
+|---|---|---|
+| R05: the version claim rolls back with a failed save | `form_representations` (InnoDB) | yes |
+| M6: the write-log row commits with the save | `form_representations`, `form_representation_writes` (InnoDB) | yes |
+| Add Entry: entry, canonical form and representation commit together | `lexical_entries` (**MyISAM**), `forms`, `form_representations` | **no**. A failed form or representation save left the entry behind. The cleanup on `false` or `Throwable` in `05a8e21d` deletes it afterwards, but that is compensation, not a transaction. |
+| Media attachment and relationship saves | `attachments`, `lexical_entry_relations` (InnoDB) | yes |
+
+The test database is created by migrations as InnoDB, so the test suites could not show this.
+
+### What ran
+
+Migration `20261231180000_ConvertLexicalEntriesToInnoDb`:
+- runs `ALTER TABLE lexical_entries ENGINE=InnoDB` if the table is not already InnoDB;
+- then adds the unique index `uq_lexical_entries_uri` that the Phase 2 schema declares. MyISAM's 1000-byte key limit had prevented it; `varchar(512)` utf8mb3 is 1,536 bytes, within InnoDB's 3,072-byte limit. If any `uri` value is duplicated, the migration stops with an error instead.
+- On a database created by the Phase 2 migration, the table is already InnoDB with that index, and the migration does nothing.
+- `down()` does nothing. Restore the backup to undo it.
+
+The rollback cleanup in `LexicalEntriesController::saveWithCanonicalForm` stays, for any database where the migration has not run yet. On InnoDB it deletes nothing.
+
+### Checks
+
+1. **Rehearsal** on a full copy of `cakephp_app` (`ld_rehearsal_innodb`, now dropped).
+   - The table was converted and the index added. A second `migrate` did nothing.
+   - `CHECKSUM TABLE` matched live (4006077256), and there were still 8,046 rows.
+   - All three FULLTEXT indexes survived. No app code uses `MATCH … AGAINST`, so InnoDB's different full-text word-length and stopword rules do not affect search.
+   - An `INSERT` followed by `ROLLBACK` left 0 rows, which MyISAM could not do.
+2. **Live.** I took the backup above at 12:18:15 and ran the migration. `lexical_entries` is now InnoDB with `uq_lexical_entries_uri`. `CHECKSUM TABLE` is unchanged (4006077256), the row count is still 8,046, and `language_dictionary_phinxlog` records `20261231180000` as applied at 12:18:18. Then I ran `bin/cake cache clear_all`.
+3. **Phase 2 schema.** On a schema-only copy of `cakephp_test`, where the table was created by the Phase 2 migration, the migration printed nothing and `SHOW CREATE TABLE lexical_entries` was byte-identical before and after.
+4. Both PHPUnit suites pass. They include `testAddLexicalEntryRemovesMyIsamEntryWhenCanonicalFormSaveThrows`, which still checks the cleanup on an unconverted MyISAM table.
+
+### Production
+
+**Apply.** Production is assumed to come from the same legacy database, so its `lexical_entries` is MyISAM too, and Add Entry is not atomic there. Take a backup first.
+- The conversion rebuilds the table. It took about 3 seconds for 8,046 rows here, and writes to the table are blocked while it runs.
+- `assets` and the user tables are also MyISAM. They are outside LanguageDictionary, and no LanguageDictionary transaction writes them, so I left them as they are.

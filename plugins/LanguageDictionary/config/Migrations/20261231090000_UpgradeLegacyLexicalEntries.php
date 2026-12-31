@@ -59,8 +59,8 @@ class UpgradeLegacyLexicalEntries extends BaseMigration
                 $table->addIndex([$prefix . '_id'], ['name' => $index]);
             }
         }
-        // No unique `uri` index here: legacy MyISAM keys cannot exceed 1000 bytes. The table's
-        // isUnique rule still enforces it.
+        // No unique `uri` index here: legacy MyISAM keys cannot exceed 1000 bytes.
+        // ConvertLexicalEntriesToInnoDb adds it after converting the table.
         $table->update();
     }
 
