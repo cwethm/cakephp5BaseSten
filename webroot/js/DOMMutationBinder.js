@@ -10,6 +10,7 @@ class DOMMutationBinder {
   static dependentFieldBinding = null;
   static validationFocusBinding = null;
   static conflictRecoveryBinding = null;
+  static collectionRefreshBinding = null;
   static compatibilityWarningsSeen = new Set();
 
   static handlers = {
@@ -275,6 +276,11 @@ class DOMMutationBinder {
         logger: console,
       });
     }
+    if (!this.collectionRefreshBinding && window.CollectionRefreshBinding) {
+      this.collectionRefreshBinding = new window.CollectionRefreshBinding({
+        logger: console,
+      });
+    }
   }
 
   static setupValidationFocusBinding() {
@@ -283,6 +289,9 @@ class DOMMutationBinder {
     }
     if (this.conflictRecoveryBinding) {
       this.conflictRecoveryBinding.attach(document);
+    }
+    if (this.collectionRefreshBinding) {
+      this.collectionRefreshBinding.attach(document);
     }
   }
 

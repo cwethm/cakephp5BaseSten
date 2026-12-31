@@ -23,10 +23,40 @@ class LexicalEntriesController extends AppController
      */
     public function index(): void
     {
-        $query = $this->LexicalEntries->find()->contain(['Languages']);
-        $lexicalEntries = $this->paginate($query);
+        $search = $this->getRequest()->getQuery('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 255) : '';
 
-        $this->set(compact('lexicalEntries'));
+        $languageOptions = $this->fetchTable('LanguageDictionary.Languages')
+            ->find('list')
+            ->orderBy(['Languages.name' => 'ASC'])
+            ->toArray();
+        $languageId = $this->getRequest()->getQuery('language_id');
+        $languageId = is_string($languageId) && ctype_digit($languageId)
+            && isset($languageOptions[(int)$languageId])
+            ? (int)$languageId
+            : null;
+
+        $query = $this->LexicalEntries->find()->contain(['Languages']);
+        if ($search !== '') {
+            $pattern = '%' . addcslashes($search, '%_\\') . '%';
+            $query->where(['OR' => [
+                'LexicalEntries.name LIKE' => $pattern,
+                'LexicalEntries.display_headword LIKE' => $pattern,
+            ]]);
+        }
+        if ($languageId !== null) {
+            $query->where(['LexicalEntries.language_id' => $languageId]);
+        }
+
+        $lexicalEntries = $this->paginate($query);
+        $isFiltered = $search !== '' || $languageId !== null;
+        // Only a filtered empty page needs a second query to tell "no matches" from "no records".
+        $hasAnyEntries = $lexicalEntries->count() > 0 || (
+            $isFiltered
+            && !$this->LexicalEntries->find()->select(['LexicalEntries.id'])->limit(1)->all()->isEmpty()
+        );
+
+        $this->set(compact('lexicalEntries', 'search', 'languageId', 'languageOptions', 'isFiltered', 'hasAnyEntries'));
     }
 
     /**

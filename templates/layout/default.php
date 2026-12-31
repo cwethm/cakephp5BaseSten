@@ -119,6 +119,7 @@
 	<?= $this->Html->script('/js/bindings/DependentFieldBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ValidationFocusBinding.js') ?>
     <?= $this->Html->script('/js/bindings/ConflictRecoveryBinding.js') ?>
+	<?= $this->Html->script('/js/bindings/CollectionRefreshBinding.js') ?>
 	<?= $this->Html->script('/js/DOMMutationBinder.js') ?>
 
 
