@@ -21,7 +21,11 @@ Once setup finishes, run `cat ~/.t13-review/login` in the Codespace terminal to
 see the disposable login. Keep that credential private. In the same terminal,
 run `bash .devcontainer/t13-review.sh serve` and leave it running.
 
-In the **Ports** tab, confirm `8765` is **Private** and open it in your browser.
+In the **Ports** tab, keep `8765` **Private** and use **Open in Browser**. If
+prompted, sign in with the GitHub account that owns the Codespace. If you were
+already running the review server before updating this script, stop it with
+Ctrl+C and start it again to pick up the Codespaces URL.
+
 Log in, then visit `/language-dictionary/lexical-entries/900001/forms/900001/edit#representations`
 and choose **Edit Representation**. Use the
 [manual screen-reader checklist](docs/planning/uxui-2026-12-24/ux-s01-evidence-v1.md#manual-screen-reader-sign-off-pending-not-a-g12-gate).

@@ -65,9 +65,12 @@ case "${1:-}" in
     ;;
   serve)
     [[ -s "${login_file}" && -s "${review_dir}/salt" ]] || fail 'Run setup first.'
+    [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]] ||
+      fail 'Codespaces forwarding URL is unavailable.'
     verify_fixture
     export SECURITY_SALT
     SECURITY_SALT="$(<"${review_dir}/salt")"
+    export APP_FULL_BASE_URL="https://${CODESPACE_NAME}-8765.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
     exec php bin/cake.php server -H 127.0.0.1 -p 8765
     ;;
   *)
