@@ -174,5 +174,22 @@ on port 8765 remained up and answered HTTP 200 after the run.
 | `f7169c98338060f20154dcfe22bd8e456b5ab913` | **33 passed, 4 failed.** T15 expected the original fixture headword after an earlier representation test changed it. The list showed the new value correctly. |
 | `6f3adf9c362750785631b2657d1cd7abcae9e499` | **37 passed** (1.7 min), `[browser] PASS`. T15 now reads the expected headword from the representation editor, searches for it, and compares the cleared list with its initial page rather than assuming the fixture is on page one. |
 
-This follow-up reran G12 only. G1–G11 were not rerun on the new revision, and
-merge approval for the new revision is still required.
+### G1–G11 follow-up on `6f3adf9c`
+
+Run on 2026-12-31 in a clean detached checkout with a disposable MySQL test
+database. The G10/G11 comparisons used `1142d906` with the same dependencies.
+
+| Gate | Result |
+| --- | --- |
+| G1 LanguageDictionary PHPUnit | **Passed:** 296 tests, 1,888 assertions |
+| G2 LemonInterop PHPUnit | **Passed:** 23 tests, 158 assertions |
+| G3 LemonTools PHPUnit subset | **Passed:** 111 tests, 257 assertions |
+| G4 root PHPUnit | **Passed:** 241 tests, 770 assertions |
+| G5 Vitest unit | **Passed:** 12 files, 110 tests |
+| G6 Vitest integration | **Passed:** 14 files, 68 tests, including 1 WholePageRoundRobin test |
+| G7 review-copy boundary | **Passed:** no test files reference the review copy |
+| G8/G9 HTTP smoke and persistence workflows | **Blocked:** the dev server is still using port 8765, and the isolated runner has not been provisioned. The dev server was left running and returned HTTP 200. |
+| G10 PHPCS | Exit 3: 99 errors and 167 warnings, unchanged from `1142d906`; no new findings. |
+| G11 PHPStan level 8 | Exit 1: 55 findings, unchanged from `1142d906`; no new findings. |
+
+G8/G9 and merge approval for the new revision are still outstanding.
