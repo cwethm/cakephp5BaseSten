@@ -87,5 +87,5 @@ The same two tests fail on T15's own commit, so these failures come from the dat
 - NVDA/VoiceOver sign-off (UX-S03 F2, UX-S01 T13): postponed by the owner.
 - Moving English glosses to senses: deferred by the owner.
 - Attachments: 282 rows point at missing assets, and `model` values are mixed (`LexicalEntries`, `LanguageDictionary.LexicalEntries`, `Words`).
-- Live `cakephp_app` data changes in this session were one-off SQL with backups, not migrations: language merge, missing languages assigned, 4 empty forms trashed, language 5 abbreviation, attachments 7930–7933.
+- Live `cakephp_app` data changes in this session (`äö`→`x`, language merge, missing languages assigned, 4 empty forms trashed, language 5 abbreviation, attachments 7930–7933) were one-off SQL. They are now reproduced by LanguageDictionary migrations `20261231120000`–`170000`. The exact SQL, backups, rehearsal results and production decision are in [live-data-changes-v1.md](live-data-changes-v1.md).
 - Human approval naming the exact gated SHA (`05a8e21d…`) is still required before the PR is merged.
