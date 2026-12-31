@@ -31,6 +31,29 @@ class FormRepresentationService
     public const OUTCOME_NOT_COMMITTED = 'not_committed';
     public const OUTCOME_PENDING = 'pending';
 
+    public function create(int $formId, mixed $value): EditorWriteResult
+    {
+        $representations = $this->representations();
+        if (!is_string($value) || preg_match('/[^\s\p{Z}]/u', $value) !== 1) {
+            $representation = $representations->newEmptyEntity();
+            $representation->setError('value', ['requiredValue' => 'Please provide a representation value.']);
+
+            return EditorWriteResult::failure($representation, 'The representation could not be saved.');
+        }
+
+        $representation = $representations->newEntity([
+            'form_id' => $formId,
+            'value' => $value,
+            'representation' => $value,
+        ], ['associated' => []]);
+        $saved = $representations->save($representation);
+        if ($saved === false) {
+            return EditorWriteResult::failure($representation, 'The representation could not be saved.');
+        }
+
+        return EditorWriteResult::success($saved, 'The representation has been saved.');
+    }
+
     /**
      * @param array<string, mixed> $payload
      * @param string|null $writeId Client write identifier, recorded with the committed write (M6).

@@ -49,4 +49,10 @@
     <?php else : ?>
         <p><?= __('No representations have been added yet.') ?></p>
     <?php endif; ?>
+
+    <p><?= $this->Html->link(
+        __('Add Representation'),
+        '/language-dictionary/forms/' . (int)$form->id . '/representations/add',
+        ['class' => 'btn btn-outline-secondary'],
+    ) ?></p>
 </div>

@@ -51,6 +51,32 @@ Read and edit the environment specific `config/app_local.php` and set up the
 `'Datasources'` and any other configuration relevant for your application.
 Other environment agnostic settings can be changed in `config/app.php`.
 
+## Add a dictionary entry or form representation
+
+**Add Lexical Entry** requires the Phase 2 lexical-entry schema and configured
+language, entry type, workflow status, and visibility status options. If the
+add page reports a database upgrade is needed, back up the database, then run
+`bin/cake migrations migrate -p LanguageDictionary` and
+`bin/cake schema_cache clear`. The upgrade keeps all legacy columns and values,
+adds the Phase 2 columns, seeds entry types and parts of speech from the legacy
+values, and marks existing entries as Draft / Internal. It also gives every
+entry exactly one canonical form: legacy `form_type = 'canonical'` forms are
+flagged canonical, and entries without forms get one built from the headword.
+Every form with text also gets a preferred written representation copied from
+its Written Representation, so it appears in the Representations table.
+Do not overwrite the
+legacy database with a fresh schema.
+
+Saving a new entry also creates its canonical form (a Lexical Form with the
+headword as its written representation and preferred written representation),
+so the Headword field is required.
+
+From a lexical entry, open **Edit Form**, go to **Representations**, and select
+**Add Representation**. Review or replace the suggested value, then select
+**Save Representation**. The new row appears in the Representations table and
+can be edited there. Saving it does not overwrite the form's **Written
+Representation** or add rows to other forms.
+
 ## UI Smoke Credentials
 
 UI smoke login uses two variables:

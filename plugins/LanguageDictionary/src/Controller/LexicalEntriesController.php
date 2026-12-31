@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Controller;
 
+use Cake\Datasource\EntityInterface;
 use Cake\Http\Response;
 use LanguageDictionary\Model\Entity\LexicalEntry;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
@@ -49,21 +50,108 @@ class LexicalEntriesController extends AppController
     public function add(): ?Response
     {
         $lexicalEntry = $this->LexicalEntries->newEmptyEntity();
+        $options = $this->editorOptions();
+        $fields = [
+            'display_headword', 'language_id', 'entry_type_id', 'part_of_speech_id',
+            'workflow_status_id', 'visibility_status_id',
+        ];
+        $schemaReady = array_diff($fields, $this->LexicalEntries->getSchema()->columns()) === [];
+        $canAdd = $schemaReady && $options['languages'] !== [] && $options['entryTypes'] !== []
+            && $options['workflowStatuses'] !== [] && $options['visibilityStatuses'] !== [];
+        $this->set($options + compact('canAdd', 'schemaReady'));
 
         if ($this->request->is('post')) {
-            $lexicalEntry = $this->LexicalEntries->patchEntity($lexicalEntry, $this->request->getData());
-            if ($this->LexicalEntries->save($lexicalEntry)) {
+            $lexicalEntry = $this->LexicalEntries->patchEntity($lexicalEntry, $this->request->getData(), [
+                'fields' => $fields,
+                'accessibleFields' => ['display_headword' => true],
+                'associated' => [],
+            ]);
+            $headword = trim((string)$lexicalEntry->get('display_headword'));
+            if ($headword === '') {
+                $lexicalEntry->setError('display_headword', ['_required' => __('Please provide a headword.')]);
+            } else {
+                $lexicalEntry->set('display_headword', $headword);
+            }
+            if ($canAdd && $headword !== '' && $this->saveWithCanonicalForm($lexicalEntry)) {
                 $this->Flash->success(__('The lexical entry has been saved.'));
 
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The lexical entry could not be saved. Please, try again.'));
+            $this->set(compact('lexicalEntry'));
+
+            return $this->render()->withStatus(422);
         }
 
-        $languages = $this->optionalList('LanguageDictionary.Languages');
-        $this->set(compact('lexicalEntry', 'languages'));
+        $this->set(compact('lexicalEntry'));
 
         return null;
+    }
+
+    /**
+     * Lemon requires every lexical entry to have exactly one canonical form, so a new entry is
+     * saved together with a canonical form and its preferred written representation.
+     */
+    private function saveWithCanonicalForm(EntityInterface $lexicalEntry): bool
+    {
+        $forms = $this->fetchTable('LanguageDictionary.Forms');
+        $representations = $this->fetchTable('LanguageDictionary.FormRepresentations');
+        $form = null;
+        $representation = null;
+
+        $saved = $this->LexicalEntries->getConnection()->transactional(
+            function () use ($lexicalEntry, $forms, $representations, &$form, &$representation): bool {
+                if (!$this->LexicalEntries->save($lexicalEntry, ['atomic' => false])) {
+                    return false;
+                }
+
+                $headword = (string)$lexicalEntry->get('display_headword');
+                $form = $forms->newEntity([
+                    'lexical_entry_id' => $lexicalEntry->get('id'),
+                    'language_id' => $lexicalEntry->get('language_id'),
+                    'form_type' => 'LexicalForm',
+                    'written_representation' => $headword,
+                    'is_canonical' => true,
+                    'order_index' => 0,
+                ], ['associated' => []]);
+                if (!$forms->save($form, ['atomic' => false])) {
+                    return false;
+                }
+
+                $representation = $representations->newEntity([
+                    'form_id' => $form->get('id'),
+                    'language_id' => $lexicalEntry->get('language_id'),
+                    'value' => $headword,
+                    'representation' => $headword,
+                    'is_preferred' => true,
+                    'order_index' => 0,
+                ], ['associated' => []]);
+                $representation->set('representation_type', 'written');
+
+                return (bool)$representations->save($representation, ['atomic' => false]);
+            },
+        );
+
+        if (!$saved && !$lexicalEntry->isNew() && $lexicalEntry->get('id') !== null) {
+            // Legacy MyISAM entry tables ignore the rollback, so remove the orphaned entry explicitly.
+            $this->LexicalEntries->deleteAll(['id' => $lexicalEntry->get('id')]);
+            $lexicalEntry->setNew(true);
+            $lexicalEntry->unset('id');
+        }
+        if (!$saved) {
+            foreach ([$form, $representation] as $child) {
+                foreach ($child?->getErrors() ?? [] as $field => $errors) {
+                    $lexicalEntry->setError(
+                        in_array($field, ['written_representation', 'value', 'representation'], true)
+                            ? 'display_headword'
+                            : $field,
+                        $errors,
+                    );
+                }
+            }
+        }
+
+        return $saved;
     }
 
     /**
@@ -177,20 +265,27 @@ class LexicalEntriesController extends AppController
      */
     private function setEditorOptions(mixed $lexicalEntry): void
     {
+        $this->set($this->editorOptions() + compact('lexicalEntry'));
+    }
+
+    /**
+     * @return array<string, array<int|string, string>>
+     */
+    private function editorOptions(): array
+    {
         $languages = $this->optionalList('LanguageDictionary.Languages');
         $entryTypes = $this->optionalList('LanguageDictionary.EntryTypes');
         $partsOfSpeech = $this->optionalList('LanguageDictionary.PartsOfSpeech');
         $workflowStatuses = $this->optionalList('LanguageDictionary.WorkflowStatuses');
         $visibilityStatuses = $this->optionalList('LanguageDictionary.VisibilityStatuses');
 
-        $this->set(compact(
-            'lexicalEntry',
+        return compact(
             'languages',
             'entryTypes',
             'partsOfSpeech',
             'workflowStatuses',
             'visibilityStatuses',
-        ));
+        );
     }
 
     /**

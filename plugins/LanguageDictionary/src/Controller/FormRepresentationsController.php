@@ -30,6 +30,43 @@ class FormRepresentationsController extends AppController
         'lock_version',
     ];
 
+    public function addForForm(int $formId, ?FormRepresentationService $service = null): ?Response
+    {
+        $this->request->allowMethod(['get', 'post']);
+
+        $forms = $this->fetchTable('LanguageDictionary.Forms');
+        $form = $forms->find()->where(['Forms.id' => $formId])->first();
+        if ($form === null) {
+            return $this->unavailableResponse();
+        }
+
+        $backUrl = '/language-dictionary/lexical-entries/' . (int)$form->get('lexical_entry_id')
+            . '/forms/' . $formId . '/edit#representations';
+        $representation = $this->FormRepresentations->newEmptyEntity();
+        $value = (string)$form->get('written_representation');
+        $failed = false;
+
+        if ($this->request->is('post')) {
+            $submitted = $this->request->getData('value');
+            $service ??= new FormRepresentationService();
+            $result = $service->create($formId, $submitted);
+            if ($result->isSuccess()) {
+                $this->Flash->success(__($result->getMessage()));
+
+                return $this->redirect($backUrl);
+            }
+
+            $this->Flash->error(__($result->getMessage()));
+            $representation = $result->getEntity();
+            $value = is_string($submitted) ? $submitted : '';
+            $failed = true;
+        }
+
+        $this->set(compact('representation', 'formId', 'value', 'backUrl'));
+
+        return $failed ? $this->render()->withStatus(422) : null;
+    }
+
     /**
      * editForForm method.
      */

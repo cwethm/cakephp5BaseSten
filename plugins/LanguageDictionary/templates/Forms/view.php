@@ -9,7 +9,7 @@ $this->assign('title', $form->written_rep);
         <tr><th><?= __('ID') ?></th><td><?= $form->id ?></td></tr>
         <tr><th><?= __('Written Rep') ?></th><td><?= h($form->written_rep) ?></td></tr>
         <tr><th><?= __('Form Type') ?></th><td><?= h($form->form_type) ?></td></tr>
-        <tr><th><?= __('Lexical Entry') ?></th><td><?= h($form->lexical_entry->name ?? '') ?></td></tr>
+        <tr><th><?= __('Lexical Entry') ?></th><td><?= h($form->lexical_entry->headword ?? '') ?></td></tr>
         <tr><th><?= __('Language') ?></th><td><?= h($form->language->name ?? '') ?></td></tr>
         <tr><th><?= __('Created') ?></th><td><?= h($form->created) ?></td></tr>
         <tr><th><?= __('Modified') ?></th><td><?= h($form->modified) ?></td></tr>

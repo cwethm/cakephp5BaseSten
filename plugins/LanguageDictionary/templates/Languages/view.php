@@ -31,7 +31,7 @@ $this->assign('title', $language->name);
     <h4 class="mt-4"><?= __('Lexical Entries') ?></h4>
     <ul>
         <?php foreach ($language->lexical_entries as $entry) : ?>
-        <li><?= $this->Html->link(h($entry->name), ['controller' => 'LexicalEntries', 'action' => 'view', $entry->id]) ?></li>
+        <li><?= $this->Html->link(h($entry->headword ?? ''), ['controller' => 'LexicalEntries', 'action' => 'view', $entry->id]) ?></li>
         <?php endforeach; ?>
     </ul>
     <?php endif; ?>

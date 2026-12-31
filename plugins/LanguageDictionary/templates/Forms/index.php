@@ -26,7 +26,7 @@ $this->assign('title', __('Forms'));
                 <?php foreach ($forms as $form) : ?>
                 <tr>
                     <td><?= h($form->id) ?></td>
-                    <td><?= h($form->lexical_entry->name ?? '') ?></td>
+                    <td><?= h($form->lexical_entry->headword ?? '') ?></td>
                     <td><?= h($form->written_rep) ?></td>
                     <td><?= h($form->form_type) ?></td>
                     <td><?= h($form->language->name ?? '') ?></td>

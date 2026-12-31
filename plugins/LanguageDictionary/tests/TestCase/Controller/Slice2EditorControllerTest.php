@@ -105,6 +105,136 @@ class Slice2EditorControllerTest extends TestCase
         }
     }
 
+    public function testAddLexicalEntrySavesHeadwordAndRequiredOptions(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $path = '/language-dictionary/lexical-entries/add';
+        $this->get($path);
+        $this->assertResponseOk();
+        $fields = $this->formFields($this->xpath(), '//form[.//button[normalize-space()="Save Entry"]]');
+
+        $this->post($path, [
+            'display_headword' => 'New dictionary entry',
+            'language_id' => '1',
+            'entry_type_id' => '1',
+            'workflow_status_id' => '1',
+            'visibility_status_id' => '1',
+        ] + $fields);
+
+        $this->assertRedirectContains('/language-dictionary/lexical-entries');
+        $row = TableRegistry::getTableLocator()->get('LanguageDictionary.LexicalEntries')
+            ->find()->where(['display_headword' => 'New dictionary entry'])->firstOrFail();
+        $this->assertSame('New dictionary entry', $row->headword);
+        $this->assertSame(1, $row->workflow_status_id);
+
+        $forms = TableRegistry::getTableLocator()->get('LanguageDictionary.Forms')
+            ->find()->where(['lexical_entry_id' => $row->id])->contain(['FormRepresentations'])->all()->toList();
+        $this->assertCount(1, $forms);
+        $this->assertTrue($forms[0]->is_canonical);
+        $this->assertSame('LexicalForm', $forms[0]->form_type);
+        $this->assertSame('New dictionary entry', $forms[0]->written_representation);
+        $this->assertCount(1, $forms[0]->form_representations);
+        $representation = $forms[0]->form_representations[0];
+        $this->assertSame('New dictionary entry', $representation->value);
+        $this->assertSame('written', $representation->representation_type);
+        $this->assertTrue($representation->is_preferred);
+    }
+
+    public function testAddLexicalEntryRequiresHeadwordAndCreatesNothing(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $path = '/language-dictionary/lexical-entries/add';
+        $this->get($path);
+        $fields = $this->formFields($this->xpath(), '//form[.//button[normalize-space()="Save Entry"]]');
+        $locator = TableRegistry::getTableLocator();
+        $entries = $locator->get('LanguageDictionary.LexicalEntries')->find()->count();
+        $forms = $locator->get('LanguageDictionary.Forms')->find()->count();
+
+        $this->post($path, [
+            'display_headword' => "  \t ",
+            'language_id' => '1',
+            'entry_type_id' => '1',
+            'workflow_status_id' => '1',
+            'visibility_status_id' => '1',
+        ] + $fields);
+
+        $this->assertResponseCode(422);
+        $this->assertResponseContains('Please provide a headword.');
+        $this->assertSame($entries, $locator->get('LanguageDictionary.LexicalEntries')->find()->count());
+        $this->assertSame($forms, $locator->get('LanguageDictionary.Forms')->find()->count());
+    }
+
+    public function testAddLexicalEntryExplainsMissingLookupOptions(): void
+    {
+        TableRegistry::getTableLocator()->get('LanguageDictionary.VisibilityStatuses')->deleteAll([]);
+
+        $this->get('/language-dictionary/lexical-entries/add');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('an administrator must configure');
+        $this->assertSame(1, $this->xpath()->query('//button[@disabled and normalize-space()="Save Entry"]')->length);
+    }
+
+    public function testAddRepresentationFromEmptyFormCreatesAnEditableRow(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $representations->deleteAll(['form_id' => 2]);
+        $parent = $this->rawRow('forms', 2);
+        $sibling = $this->rawRow('form_representations', 1);
+        $editPath = '/language-dictionary/lexical-entries/2/forms/2/edit';
+        $addPath = '/language-dictionary/forms/2/representations/add';
+
+        $this->get($editPath);
+        $this->assertResponseOk();
+        $this->assertResponseContains('No representations have been added yet.');
+        $this->assertSame(1, $this->xpath()->query('//a[@href="' . $addPath . '"]')->length);
+
+        $this->get($addPath);
+        $this->assertResponseOk();
+        $fields = $this->formFields($this->xpath(), '//form[@action="' . $addPath . '"]');
+        $this->assertSame($parent['written_representation'], $fields['value']);
+        $this->assertSame(0, $representations->find()->where(['form_id' => 2])->count());
+
+        $this->post($addPath, ['value' => 'New & written'] + $fields);
+        $this->assertRedirect($editPath . '#representations');
+        $row = $representations->find()->where(['form_id' => 2])->firstOrFail();
+        $this->assertSame('New & written', $row->get('value'));
+        $this->assertSame('New & written', $row->get('representation'));
+        $this->assertSame(1, (int)$row->get('lock_version'));
+        $this->assertSame($parent, $this->rawRow('forms', 2));
+        $this->assertSame($sibling, $this->rawRow('form_representations', 1));
+
+        $this->get($editPath);
+        $this->assertResponseOk();
+        $this->assertResponseContains('New &amp; written');
+        $this->assertResponseContains('/language-dictionary/forms/2/representations/' . $row->get('id') . '/edit');
+    }
+
+    public function testAddRepresentationRejectsWhitespaceAndKeepsDraft(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $addPath = '/language-dictionary/forms/2/representations/add';
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $originalCount = $representations->find()->count();
+
+        $this->get($addPath);
+        $this->assertResponseOk();
+        $selector = '//form[@action="' . $addPath . '"]';
+        $fields = $this->formFields($this->xpath(), $selector);
+        $draft = " \u{00A0} ";
+        $this->post($addPath, ['value' => $draft] + $fields);
+
+        $this->assertResponseCode(422);
+        $this->assertResponseContains('Please provide a representation value.');
+        $this->assertSame($draft, $this->formFields($this->xpath(), $selector)['value']);
+        $this->assertSame($originalCount, $representations->find()->count());
+    }
+
     public function testIdentityPatchUpdatesOnlyIdentityAndIgnoresNestedData(): void
     {
         $this->enableCsrfToken();

@@ -7,7 +7,7 @@ $this->assign('title', __('Sense #{0}', $sense->id));
     <h3><?= __('Sense') ?></h3>
     <table class="table table-bordered">
         <tr><th><?= __('ID') ?></th><td><?= $sense->id ?></td></tr>
-        <tr><th><?= __('Lexical Entry') ?></th><td><?= h($sense->lexical_entry->name ?? '') ?></td></tr>
+        <tr><th><?= __('Lexical Entry') ?></th><td><?= h($sense->lexical_entry->headword ?? '') ?></td></tr>
         <tr><th><?= __('Definition') ?></th><td><?= h($sense->definition) ?></td></tr>
         <tr><th><?= __('Order') ?></th><td><?= h($sense->order) ?></td></tr>
         <tr><th><?= __('Created') ?></th><td><?= h($sense->created) ?></td></tr>
