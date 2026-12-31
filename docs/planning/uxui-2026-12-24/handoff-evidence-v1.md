@@ -152,7 +152,7 @@ The same two tests fail on T15's own commit, so these failures come from the dat
 - NVDA/VoiceOver sign-off: postponed by the owner. **AC07 (UX-S01) and F2 (UX-S03) are therefore not fully met**; automated axe and keyboard checks pass, but T13 is not complete. The PR description must say so.
 - Moving English glosses to senses: deferred by the owner.
 - Attachments: 282 rows point at missing assets, and `model` values are mixed. In `cakephp_app` 2,919 rows use `LexicalEntries`, 10 use `LanguageDictionary.LexicalEntries` and 1 uses `Words`. `LexicalEntriesTable`'s `Attachments` association filters on `'Words'`, so it finds only that one row. Which name to standardise on is an open owner decision; the cleanup belongs in a separate DAM data-cleanup task with a migration.
-- Open follow-ups: pruning `form_representation_writes`; making the T15 spec independent of the unfiltered first page (or defaulting the non-isolated runner to seed-only data); provisioning and running the isolated runner.
+- Open follow-ups: pruning `form_representation_writes`; provisioning and running the isolated runner.
 - Live `cakephp_app` data changes in this session (`äö`→`x`, language merge, missing languages assigned, 4 empty forms trashed, language 5 abbreviation, attachments 7930–7933) were one-off SQL. They are now reproduced by LanguageDictionary migrations `20261231120000`–`170000`. The exact SQL, backups, rehearsal results and production decision are in [live-data-changes-v1.md](live-data-changes-v1.md).
 - Human approval naming an exact SHA is still required before the PR is merged. Every gate ran on `1142d906`, which contains the review fixes, the data migrations, the InnoDB conversion, the Devin fixes, the script fixes and the merge of `main`. Approval should name `1142d906b8ea1c56a52729eaccbae9e05a294a52`. Later commits that change only this record do not need the gates rerun.
 
@@ -163,3 +163,16 @@ the new spelling after saving a written representation and returning to the
 entry. After editing a canonical form, Lexical Entries also displayed the new
 headword and found it by search. The earlier G1–G12 record does not cover these
 code changes.
+
+G12 was rerun on 2026-12-31 in a clean detached checkout, using
+`scripts/browser/run-browser.sh` with a disposable source containing no
+lexical entries before the runner seeded its fixture. The development server
+on port 8765 remained up and answered HTTP 200 after the run.
+
+| Commit | G12 result |
+| --- | --- |
+| `f7169c98338060f20154dcfe22bd8e456b5ab913` | **33 passed, 4 failed.** T15 expected the original fixture headword after an earlier representation test changed it. The list showed the new value correctly. |
+| `6f3adf9c362750785631b2657d1cd7abcae9e499` | **37 passed** (1.7 min), `[browser] PASS`. T15 now reads the expected headword from the representation editor, searches for it, and compares the cleared list with its initial page rather than assuming the fixture is on page one. |
+
+This follow-up reran G12 only. G1–G11 were not rerun on the new revision, and
+merge approval for the new revision is still required.
