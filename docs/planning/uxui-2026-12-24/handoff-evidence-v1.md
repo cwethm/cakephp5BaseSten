@@ -65,9 +65,21 @@ All gates ran in a clean detached worktree of `05a8e21d` with a real copy of `ve
 | LanguageDictionary PHPUnit (`plugins/LanguageDictionary/tests/TestCase`) | OK, 292 tests, 1,864 assertions |
 | Root PHPUnit (`vendor/bin/phpunit`) | OK, 234 tests, 740 assertions |
 | Vitest (`plugins/LemonTools/tests/js`) | OK, 26 files, 176 tests |
-| PHPCS, changed files vs base | 0 new findings; each file at or below its base count |
-| PHPStan level 8, changed `src` files vs base | 0 new findings; 2 base findings fixed |
-| G12 Playwright browser gate | Not rerun. Results come from the earlier isolated runs recorded in the slice evidence files. |
+| PHPCS, changed files vs base | 60 changed PHP files; none above its base count |
+| PHPStan level 8, changed `src` files vs base | 128 vs 130 at base: 0 new findings, 2 base findings fixed |
+| G12 Playwright browser gate (`scripts/browser/run-browser.sh`, Chromium headless shell 1148) | **37 passed**, with seed-only entry data (see below) |
+
+### G12 data source
+
+The UX-S03 evidence ran G12 on the isolated runner with no live data. `ux-s03-t15-collection.spec.js:71` and `:146` expect the seeded "UI Smoke Entry" on the first unfiltered page. The non-isolated `run-browser.sh` copies `cakephp_app` into the browser database by default; that copy has about 8,000 entries ordered by id, which puts the seed (id 900001) on the last page.
+
+| Run | Source data | Result |
+| --- | --- | --- |
+| `05a8e21d`, full suite | full `cakephp_app` copy | 35 passed; 2 T15 failures at `:71` and `:146` |
+| `c94de0c6` (T15's own commit), T15 spec | full `cakephp_app` copy | the same 2 failures at the same lines; 2 passed |
+| `05a8e21d`, full suite | `cakephp_app` copy with `lexical_entries` emptied (`UI_SMOKE_SOURCE_DB`); seed only | **37 passed** |
+
+The same two tests fail on T15's own commit, so these failures come from the data source and predate the review fixes. Follow-up: make the T15 spec independent of the unfiltered first page, or make the non-isolated runner default to seed-only data. The temporary source and browser databases were dropped after each run.
 
 ## Not covered by this record
 
