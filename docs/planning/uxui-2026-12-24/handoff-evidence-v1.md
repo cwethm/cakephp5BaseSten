@@ -1,7 +1,7 @@
 # Branch handoff evidence and independent review (v1)
 
 Branch `ai_team_digging1dec2426`. `origin/main` (`63023730`) is merged in, so the merge base with `main` is now `63023730`.
-**Gated commit: `1142d906b8ea1c56a52729eaccbae9e05a294a52`.** Every gate G1–G12 ran on it (see [Gates on `1142d906`](#gates-on-1142d906)). Approval should name this SHA. The commit that updates this record changes documentation only.
+**Original gated commit: `1142d906b8ea1c56a52729eaccbae9e05a294a52`.** Every gate G1–G12 ran on it (see [Gates on `1142d906`](#gates-on-1142d906)). See [Headword and Forms display follow-up](#headword-and-forms-display-follow-up) for the latest tested revision.
 Recorded 2026-12-31 for the slices-v2 §7 / `integration-handoff-v1.md` handoff step. The first version gated `05a8e21d`; that section is kept below as history.
 
 ## Scope
@@ -154,7 +154,7 @@ The same two tests fail on T15's own commit, so these failures come from the dat
 - Attachments: 282 rows point at missing assets, and `model` values are mixed. In `cakephp_app` 2,919 rows use `LexicalEntries`, 10 use `LanguageDictionary.LexicalEntries` and 1 uses `Words`. `LexicalEntriesTable`'s `Attachments` association filters on `'Words'`, so it finds only that one row. Which name to standardise on is an open owner decision; the cleanup belongs in a separate DAM data-cleanup task with a migration.
 - Open follow-ups: pruning `form_representation_writes`; provisioning and running the isolated runner.
 - Live `cakephp_app` data changes in this session (`äö`→`x`, language merge, missing languages assigned, 4 empty forms trashed, language 5 abbreviation, attachments 7930–7933) were one-off SQL. They are now reproduced by LanguageDictionary migrations `20261231120000`–`170000`. The exact SQL, backups, rehearsal results and production decision are in [live-data-changes-v1.md](live-data-changes-v1.md).
-- Human approval naming an exact SHA is still required before the PR is merged. Every gate ran on `1142d906`, which contains the review fixes, the data migrations, the InnoDB conversion, the Devin fixes, the script fixes and the merge of `main`. Approval should name `1142d906b8ea1c56a52729eaccbae9e05a294a52`. Later commits that change only this record do not need the gates rerun.
+- Human approval naming an exact SHA is still required before the PR is merged. The original gate run was on `1142d906`; the latest tested revision is listed below. Later commits that change only this record do not need the gates rerun.
 
 ## Headword and Forms display follow-up
 
@@ -188,8 +188,9 @@ database. The G10/G11 comparisons used `1142d906` with the same dependencies.
 | G5 Vitest unit | **Passed:** 12 files, 110 tests |
 | G6 Vitest integration | **Passed:** 14 files, 68 tests, including 1 WholePageRoundRobin test |
 | G7 review-copy boundary | **Passed:** no test files reference the review copy |
-| G8/G9 HTTP smoke and persistence workflows | **Blocked:** the dev server is still using port 8765, and the isolated runner has not been provisioned. The dev server was left running and returned HTTP 200. |
+| G8/G9 HTTP smoke and persistence workflows | **Passed** in a clean detached checkout, using the legacy runner and a disposable smoke database. The port-guard and cleanup checks ran, and all three form persistence workflows passed. The dev server was briefly paused for port 8765 and returned HTTP 200 after restart. |
 | G10 PHPCS | Exit 3: 99 errors and 167 warnings, unchanged from `1142d906`; no new findings. |
 | G11 PHPStan level 8 | Exit 1: 55 findings, unchanged from `1142d906`; no new findings. |
 
-G8/G9 and merge approval for the new revision are still outstanding.
+Merge approval for tested revision `6f3adf9c362750785631b2657d1cd7abcae9e499`
+is still outstanding. Manual NVDA/VoiceOver sign-off remains deferred.
