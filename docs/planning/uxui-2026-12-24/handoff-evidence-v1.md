@@ -57,7 +57,7 @@ The S-SEC `UserAuthComponent::startup` fix had no significant issues.
 | --- | --- | --- |
 | If a form or representation save *throws* during Add Entry, the MyISAM `lexical_entries` row survives the rollback, and the cleanup only ran on `false`. | Medium | **Fixed.** The cleanup now also runs on `Throwable`, then rethrows. Regression test: `Slice2EditorControllerTest::testAddLexicalEntryRemovesMyIsamEntryWhenCanonicalFormSaveThrows`. It switches the table to MyISAM and fails without the fix. The cleanup only compensates, so migration `20261231180000_ConvertLexicalEntriesToInnoDb` now converts the table to InnoDB, making Add Entry a real transaction. It has been applied to live `cakephp_app` (see live-data-changes-v1.md §5). |
 | Edit Cancel and the view's List Entries link replay a page that may no longer exist, which gives a 404. | Low | **Fixed.** All three return paths use `clampedListUrl()`. Test: `testEditAndViewListLinksClampAPageThatNoLongerExists`, which fails without the fix. |
-| The index lists and searches `name`/`display_headword`. View shows the canonical representation, so the list can be stale after a representation edit. | Low | **Open follow-up.** Kilo recommends updating `display_headword` in `FormRepresentationService` whenever the canonical representation changes, rather than treating it as a product decision. Not done in this branch. |
+| The index lists and searches `name`/`display_headword`, and the Forms list on an entry reads a legacy spelling. Both can be stale after a representation edit. | Low | **Fixed in follow-up.** The index reads the canonical written representation at query time for display, search and sorting, while retaining legacy names as search aliases. Entry view and edit show the current written representation for each form. No migration is needed. |
 | The backfill skips entries that have forms but no canonical form. | Low | **No action.** On `cakephp_app` there are 0 such entries and 0 entries without a canonical form. |
 
 ## External review feedback
@@ -75,7 +75,7 @@ The S-SEC `UserAuthComponent::startup` fix had no significant issues.
 | Canary route reachable in production | **Fixed in `02bfa7a2`.** The route is connected only when `debug` is on, and `CanaryController` now extends `AppController`, so the UserAuth guard applies (it previously extended Cake's base `Controller`). LemonTools plugin routes are off (`config/plugins.php`), so there is no other path. Tests: `testDynamicFormCanaryIsGuardedByUserAuth` (guest gets 302 to `/login`) and `testDynamicFormCanaryIsNotRoutedWithoutDebug` (404); both fail on `main`'s code. On the dev site a guest now gets 302 to `/login` instead of 200. |
 | Don't squash; review `5866e90e` on its own | Recorded under Scope. |
 | Name the accessibility gap | See [Not covered by this record](#not-covered-by-this-record): AC07 (UX-S01) and F2 (UX-S03) are **not fully met**. |
-| Index not refreshed after a representation edit | Open follow-up (see the Dictionary review table). |
+| Index not refreshed after a representation edit | Fixed in follow-up (see the Dictionary review table). |
 | Attachments cleanup | Open, as a separate DAM data-cleanup task with a migration; not part of this PR. |
 | Write-log pruning | Open follow-up: nothing prunes `form_representation_writes`. Releasing the request key when a stuck save is discarded is partly done (`05a8e21d`). |
 
@@ -152,6 +152,14 @@ The same two tests fail on T15's own commit, so these failures come from the dat
 - NVDA/VoiceOver sign-off: postponed by the owner. **AC07 (UX-S01) and F2 (UX-S03) are therefore not fully met**; automated axe and keyboard checks pass, but T13 is not complete. The PR description must say so.
 - Moving English glosses to senses: deferred by the owner.
 - Attachments: 282 rows point at missing assets, and `model` values are mixed. In `cakephp_app` 2,919 rows use `LexicalEntries`, 10 use `LanguageDictionary.LexicalEntries` and 1 uses `Words`. `LexicalEntriesTable`'s `Attachments` association filters on `'Words'`, so it finds only that one row. Which name to standardise on is an open owner decision; the cleanup belongs in a separate DAM data-cleanup task with a migration.
-- Open follow-ups: pruning `form_representation_writes`; refreshing `display_headword` after a representation edit; making the T15 spec independent of the unfiltered first page (or defaulting the non-isolated runner to seed-only data); provisioning and running the isolated runner.
+- Open follow-ups: pruning `form_representation_writes`; making the T15 spec independent of the unfiltered first page (or defaulting the non-isolated runner to seed-only data); provisioning and running the isolated runner.
 - Live `cakephp_app` data changes in this session (`äö`→`x`, language merge, missing languages assigned, 4 empty forms trashed, language 5 abbreviation, attachments 7930–7933) were one-off SQL. They are now reproduced by LanguageDictionary migrations `20261231120000`–`170000`. The exact SQL, backups, rehearsal results and production decision are in [live-data-changes-v1.md](live-data-changes-v1.md).
 - Human approval naming an exact SHA is still required before the PR is merged. Every gate ran on `1142d906`, which contains the review fixes, the data migrations, the InnoDB conversion, the Devin fixes, the script fixes and the merge of `main`. Approval should name `1142d906b8ea1c56a52729eaccbae9e05a294a52`. Later commits that change only this record do not need the gates rerun.
+
+## Headword and Forms display follow-up
+
+On 2026-12-31, the owner confirmed in the browser that the Forms list showed
+the new spelling after saving a written representation and returning to the
+entry. After editing a canonical form, Lexical Entries also displayed the new
+headword and found it by search. The earlier G1–G12 record does not cover these
+code changes.

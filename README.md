@@ -71,6 +71,11 @@ Saving a new entry also creates its canonical form (a Lexical Form with the
 headword as its written representation and preferred written representation),
 so the Headword field is required.
 
+The Lexical Entries list displays and sorts by the current written headword of
+the canonical form. Search matches that headword as well as legacy names.
+On an entry's view and edit pages, the Forms list shows each form's preferred
+written representation when available.
+
 From a lexical entry, open **Edit Form**, go to **Representations**, and select
 **Add Representation**. Review or replace the suggested value, then select
 **Save Representation**. The new row appears in the Representations table and

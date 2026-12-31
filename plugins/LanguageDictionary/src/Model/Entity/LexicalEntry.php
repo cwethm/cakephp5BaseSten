@@ -62,15 +62,9 @@ class LexicalEntry extends Entity
                     continue;
                 }
 
-                $representations = $this->readField($form, 'form_representations');
-                $preferred = $this->findWrittenRepresentation($representations, true);
-                if ($preferred !== null) {
-                    return $preferred;
-                }
-
-                $fallback = $this->findWrittenRepresentation($representations, false);
-                if ($fallback !== null) {
-                    return $fallback;
+                $headword = Form::resolveWrittenRepresentation($this->readField($form, 'form_representations'));
+                if ($headword !== null) {
+                    return $headword;
                 }
             }
         }
@@ -96,33 +90,6 @@ class LexicalEntry extends Entity
         }
 
         return sprintf('%s (%d)', $headword, $homographNumber);
-    }
-
-    /**
-     * @param mixed $representations
-     */
-    private function findWrittenRepresentation(mixed $representations, bool $preferredOnly): ?string
-    {
-        if (!is_iterable($representations)) {
-            return null;
-        }
-
-        foreach ($representations as $representation) {
-            $type = $this->readField($representation, 'representation_type');
-            if ($type !== 'written') {
-                continue;
-            }
-            if ($preferredOnly && !$this->asBool($this->readField($representation, 'is_preferred'))) {
-                continue;
-            }
-
-            $value = $this->readField($representation, 'representation');
-            if (is_string($value) && $value !== '') {
-                return $value;
-            }
-        }
-
-        return null;
     }
 
     /**

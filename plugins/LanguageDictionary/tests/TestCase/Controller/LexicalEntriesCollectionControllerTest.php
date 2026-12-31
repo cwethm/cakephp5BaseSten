@@ -9,6 +9,7 @@ use Cake\TestSuite\TestCase;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use LanguageDictionary\Service\FormRepresentationService;
 
 /**
  * UX-S03 T15: the lexical entry collection supports GET search, one language filter and real pagination,
@@ -116,9 +117,52 @@ class LexicalEntriesCollectionControllerTest extends TestCase
         $this->assertSame(0, $xpath->query('./option[@selected]', $language)->length - $xpath->query('./option[@value=""][@selected]', $language)->length);
         $this->assertSame(1, $xpath->query('.//button[@type="submit"]', $form)->length);
 
-        $this->assertSame(['Headword One', 'Headword Two'], $this->headwords($xpath));
+        $this->assertSame(['Headword One Canonical', 'Headword Two'], $this->headwords($xpath));
         $this->assertSame(0, $xpath->query('//*[@data-sten-collection-token]')->length, 'No filter, no tokens.');
         $this->assertSame('2 entries.', $this->statusText($xpath));
+    }
+
+    public function testCanonicalRepresentationEditUpdatesListSearchAndSort(): void
+    {
+        $this->assertTrue((new FormRepresentationService())->update(1, 1, [
+            'value' => 'Zèta canonical',
+            'lock_version' => 1,
+        ])->isSuccess());
+        $this->assertTrue((new FormRepresentationService())->update(1, 2, [
+            'value' => 'Alternate pronunciation',
+            'lock_version' => 1,
+        ])->isSuccess());
+
+        $this->get(self::INDEX . '?sort=name&direction=asc');
+        $this->assertResponseOk();
+        $this->assertSame(['Headword Two', 'Zèta canonical'], $this->headwords($this->xpath()));
+
+        $this->get(self::INDEX . '?q=' . rawurlencode('Zèta'));
+        $this->assertResponseOk();
+        $this->assertSame(['Zèta canonical'], $this->headwords($this->xpath()));
+
+        $this->get(self::INDEX . '?q=pronunciation');
+        $this->assertResponseOk();
+        $this->assertSame([], $this->headwords($this->xpath()));
+    }
+
+    public function testEntryFormsShowEditedWrittenRepresentationOnViewAndEdit(): void
+    {
+        $this->assertTrue((new FormRepresentationService())->update(2, 3, [
+            'value' => 'Updated inflected spelling',
+            'lock_version' => 1,
+        ])->isSuccess());
+
+        $this->get(self::INDEX . '/2');
+        $this->assertResponseOk();
+        $form = $this->single($this->xpath(), '//div[contains(@class, "lexical-entries")]/ul/li');
+        $this->assertStringContainsString('Updated inflected spelling', $form->textContent);
+        $this->assertStringNotContainsString('Headword Two NonCanonical', $form->textContent);
+
+        $this->get(self::INDEX . '/2/edit');
+        $this->assertResponseOk();
+        $form = $this->single($this->xpath(), '//*[@id="forms"]/following-sibling::table[1]/tbody/tr/td[1]');
+        $this->assertSame('Updated inflected spelling', trim($form->textContent));
     }
 
     public function testSearchMatchesEitherHeadwordColumnAndRestoresFromUrl(): void
@@ -147,7 +191,7 @@ class LexicalEntriesCollectionControllerTest extends TestCase
 
         $this->get(self::INDEX . '?q=Headword&language_id=1');
         $xpath = $this->xpath();
-        $this->assertSame(['Headword One', 'Headword Two'], $this->headwords($xpath));
+        $this->assertSame(['Headword One Canonical', 'Headword Two'], $this->headwords($xpath));
         $selected = $xpath->query('//select[@name="language_id"]/option[@selected]');
         $this->assertSame(1, $selected->length);
         $this->assertSame('1', $selected->item(0)?->getAttribute('value'));
@@ -170,7 +214,7 @@ class LexicalEntriesCollectionControllerTest extends TestCase
             $this->get(self::INDEX . '?language_id=' . $value);
             $this->assertResponseOk();
             $xpath = $this->xpath();
-            $this->assertSame(['Headword One', 'Headword Two'], $this->headwords($xpath), $value);
+            $this->assertSame(['Headword One Canonical', 'Headword Two'], $this->headwords($xpath), $value);
             $this->assertSame([], $this->tokens($xpath), $value);
         }
     }

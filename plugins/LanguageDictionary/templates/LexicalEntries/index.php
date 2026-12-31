@@ -116,7 +116,7 @@ if (!$hasAnyEntries) {
             </thead>
             <tbody>
                 <?php foreach ($lexicalEntries as $entry) : ?>
-                    <?php $headword = $entry->name ?: $entry->display_headword; ?>
+                    <?php $headword = $entry->list_headword; ?>
                 <tr>
                     <td><?= h($entry->id) ?></td>
                     <td><?= h($headword) ?></td>

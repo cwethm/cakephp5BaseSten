@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Controller;
 
+use Cake\Database\Expression\FunctionExpression;
 use Cake\Datasource\EntityInterface;
 use Cake\Http\Response;
 use Cake\Log\Log;
@@ -42,8 +43,20 @@ class LexicalEntriesController extends AppController
             : null;
 
         $query = $this->filteredEntries($search, $languageId)->contain(['Languages']);
+        $query->select([
+            'list_headword' => $query->func()->coalesce([
+                $this->LexicalEntries->canonicalHeadwordQuery(),
+                new FunctionExpression('NULLIF', [$query->identifier('LexicalEntries.name'), '']),
+                $query->identifier('LexicalEntries.display_headword'),
+            ]),
+        ])->enableAutoFields();
 
-        $lexicalEntries = $this->paginate($query);
+        $lexicalEntries = $this->paginate($query, [
+            'sortableFields' => [
+                ...array_diff($this->LexicalEntries->getSchema()->columns(), ['name']),
+                'name' => 'list_headword',
+            ],
+        ]);
         $this->rememberListQuery($search, $languageId, $lexicalEntries->perPage());
         $isFiltered = $search !== '' || $languageId !== null;
         // Only a filtered empty page needs a second query to tell "no matches" from "no records".
@@ -62,7 +75,7 @@ class LexicalEntriesController extends AppController
     {
         $lexicalEntry = $this->LexicalEntries->get($id, contain: [
             'Languages',
-            'Forms',
+            'Forms.FormRepresentations',
             'Senses',
             'Dictionaries',
         ]);
@@ -376,10 +389,10 @@ class LexicalEntriesController extends AppController
         $query = $this->LexicalEntries->find();
         if ($search !== '') {
             $pattern = '%' . addcslashes($search, '%_\\') . '%';
-            $query->where(['OR' => [
+            $query->where($query->expr()->or([
                 'LexicalEntries.name LIKE' => $pattern,
                 'LexicalEntries.display_headword LIKE' => $pattern,
-            ]]);
+            ])->like($this->LexicalEntries->canonicalHeadwordQuery(), $pattern, 'string'));
         }
         if ($languageId !== null) {
             $query->where(['LexicalEntries.language_id' => $languageId]);

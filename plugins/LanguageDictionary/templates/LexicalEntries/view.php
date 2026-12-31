@@ -42,7 +42,7 @@ $this->assign('title', (string)$lexicalEntry->headword);
     <h4 class="mt-4"><?= __('Forms') ?></h4>
     <ul>
         <?php foreach ($lexicalEntry->forms as $form) : ?>
-        <li><?= h($form->written_rep) ?> <small class="text-muted"><?= h($form->form_type) ?></small></li>
+        <li><?= h($form->display_representation) ?> <small class="text-muted"><?= h($form->form_type) ?></small></li>
         <?php endforeach; ?>
     </ul>
     <?php endif; ?>

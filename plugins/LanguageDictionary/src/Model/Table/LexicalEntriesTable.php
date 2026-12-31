@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace LanguageDictionary\Model\Table;
 
 use ArrayObject;
+use Cake\Database\Expression\QueryExpression;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
 use Cake\ORM\Query\SelectQuery;
@@ -254,6 +255,31 @@ class LexicalEntriesTable extends Table
                     ]);
                 },
             );
+    }
+
+    /**
+     * Select the preferred written representation of the canonical form, falling back to any written one.
+     *
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
+    public function canonicalHeadwordQuery(): SelectQuery
+    {
+        return $this->Forms->find()
+            ->select(['FormRepresentations.representation'])
+            ->innerJoinWith('FormRepresentations', static function (SelectQuery $query): SelectQuery {
+                return $query->where([
+                    'FormRepresentations.representation_type' => 'written',
+                    'FormRepresentations.representation !=' => '',
+                ]);
+            })
+            ->where(['Forms.is_canonical' => true])
+            ->where((new QueryExpression())->equalFields('Forms.lexical_entry_id', 'LexicalEntries.id'))
+            ->orderBy([
+                'Forms.id' => 'ASC',
+                'FormRepresentations.is_preferred' => 'DESC',
+                'FormRepresentations.id' => 'ASC',
+            ])
+            ->limit(1);
     }
 
     /**

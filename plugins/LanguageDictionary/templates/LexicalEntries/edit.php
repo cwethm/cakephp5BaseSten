@@ -47,7 +47,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
         <tbody>
             <?php foreach ($lexicalEntry->forms as $form) : ?>
             <tr>
-                <td><?= h($form->written_representation) ?></td>
+                <td><?= h($form->display_representation) ?></td>
                 <td><?= $form->is_canonical ? __('Yes') : __('No') ?></td>
                 <td>
                     <?= $this->Html->link(
