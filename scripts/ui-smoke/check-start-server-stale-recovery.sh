@@ -34,7 +34,7 @@ if lsof -iTCP:8765 -sTCP:LISTEN -Pn >/dev/null 2>&1; then
   exit 1
 fi
 
-php -S localhost:8765 -t "${ROOT_DIR}/webroot" >/dev/null 2>&1 &
+APP_ENV=smoke php -S localhost:8765 -t "${ROOT_DIR}/webroot" >/dev/null 2>&1 &
 STALE_PID="$!"
 
 for _ in {1..50}; do

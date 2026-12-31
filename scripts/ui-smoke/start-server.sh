@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# DATABASE_URL and DATABASE_TEST_URL override DB_DATABASE in config/app_local.php, so either one would send
+# this run to a database other than the one selected here.
+if [[ -n "${DATABASE_URL:-}" || -n "${DATABASE_TEST_URL:-}" ]]; then
+  echo "Refusing to run with DATABASE_URL or DATABASE_TEST_URL set; they override the selected database. Unset them first." >&2
+  exit 2
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 ENV_FILE="${SCRIPT_DIR}/.ui-smoke.env"
@@ -38,16 +45,20 @@ port_is_open() {
   (exec 3<>/dev/tcp/127.0.0.1/8765) >/dev/null 2>&1
 }
 
+# A development server on 8765 has the same command line as a smoke server, so only a listener that was
+# started with APP_ENV=smoke (as this script starts it) counts as a stale smoke listener that may be stopped.
 is_safe_smoke_listener() {
   local listener_pid="$1"
   local command_line=""
 
   command_line="$(ps -p "${listener_pid}" -o command= 2>/dev/null || true)"
-  if [[ "${command_line}" == *"${ROOT_DIR}/webroot"* ]] || [[ "${command_line}" == *"bin/cake server -p 8765"* ]] || [[ "${command_line}" == *"php -S localhost:8765"* ]]; then
-    return 0
+  if [[ "${command_line}" != *"${ROOT_DIR}/webroot"* ]] && [[ "${command_line}" != *"bin/cake server -p 8765"* ]] && [[ "${command_line}" != *"php -S localhost:8765"* ]]; then
+    return 1
   fi
-
-  return 1
+  if [[ ! -r "/proc/${listener_pid}/environ" ]]; then
+    return 1
+  fi
+  tr '\0' '\n' <"/proc/${listener_pid}/environ" 2>/dev/null | grep -qx 'APP_ENV=smoke'
 }
 
 stop_listener_pid() {

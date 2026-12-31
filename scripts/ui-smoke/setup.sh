@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# DATABASE_URL and DATABASE_TEST_URL override DB_DATABASE in config/app_local.php, so either one would send
+# this run to a database other than the one selected here.
+if [[ -n "${DATABASE_URL:-}" || -n "${DATABASE_TEST_URL:-}" ]]; then
+  echo "Refusing to run with DATABASE_URL or DATABASE_TEST_URL set; they override the selected database. Unset them first." >&2
+  exit 2
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 ENV_FILE="${SCRIPT_DIR}/.ui-smoke.env"

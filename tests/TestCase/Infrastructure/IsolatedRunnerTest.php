@@ -86,6 +86,45 @@ class IsolatedRunnerTest extends TestCase
         $this->assertSame("fixture remains unchanged\n", $envContents);
     }
 
+    /**
+     * @return array<string, array{array<string, string>}>
+     */
+    public static function databaseUrlOverrides(): array
+    {
+        return [
+            'DATABASE_URL' => [['DATABASE_URL' => 'mysql://fixture@db/cakephp_app']],
+            'DATABASE_TEST_URL' => [['DATABASE_TEST_URL' => 'mysql://fixture@db/cakephp_app']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $override
+     */
+    #[DataProvider('databaseUrlOverrides')]
+    public function testLegacySmokeSetupRefusesDatabaseUrlOverrides(array $override): void
+    {
+        [$status, , $error, $commands, $envContents] = $this->runSmokeSetup([], false, $override);
+
+        $this->assertNotSame(0, $status);
+        $this->assertStringContainsString('DATABASE_URL', $error);
+        $this->assertSame([], $commands, 'No database or setup subprocess should run.');
+        $this->assertNull($envContents);
+    }
+
+    /**
+     * @param array<string, string> $override
+     */
+    #[DataProvider('databaseUrlOverrides')]
+    public function testLegacyBrowserModeRefusesDatabaseUrlOverrides(array $override): void
+    {
+        [$status, , $error, $commands, $envContents] = $this->runBrowserSetup([], $override);
+
+        $this->assertNotSame(0, $status);
+        $this->assertStringContainsString('DATABASE_URL', $error);
+        $this->assertSame([], $commands, 'No browser setup subprocess should run.');
+        $this->assertSame("fixture remains unchanged\n", $envContents);
+    }
+
     public function testLegacyBrowserModeRemainsAvailable(): void
     {
         [$status, $output, $error, $commands, $envContents] = $this->runBrowserSetup([]);
@@ -99,9 +138,10 @@ class IsolatedRunnerTest extends TestCase
 
     /**
      * @param list<string> $arguments
+     * @param array<string, string> $extraEnv
      * @return array{int, string, string, list<string>, string}
      */
-    private function runBrowserSetup(array $arguments): array
+    private function runBrowserSetup(array $arguments, array $extraEnv = []): array
     {
         $directory = sys_get_temp_dir() . '/ld-isolated-browser-' . bin2hex(random_bytes(8));
         $scriptDirectory = $directory . '/scripts/browser';
@@ -125,6 +165,7 @@ class IsolatedRunnerTest extends TestCase
                 'bef5026ed2880a809ff8de536cb37b4df814cd447ee0834d0946f781c91b2ba2',
                 '6e559789040a49065fa0c52fa14c801996b35b643c1987fd2fe6751ba31689d4',
                 'c05195917b053f9d3b6a347b5ff493bd7e2e95b137f27173749782c3dd86b61c',
+                'a5dbc897a6c82b58653a4d5a7e18eeaf1250d6c868f226dfd2e80d0d6093c8fa',
             ]);
             if (
                 substr_count($contents, '/dev/tcp/') !== 1 ||
@@ -163,7 +204,7 @@ SH;
                     'FAKE_ROOT' => $directory,
                     'FAKE_TRACE' => $trace,
                     'DB_ROOT_PASSWORD' => 'fixture-only',
-                ],
+                ] + $extraEnv,
             );
             if (!is_resource($process)) {
                 throw new RuntimeException('Could not start the browser setup fixture.');
@@ -209,9 +250,10 @@ SH;
 
     /**
      * @param list<string> $arguments
+     * @param array<string, string> $extraEnv
      * @return array{int, string, string, list<string>, ?string}
      */
-    private function runSmokeSetup(array $arguments, bool $isolated = false): array
+    private function runSmokeSetup(array $arguments, bool $isolated = false, array $extraEnv = []): array
     {
         $directory = sys_get_temp_dir() . '/ld-isolated-runner-' . bin2hex(random_bytes(8));
         $scriptDirectory = $directory . '/scripts/ui-smoke';
@@ -233,6 +275,7 @@ SH;
                 '7c37d9e1a8733599f8afd5a149893cf03a651f05266aaf1e3946f74797362752',
                 '6dd5e70f2b013caf1d3e6083b34a91e7220974fe3aa009f8fd8303294e332149',
                 'c71b52ec292941878b51ebdae43f0c30d6e736f8de7614941d898329efccf20b',
+                'd08353fcc04b08dffc0c91ac40916a75d283b6488019ad8ddfb11d97553657ee',
             ]);
             if (file_put_contents($script, $contents) === false) {
                 throw new RuntimeException('Could not copy the smoke setup fixture.');
@@ -295,7 +338,7 @@ SH;
                     'UI_SMOKE_BASE_URL' => 'http://127.0.0.1:8765',
                     'UI_SMOKE_LOGIN_USER' => 'fixture-user',
                     'UI_SMOKE_LOGIN_PASSWORD' => 'fixture-only',
-                ] : []),
+                ] : []) + $extraEnv,
             );
             if (!is_resource($process)) {
                 throw new RuntimeException('Could not start the smoke setup fixture.');

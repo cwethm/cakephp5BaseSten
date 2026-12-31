@@ -10,6 +10,11 @@ if (!/^ld_browser_[A-Za-z0-9_]+$/.test(browserDb)) {
   throw new Error('BROWSER_DB must name an isolated ld_browser_* database; use scripts/browser/run-browser.sh.');
 }
 
+// DATABASE_URL and DATABASE_TEST_URL would override DB_DATABASE below and point the server at another database.
+if (process.env.DATABASE_URL || process.env.DATABASE_TEST_URL) {
+  throw new Error('Unset DATABASE_URL and DATABASE_TEST_URL; they override the isolated ld_browser_* database.');
+}
+
 const root = process.env.LD_ISOLATED_ROOT;
 const isolated = root !== undefined;
 const artifacts = isolated ? join(root, 'state', 'playwright') : undefined;

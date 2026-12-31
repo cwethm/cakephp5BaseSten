@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 PID_FILE="${SCRIPT_DIR}/.server.pid"
 LOG_FILE="${SCRIPT_DIR}/.server.log"
 OUTPUT_FILE="$(mktemp)"
@@ -42,7 +43,8 @@ if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
   isolated_listener start port-check
   DUMMY_STARTED=1
 else
-  php -S 127.0.0.1:8765 -t "${SCRIPT_DIR}" >/dev/null 2>&1 &
+  # Shaped like the development server (same command line, no APP_ENV=smoke), which must never be stopped.
+  env -u APP_ENV php -S localhost:8765 -t "${ROOT_DIR}/webroot" >/dev/null 2>&1 &
   DUMMY_PID="$!"
 fi
 
@@ -77,6 +79,12 @@ fi
 
 if [[ -f "${PID_FILE}" ]]; then
   echo "start-server.sh left a pid file behind after a failed startup." >&2
+  cat "${OUTPUT_FILE}" >&2
+  exit 1
+fi
+
+if [[ -n "${DUMMY_PID:-}" ]] && ! kill -0 "${DUMMY_PID}" >/dev/null 2>&1; then
+  echo "start-server.sh stopped a listener that was not a smoke server." >&2
   cat "${OUTPUT_FILE}" >&2
   exit 1
 fi
