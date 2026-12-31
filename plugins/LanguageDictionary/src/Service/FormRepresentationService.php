@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace LanguageDictionary\Service;
 
 use Cake\Datasource\EntityInterface;
-use Cake\I18n\DateTime;
 use Cake\Datasource\Exception\RecordNotFoundException;
+use Cake\I18n\DateTime;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use LanguageDictionary\Model\Table\FormRepresentationsTable;
 
@@ -98,12 +98,6 @@ class FormRepresentationService
             'fields' => array_merge(self::ALLOWED_FIELDS, ['representation']),
         ]);
 
-        if ($this->wouldCreateSecondPreferredRepresentation($formId, $representationId, $representation)) {
-            $representation->setError('is_preferred', ['uniquePreferred' => 'Only one preferred representation is allowed per form.']);
-
-            return EditorWriteResult::failure($representation, 'The representation could not be saved.');
-        }
-
         $expectedVersion = $this->expectedVersion($payload);
         if ($expectedVersion === null) {
             $representation->setError('lock_version', [
@@ -147,6 +141,9 @@ class FormRepresentationService
     /**
      * Claims the expected version with one conditional UPDATE (row-locked until commit), then saves the fields
      * in the same transaction, so overlapping same-version writes cannot both commit.
+     *
+     * The one-preferred-per-form check runs inside the transaction while holding a lock on the parent form row,
+     * so concurrent edits of different representations of one form cannot both become preferred.
      */
     private function writeIfVersionMatches(
         int $formId,
@@ -168,6 +165,17 @@ class FormRepresentationService
                 $writeId,
                 &$outcome,
             ): bool {
+                $representations->getConnection()->execute(
+                    'SELECT id FROM forms WHERE id = ? FOR UPDATE',
+                    [$formId],
+                    ['integer'],
+                );
+                if ($this->wouldCreateSecondPreferredRepresentation($formId, $representationId, $representation)) {
+                    $outcome = 'preferred';
+
+                    return false;
+                }
+
                 $claimed = $representations->updateAll(
                     ['lock_version' => $expectedVersion + 1],
                     ['id' => $representationId, 'form_id' => $formId, 'lock_version' => $expectedVersion],
@@ -206,6 +214,11 @@ class FormRepresentationService
         if ($outcome === 'conflict') {
             $representation->setError('lock_version', ['stale' => self::CONFLICT_MESSAGE]);
         }
+        if ($outcome === 'preferred') {
+            $representation->setError('is_preferred', [
+                'uniquePreferred' => 'Only one preferred representation is allowed per form.',
+            ]);
+        }
 
         return EditorWriteResult::failure($representation, 'The representation could not be saved.');
     }
@@ -227,10 +240,14 @@ class FormRepresentationService
     }
 
     /**
-     * wouldCreateSecondPreferredRepresentation method.
+     * Must run inside the write transaction after the parent form row is locked. The locking read sees rows
+     * committed by a writer that held the form lock before this one.
      */
-    private function wouldCreateSecondPreferredRepresentation(int $formId, int $representationId, mixed $representation): bool
-    {
+    private function wouldCreateSecondPreferredRepresentation(
+        int $formId,
+        int $representationId,
+        mixed $representation,
+    ): bool {
         $isPreferred = $representation->get('is_preferred');
         if (!in_array($isPreferred, [true, 1, '1'], true)) {
             return false;
@@ -248,8 +265,10 @@ class FormRepresentationService
         }
 
         return $this->representations()->find()
+            ->select(['id'])
             ->where($conditions)
-            ->count() > 0;
+            ->epilog('FOR UPDATE')
+            ->first() !== null;
     }
 
     /**

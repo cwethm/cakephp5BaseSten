@@ -142,6 +142,33 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertTrue($representation->is_preferred);
     }
 
+    public function testAddLexicalEntryReportsSaveFailureWhenOrphanCleanupAlsoFails(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $path = '/language-dictionary/lexical-entries/add';
+        $this->get($path);
+        $fields = $this->formFields($this->xpath(), '//form[.//button[normalize-space()="Save Entry"]]');
+        $entries = $this->getMockForModel('LanguageDictionary.LexicalEntries', ['deleteAll']);
+        $entries->method('deleteAll')->willThrowException(new RuntimeException('Simulated cleanup failure'));
+        TableRegistry::getTableLocator()->get('LanguageDictionary.Forms')->getEventManager()
+            ->on('Model.beforeSave', function (): void {
+                throw new RuntimeException('Simulated form save failure');
+            });
+        $this->disableErrorHandlerMiddleware();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Simulated form save failure');
+
+        $this->post($path, [
+            'display_headword' => 'Entry whose cleanup also fails',
+            'language_id' => '1',
+            'entry_type_id' => '1',
+            'workflow_status_id' => '1',
+            'visibility_status_id' => '1',
+        ] + $fields);
+    }
+
     public function testAddLexicalEntryRemovesMyIsamEntryWhenCanonicalFormSaveThrows(): void
     {
         $this->enableCsrfToken();

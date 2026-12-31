@@ -2,12 +2,27 @@
   'use strict';
 
   const STALE_MESSAGE = 'Results could not be updated. Showing previous results.';
+  const SIGNED_OUT_MESSAGE = 'Your session has ended. Showing previous results.';
+
+  function isSignedOut(response) {
+    if (response.status === 401 || response.status === 403) {
+      return true;
+    }
+    if (!response.redirected || typeof response.url !== 'string' || response.url === '') {
+      return false;
+    }
+
+    const redirectedUrl = new URL(response.url, window.location.origin);
+
+    return redirectedUrl.origin === window.location.origin && /^\/login(?:\/|$)/.test(redirectedUrl.pathname);
+  }
 
   class CollectionRefreshBinding {
     constructor(options = {}) {
       this.logger = options.logger || console;
       this.fetch = options.fetch || window.fetch.bind(window);
       this.attachedRoots = new WeakSet();
+      this.attachedCount = 0;
       this.sequence = 0;
       this.controller = null;
       this.boundOnSubmit = this.onSubmit.bind(this);
@@ -22,7 +37,10 @@
 
       root.addEventListener('submit', this.boundOnSubmit);
       root.addEventListener('click', this.boundOnClick);
-      window.addEventListener('popstate', this.boundOnPopState);
+      if (this.attachedCount === 0) {
+        window.addEventListener('popstate', this.boundOnPopState);
+      }
+      this.attachedCount += 1;
       this.attachedRoots.add(root);
     }
 
@@ -33,8 +51,12 @@
 
       root.removeEventListener('submit', this.boundOnSubmit);
       root.removeEventListener('click', this.boundOnClick);
-      window.removeEventListener('popstate', this.boundOnPopState);
       this.attachedRoots.delete(root);
+      this.attachedCount -= 1;
+      // The popstate listener is shared by every attached root.
+      if (this.attachedCount === 0) {
+        window.removeEventListener('popstate', this.boundOnPopState);
+      }
     }
 
     onSubmit(event) {
@@ -123,6 +145,11 @@
         if (sequence !== this.sequence) {
           return;
         }
+        if (isSignedOut(response)) {
+          this.markSignedOut(component);
+
+          return;
+        }
         if (!response.ok) {
           throw new Error(`Collection refresh failed with HTTP ${response.status}`);
         }
@@ -192,6 +219,23 @@
       if (status) {
         status.textContent = STALE_MESSAGE;
       }
+    }
+
+    markSignedOut(component) {
+      this.markStale(component);
+      const status = component.querySelector('[data-sten-collection-status]');
+      if (!status) {
+        return;
+      }
+
+      const signIn = document.createElement('a');
+      signIn.href = '/login';
+      signIn.target = '_blank';
+      signIn.rel = 'noopener';
+      signIn.setAttribute('data-sten-sign-in', '');
+      signIn.textContent = 'Sign in in a new tab';
+      status.textContent = `${SIGNED_OUT_MESSAGE} `;
+      status.append(signIn);
     }
   }
 

@@ -3,10 +3,13 @@ declare(strict_types=1);
 
 namespace LanguageDictionary\Test\TestCase\Service;
 
+use Cake\Database\Connection;
+use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
 use LanguageDictionary\Service\FormRepresentationService;
+use PDOException;
 
 class FormRepresentationServiceTest extends TestCase
 {
@@ -208,5 +211,69 @@ class FormRepresentationServiceTest extends TestCase
         $this->assertSame('Other editor won', $stored->representation);
         $this->assertSame(2, (int)$stored->lock_version);
         $this->assertSame($siblingBefore->representation, $representations->get(2)->representation);
+    }
+
+    public function testConcurrentPreferredEditsOfOneFormCannotBothCommit(): void
+    {
+        $representations = TableRegistry::getTableLocator()->get('LanguageDictionary.FormRepresentations');
+        $representations->updateAll(['is_preferred' => false], ['form_id' => 1, 'representation_type' => 'written']);
+        $ids = [];
+        foreach (['First candidate', 'Second candidate'] as $value) {
+            $ids[] = (int)$representations->saveOrFail($representations->newEntity([
+                'form_id' => 1,
+                'representation' => $value,
+                'representation_type' => 'written',
+                'is_preferred' => false,
+            ]))->id;
+        }
+        [$mine, $theirs] = $ids;
+
+        // A second editor on its own connection takes the form lock, then checks and writes, while this save is
+        // between its preferred check and its write. Only the form lock can make it wait.
+        $other = new Connection(ConnectionManager::get('test')->config());
+        $other->execute('SET SESSION innodb_lock_wait_timeout = 1');
+        $otherOutcome = null;
+        $listener = function () use ($other, $theirs, &$otherOutcome): void {
+            if ($otherOutcome !== null) {
+                return;
+            }
+            $other->begin();
+            try {
+                $other->execute('SELECT id FROM forms WHERE id = 1 FOR UPDATE');
+                $preferred = $other->execute(
+                    "SELECT id FROM form_representations WHERE form_id = 1 AND is_preferred = 1
+                    AND representation_type = 'written' AND id <> ?",
+                    [$theirs],
+                )->fetchAll();
+                if ($preferred === []) {
+                    $other->execute('UPDATE form_representations SET is_preferred = 1 WHERE id = ?', [$theirs]);
+                }
+                $other->commit();
+                $otherOutcome = 'committed';
+            } catch (PDOException) {
+                $other->rollback();
+                $otherOutcome = 'blocked';
+            }
+        };
+        $representations->getEventManager()->on('Model.beforeSave', $listener);
+
+        try {
+            $result = (new FormRepresentationService())->update(1, $mine, [
+                'is_preferred' => true,
+                'lock_version' => 1,
+            ]);
+        } finally {
+            $representations->getEventManager()->off('Model.beforeSave', $listener);
+            $other->getDriver()->disconnect();
+        }
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame('blocked', $otherOutcome, 'the second editor did not wait for the form lock');
+        $preferred = $representations->find()
+            ->where(['form_id' => 1, 'representation_type' => 'written', 'is_preferred' => true])
+            ->all()
+            ->extract('id')
+            ->toList();
+        $this->assertSame([$mine], $preferred);
     }
 }

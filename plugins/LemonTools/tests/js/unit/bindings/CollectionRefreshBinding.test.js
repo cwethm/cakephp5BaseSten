@@ -154,4 +154,39 @@ describe('CollectionRefreshBinding', () => {
     expect(document.getElementById('q').value).toBe('back');
     expect(pushState).not.toHaveBeenCalled();
   });
+
+  test('a refresh redirected to the login page keeps the previous results and offers sign-in', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      redirected: true,
+      url: `${window.location.origin}/login?redirect=%2Fld%2Fentries`,
+      text: () => Promise.resolve('<form action="/login"><input name="password"></form>'),
+    });
+
+    click(document.getElementById('next'));
+    await flush();
+
+    expect(rowTexts()).toEqual(['Headword One']);
+    expect(results().dataset.stale).toBe('true');
+    expect(statusText()).toMatch(/^Your session has ended\. Showing previous results\./);
+    const signIn = document.querySelector('[data-sten-collection-status] a[data-sten-sign-in]');
+    expect(signIn.getAttribute('href')).toBe('/login');
+    expect(signIn.target).toBe('_blank');
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  test('detaching one root keeps history navigation working for the roots still attached', async () => {
+    const other = document.createElement('div');
+    binding.attach(other);
+    binding.detach(other);
+    fetchMock.mockResolvedValue(htmlResponse(page({ q: 'still', rows: ['Still Attached'] })));
+    window.history.replaceState(null, '', '/ld/entries?q=still');
+
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rowTexts()).toEqual(['Still Attached']);
+  });
 });

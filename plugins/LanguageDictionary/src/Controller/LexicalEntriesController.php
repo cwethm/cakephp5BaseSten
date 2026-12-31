@@ -5,6 +5,7 @@ namespace LanguageDictionary\Controller;
 
 use Cake\Datasource\EntityInterface;
 use Cake\Http\Response;
+use Cake\Log\Log;
 use Cake\ORM\Query\SelectQuery;
 use LanguageDictionary\Model\Entity\LexicalEntry;
 use LanguageDictionary\Service\LexicalEntryIdentityService;
@@ -168,7 +169,16 @@ class LexicalEntriesController extends AppController
                 },
             );
         } catch (Throwable $exception) {
-            $removeOrphanedEntry();
+            try {
+                $removeOrphanedEntry();
+            } catch (Throwable $cleanupFailure) {
+                // Report the save failure, not a secondary failure while cleaning up after it.
+                Log::error(sprintf(
+                    'Could not remove lexical entry %s after a failed add: %s',
+                    (string)$lexicalEntry->get('id'),
+                    $cleanupFailure->getMessage(),
+                ));
+            }
 
             throw $exception;
         }
