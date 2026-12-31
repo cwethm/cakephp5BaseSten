@@ -270,6 +270,31 @@ class LexicalEntriesCollectionControllerTest extends TestCase
             '?' => ['q' => 'Pager', 'language_id' => 3]]);
     }
 
+    public function testEditAndViewListLinksClampAPageThatNoLongerExists(): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 22; $i++) {
+            $rows[] = ['display_headword' => sprintf('Pager %02d', $i), 'language_id' => 3];
+        }
+        $this->insertEntries($rows);
+
+        $this->get(self::INDEX . '?q=Pager&language_id=3&page=2');
+        $this->assertCount(2, $this->headwords($this->xpath()));
+        $this->session(['LanguageDictionary' => $_SESSION['LanguageDictionary']]);
+
+        // Another user removes the entries that made up page 2.
+        ConnectionManager::get('test')->execute(
+            "DELETE FROM lexical_entries WHERE display_headword IN ('Pager 21', 'Pager 22')",
+        );
+
+        $this->get('/language-dictionary/lexical-entries/1/edit');
+        $this->assertResponseOk();
+        $this->assertSame(self::INDEX . '?q=Pager&language_id=3', $this->linkHref('Cancel'));
+        $this->get('/language-dictionary/lexical-entries/view/1');
+        $this->assertResponseOk();
+        $this->assertSame(self::INDEX . '?q=Pager&language_id=3', $this->linkHref('List Entries'));
+    }
+
     public function testNoMatchesOffersClearingAndDiffersFromNoRecords(): void
     {
         $this->get(self::INDEX . '?q=zzz-none');

@@ -54,6 +54,8 @@
       this.boundOnResolved = this.onResolved.bind(this);
       // Request key => form whose write currently holds it.
       this.requestOwners = new Map();
+      // Outcome-unknown forms whose server answer (or network failure) already arrived; nothing is in flight.
+      this.answeredUnknown = new WeakSet();
     }
 
     attach(root = document.body) {
@@ -221,6 +223,11 @@
       }
 
       if (this.requestState) {
+        // An answered outcome-unknown editor that was discarded no longer owns its key.
+        const owner = this.requestOwners.get(requestKey);
+        if (owner && owner !== form && !owner.isConnected && this.answeredUnknown.has(owner)) {
+          this.settleRequest(requestKey, owner);
+        }
         const start = this.requestState.start(requestKey, { method });
         if (!start.accepted) {
           return;
@@ -474,7 +481,9 @@
           },
         }));
       } finally {
-        if (!retainUnknown && form.dataset.stenRequestState !== 'rejected') {
+        if (retainUnknown) {
+          this.answeredUnknown.add(form);
+        } else if (form.dataset.stenRequestState !== 'rejected') {
           release();
         }
       }

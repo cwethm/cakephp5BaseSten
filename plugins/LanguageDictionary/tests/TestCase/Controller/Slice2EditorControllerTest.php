@@ -13,6 +13,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 class Slice2EditorControllerTest extends TestCase
 {
@@ -139,6 +140,41 @@ class Slice2EditorControllerTest extends TestCase
         $this->assertSame('New dictionary entry', $representation->value);
         $this->assertSame('written', $representation->representation_type);
         $this->assertTrue($representation->is_preferred);
+    }
+
+    public function testAddLexicalEntryRemovesMyIsamEntryWhenCanonicalFormSaveThrows(): void
+    {
+        $this->enableCsrfToken();
+        $this->cookie('csrfToken', (new CsrfProtectionMiddleware())->createToken());
+        $path = '/language-dictionary/lexical-entries/add';
+        $this->get($path);
+        $fields = $this->formFields($this->xpath(), '//form[.//button[normalize-space()="Save Entry"]]');
+        $locator = TableRegistry::getTableLocator();
+        $entries = $locator->get('LanguageDictionary.LexicalEntries');
+        $forms = $locator->get('LanguageDictionary.Forms');
+        $connection = $entries->getConnection();
+        // Legacy entry tables are MyISAM, where the transaction rollback cannot remove the entry.
+        $connection->execute('ALTER TABLE lexical_entries DROP INDEX uq_lexical_entries_uri, ENGINE=MyISAM');
+        $forms->getEventManager()->on('Model.beforeSave', function (): void {
+            throw new RuntimeException('Simulated form save failure');
+        });
+
+        try {
+            $this->post($path, [
+                'display_headword' => 'Entry whose form save throws',
+                'language_id' => '1',
+                'entry_type_id' => '1',
+                'workflow_status_id' => '1',
+                'visibility_status_id' => '1',
+            ] + $fields);
+
+            $this->assertResponseCode(500);
+            $this->assertSame(0, $entries->find()->where(['display_headword' => 'Entry whose form save throws'])->count());
+        } finally {
+            $connection->execute(
+                'ALTER TABLE lexical_entries ENGINE=InnoDB, ADD UNIQUE INDEX uq_lexical_entries_uri (uri)',
+            );
+        }
     }
 
     public function testAddLexicalEntryRequiresHeadwordAndCreatesNothing(): void

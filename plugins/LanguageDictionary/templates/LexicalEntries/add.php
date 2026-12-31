@@ -16,7 +16,10 @@ $this->assign('title', __('Add Lexical Entry'));
     <?php if (!$canAdd) : ?>
         <p class="alert alert-warning" role="alert">
             <?= $schemaReady
-                ? __('To add an entry, an administrator must configure at least one language, entry type, workflow status, and visibility status.')
+                ? __(
+                    'To add an entry, an administrator must configure at least one language, '
+                    . 'entry type, workflow status, and visibility status.',
+                )
                 : __('Adding entries requires a database upgrade. Contact an administrator.') ?>
         </p>
     <?php endif; ?>

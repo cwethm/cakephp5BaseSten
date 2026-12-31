@@ -18,7 +18,7 @@ function trigger(id, url) {
 function editor(id, representationId, value) {
   return `
     <form id="${id}" action="/language-dictionary/forms/1/representations/${representationId}" method="post"
-      data-sten-component="ajax-form" data-sten-key="${id}" data-sten-response-mode="fragment"
+      data-sten-component="ajax-form" data-sten-key="representation-form-${representationId}" data-sten-response-mode="fragment"
       data-sten-allowed-targets="#representation-modal-body,#form-1-representations">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="_csrfToken" value="integration-token-pending">
@@ -260,5 +260,32 @@ describe('Integration: pending and outcome-unknown writes (UX-S01 T08)', () => {
     expect(success).not.toHaveBeenCalled();
     expect(orphaned).toHaveBeenCalledTimes(1);
     expect(heldWrites).toHaveLength(1);
+  });
+
+  test('after a 500 leaves A outcome-unknown, discarding it lets a reopened A save again', async () => {
+    wire(60_000);
+    await open('trigger-a');
+    document.querySelector('#editor-a-value').value = 'Changed A';
+
+    const unknown = nextEvent('sten:request:unknown');
+    submit('editor-a');
+    await settle();
+    heldWrites[0].resolve({ ok: false, status: 500, redirected: false, headers: { get: () => 'text/html' }, text: async () => '' });
+    await unknown;
+    await settle();
+
+    requestClose();
+    modal().querySelector('[data-sten-confirm="discard"]').click();
+    await settle();
+    expect(modal().classList.contains('show')).toBe(false);
+
+    await open('trigger-a');
+    document.querySelector('#editor-a-value').value = 'Retry A';
+    submit('editor-a');
+    await settle();
+
+    expect(heldWrites).toHaveLength(2);
+    expect(heldWrites[1].init.body.get('value')).toBe('Retry A');
+    expect(document.querySelector('#editor-a').dataset.stenRequestState).toBe('submitting');
   });
 });

@@ -66,7 +66,7 @@ class LexicalEntriesController extends AppController
             'Dictionaries',
         ]);
 
-        $this->set(compact('lexicalEntry') + ['listUrl' => $this->listUrl()]);
+        $this->set(compact('lexicalEntry') + ['listUrl' => $this->clampedListUrl()]);
     }
 
     /**
@@ -124,44 +124,56 @@ class LexicalEntriesController extends AppController
         $form = null;
         $representation = null;
 
-        $saved = $this->LexicalEntries->getConnection()->transactional(
-            function () use ($lexicalEntry, $forms, $representations, &$form, &$representation): bool {
-                if (!$this->LexicalEntries->save($lexicalEntry, ['atomic' => false])) {
-                    return false;
-                }
+        $removeOrphanedEntry = function () use ($lexicalEntry): void {
+            if (!$lexicalEntry->isNew() && $lexicalEntry->get('id') !== null) {
+                // Legacy MyISAM entry tables ignore the rollback, so remove the orphaned entry explicitly.
+                $this->LexicalEntries->deleteAll(['id' => $lexicalEntry->get('id')]);
+                $lexicalEntry->setNew(true);
+                $lexicalEntry->unset('id');
+            }
+        };
 
-                $headword = (string)$lexicalEntry->get('display_headword');
-                $form = $forms->newEntity([
-                    'lexical_entry_id' => $lexicalEntry->get('id'),
-                    'language_id' => $lexicalEntry->get('language_id'),
-                    'form_type' => 'LexicalForm',
-                    'written_representation' => $headword,
-                    'is_canonical' => true,
-                    'order_index' => 0,
-                ], ['associated' => []]);
-                if (!$forms->save($form, ['atomic' => false])) {
-                    return false;
-                }
+        try {
+            $saved = $this->LexicalEntries->getConnection()->transactional(
+                function () use ($lexicalEntry, $forms, $representations, &$form, &$representation): bool {
+                    if (!$this->LexicalEntries->save($lexicalEntry, ['atomic' => false])) {
+                        return false;
+                    }
 
-                $representation = $representations->newEntity([
-                    'form_id' => $form->get('id'),
-                    'language_id' => $lexicalEntry->get('language_id'),
-                    'value' => $headword,
-                    'representation' => $headword,
-                    'is_preferred' => true,
-                    'order_index' => 0,
-                ], ['associated' => []]);
-                $representation->set('representation_type', 'written');
+                    $headword = (string)$lexicalEntry->get('display_headword');
+                    $form = $forms->newEntity([
+                        'lexical_entry_id' => $lexicalEntry->get('id'),
+                        'language_id' => $lexicalEntry->get('language_id'),
+                        'form_type' => 'LexicalForm',
+                        'written_representation' => $headword,
+                        'is_canonical' => true,
+                        'order_index' => 0,
+                    ], ['associated' => []]);
+                    if (!$forms->save($form, ['atomic' => false])) {
+                        return false;
+                    }
 
-                return (bool)$representations->save($representation, ['atomic' => false]);
-            },
-        );
+                    $representation = $representations->newEntity([
+                        'form_id' => $form->get('id'),
+                        'language_id' => $lexicalEntry->get('language_id'),
+                        'value' => $headword,
+                        'representation' => $headword,
+                        'is_preferred' => true,
+                        'order_index' => 0,
+                    ], ['associated' => []]);
+                    $representation->set('representation_type', 'written');
 
-        if (!$saved && !$lexicalEntry->isNew() && $lexicalEntry->get('id') !== null) {
-            // Legacy MyISAM entry tables ignore the rollback, so remove the orphaned entry explicitly.
-            $this->LexicalEntries->deleteAll(['id' => $lexicalEntry->get('id')]);
-            $lexicalEntry->setNew(true);
-            $lexicalEntry->unset('id');
+                    return (bool)$representations->save($representation, ['atomic' => false]);
+                },
+            );
+        } catch (Throwable $exception) {
+            $removeOrphanedEntry();
+
+            throw $exception;
+        }
+
+        if (!$saved) {
+            $removeOrphanedEntry();
         }
         if (!$saved) {
             foreach ([$form, $representation] as $child) {
@@ -311,15 +323,15 @@ class LexicalEntriesController extends AppController
             $this->Flash->error(__('The lexical entry could not be deleted. Please, try again.'));
         }
 
-        return $this->redirect($this->listUrlAfterDelete());
+        return $this->redirect($this->clampedListUrl());
     }
 
     /**
-     * The saved list page may no longer exist once an entry is gone, so clamp it to the last page.
+     * The saved list page may no longer exist once entries are gone, so clamp it to the last page.
      *
      * @return array<string, mixed>
      */
-    private function listUrlAfterDelete(): array
+    private function clampedListUrl(): array
     {
         $session = $this->getRequest()->getSession();
         $listQuery = $session->read(self::LIST_QUERY_SESSION_KEY);
@@ -343,6 +355,11 @@ class LexicalEntriesController extends AppController
         return $this->listUrl();
     }
 
+    /**
+     * Builds the index search and language filter shared by the list and its clamped return links.
+     *
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
     private function filteredEntries(string $search, ?int $languageId): SelectQuery
     {
         $query = $this->LexicalEntries->find();
@@ -365,7 +382,7 @@ class LexicalEntriesController extends AppController
      */
     private function setEditorOptions(mixed $lexicalEntry): void
     {
-        $this->set($this->editorOptions() + compact('lexicalEntry') + ['listUrl' => $this->listUrl()]);
+        $this->set($this->editorOptions() + compact('lexicalEntry') + ['listUrl' => $this->clampedListUrl()]);
     }
 
     /**

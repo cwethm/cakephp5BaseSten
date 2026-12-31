@@ -27,7 +27,11 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
         <?= $this->Form->hidden('lock_version') ?>
     </fieldset>
     <?= $this->Form->button(__('Save Identity'), ['class' => 'btn btn-primary']) ?>
-    <?= $this->Html->link(__('Cancel'), $listUrl ?? ['action' => 'index'], ['class' => 'btn btn-outline-secondary ms-2']) ?>
+    <?= $this->Html->link(
+        __('Cancel'),
+        $listUrl ?? ['action' => 'index'],
+        ['class' => 'btn btn-outline-secondary ms-2'],
+    ) ?>
     <?= $this->Form->end() ?>
 
     <h3 id="forms" class="mt-4"><?= __('Forms') ?></h3>

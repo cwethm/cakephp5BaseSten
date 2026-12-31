@@ -31,6 +31,9 @@ class FormRepresentationService
     public const OUTCOME_NOT_COMMITTED = 'not_committed';
     public const OUTCOME_PENDING = 'pending';
 
+    /**
+     * Creates a representation on a form from the Add Representation editor.
+     */
     public function create(int $formId, mixed $value): EditorWriteResult
     {
         $representations = $this->representations();
@@ -257,7 +260,8 @@ class FormRepresentationService
     {
         $schema = $this->representations()->getSchema();
 
-        foreach (['representation_type_id', 'language_id', 'language_variety_id', 'orthography_id', 'order_index'] as $field) {
+        $optional = ['representation_type_id', 'language_id', 'language_variety_id', 'orthography_id', 'order_index'];
+        foreach ($optional as $field) {
             if (!$schema->hasColumn($field)) {
                 unset($data[$field]);
             }

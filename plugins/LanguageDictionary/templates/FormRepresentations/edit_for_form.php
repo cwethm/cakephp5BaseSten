@@ -192,7 +192,7 @@ $this->assign('title', __('Edit Representation: {0}', $representation->display_v
         'type' => 'patch',
         'url' => '/language-dictionary/forms/' . $formId . '/representations/' . $representation->id,
         'data-sten-component' => 'ajax-form',
-        'data-sten-key' => 'representation-form',
+        'data-sten-key' => 'representation-form-' . (int)$representation->id,
         'data-sten-response-mode' => 'fragment',
         'data-sten-refresh-target' => '#form-' . $formId . '-representations',
         'data-sten-allowed-targets' => '#representation-modal-body,#form-' . $formId . '-representations',

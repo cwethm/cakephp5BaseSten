@@ -28,18 +28,18 @@ class AppView extends View
 		 $this->loadHelper('Form', [
 		       'className' => 'BootstrapUI.Form',
 		]);
-		// BootstrapUI renders disabled prev/next as href-less links with a prohibited aria-label
-		// (axe aria-prohibited-attr) and hides their text, so render them as inactive text instead.
-		// BootstrapUI reads these from helper config, so setTemplates() would not override them.
-		$disabledPage = '<li class="page-item disabled">'
-			. '<span class="page-link" aria-disabled="true">{{text}}</span></li>';
-		$this->loadHelper('Paginator', [
-      		  	'className' => 'BootstrapUI.Paginator',
-			'templates' => [
-				'prevDisabled' => $disabledPage,
-				'nextDisabled' => $disabledPage,
-			],
-		]);
+        // BootstrapUI renders disabled prev/next as href-less links with a prohibited aria-label
+        // (axe aria-prohibited-attr) and hides their text, so render them as inactive text instead.
+        // BootstrapUI reads these from helper config, so setTemplates() would not override them.
+        $disabledPage = '<li class="page-item disabled">'
+            . '<span class="page-link" aria-disabled="true">{{text}}</span></li>';
+        $this->loadHelper('Paginator', [
+            'className' => 'BootstrapUI.Paginator',
+            'templates' => [
+                'prevDisabled' => $disabledPage,
+                'nextDisabled' => $disabledPage,
+            ],
+        ]);
 		$this->loadHelper('Flash', [
 		        'className' => 'BootstrapUI.Flash',
    		 ]);
