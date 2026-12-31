@@ -177,7 +177,59 @@ This change was not one-off SQL. It is a schema migration, run on `cakephp_app` 
 
 ### Why
 
-Of the tables in `cakephp_app`, 42 are InnoDB and 20 are MyISAM. MyISAM ignores transactions. The only LanguageDictionary table among the MyISAM ones was `lexical_entries`, imported from the legacy database. The others are `assets` (DigitalAssetManager) and the Usermgmt user and auth tables.
+Before §5, `cakephp_app` had 42 InnoDB and 20 MyISAM tables. MyISAM ignores transactions.
+
+The table below lists every table that LanguageDictionary uses, with its engine from `information_schema.tables` before §5. That means:
+- tables created by the plugin's migrations or by the Phase 2 app migration;
+- the tables behind its Table classes;
+- its join tables;
+- its migration log.
+
+Only `lexical_entries` changed in §5. The backup records it as `ENGINE=MyISAM`.
+
+| Table | Engine before §5 |
+|---|---|
+| `attachments` (owned by DigitalAssetManager; written by LanguageDictionary) | InnoDB |
+| `classification_categories` | InnoDB |
+| `classification_categories_senses` | InnoDB |
+| `definition_types` | InnoDB |
+| `dictionaries` | InnoDB |
+| `dictionaries_languages` | InnoDB |
+| `dictionaries_lexical_entries` | InnoDB |
+| `entry_types` | InnoDB |
+| `form_property_assignments` | InnoDB |
+| `form_relations` | InnoDB |
+| `form_representation_writes` | InnoDB |
+| `form_representations` | InnoDB |
+| `form_roles` | InnoDB |
+| `forms` | InnoDB |
+| `language_dictionary_phinxlog` | InnoDB |
+| `language_varieties` | InnoDB |
+| `languages` | InnoDB |
+| `languages_linguistic_descriptions` | InnoDB |
+| `lemon_value_sets` | InnoDB |
+| `lexical_entries` | **MyISAM** |
+| `lexical_entries_word_lists` | InnoDB |
+| `lexical_entry_relations` | InnoDB |
+| `linguistic_descriptions` | InnoDB |
+| `orthographies` | InnoDB |
+| `parts_of_speech` | InnoDB |
+| `representation_types` | InnoDB |
+| `sense_definitions` | InnoDB |
+| `sense_relations` | InnoDB |
+| `senses` | InnoDB |
+| `usage_examples` | InnoDB |
+| `visibility_statuses` | InnoDB |
+| `workflow_statuses` | InnoDB |
+
+`LdPropertiesTable` maps to `ld_properties`, but that table does not exist in `cakephp_app`.
+
+The other 19 MyISAM tables are outside LanguageDictionary:
+- `assets` (DigitalAssetManager);
+- `login_tokens`, `scheduled_email_recipients`, `scheduled_emails`, `setting_options`, `static_pages`;
+- `user_activities`, `user_contacts`, `user_details`, `user_email_recipients`, `user_email_signatures`, `user_email_templates`, `user_emails`, `user_group_permissions`, `user_groups`, `user_setting_options`, `user_settings`, `user_socials`, `users` (Usermgmt and site tables).
+
+After §5 the totals are 43 InnoDB and 19 MyISAM.
 
 | Claim | Tables written inside the transaction | Held on live before §5? |
 |---|---|---|
@@ -186,7 +238,7 @@ Of the tables in `cakephp_app`, 42 are InnoDB and 20 are MyISAM. MyISAM ignores 
 | Add Entry: entry, canonical form and representation commit together | `lexical_entries` (**MyISAM**), `forms`, `form_representations` | **no**. A failed form or representation save left the entry behind. The cleanup on `false` or `Throwable` in `05a8e21d` deletes it afterwards, but that is compensation, not a transaction. |
 | Media attachment and relationship saves | `attachments`, `lexical_entry_relations` (InnoDB) | yes |
 
-The test database is created by migrations as InnoDB, so the test suites could not show this.
+Most tests use the test database, where migrations create `lexical_entries` as InnoDB, so they cannot show this. One test does switch the table to MyISAM: `Slice2EditorControllerTest::testAddLexicalEntryRemovesMyIsamEntryWhenCanonicalFormSaveThrows`, added in `05a8e21d`. It shows only that the compensating cleanup removes the leftover entry. It does not show that the save is atomic, and it cannot, because MyISAM has no transactions.
 
 ### What ran
 
