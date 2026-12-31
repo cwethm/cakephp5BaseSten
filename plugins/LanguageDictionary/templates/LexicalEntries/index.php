@@ -138,17 +138,11 @@ if (!$hasAnyEntries) {
     </div>
 
     <div class="paginator">
-        <?php
-        // BootstrapUI renders disabled prev/next as href-less links with a prohibited aria-label
-        // (axe aria-prohibited-attr), so they are rendered as inactive text instead.
-        $disabledPage = '<li class="page-item disabled">'
-            . '<span class="page-link" aria-disabled="true">{{text}}</span></li>';
-        ?>
         <ul class="pagination">
             <?= $this->Paginator->first('<< ' . __('first')) ?>
-            <?= $this->Paginator->prev('< ' . __('previous'), ['templates' => ['prevDisabled' => $disabledPage]]) ?>
+            <?= $this->Paginator->prev('< ' . __('previous')) ?>
             <?= $this->Paginator->numbers() ?>
-            <?= $this->Paginator->next(__('next') . ' >', ['templates' => ['nextDisabled' => $disabledPage]]) ?>
+            <?= $this->Paginator->next(__('next') . ' >') ?>
             <?= $this->Paginator->last(__('last') . ' >>') ?>
         </ul>
         <p><?= $this->Paginator->counter(__('Page {{page}} of {{pages}}, showing {{current}} record(s) out of {{count}} total')) ?></p>

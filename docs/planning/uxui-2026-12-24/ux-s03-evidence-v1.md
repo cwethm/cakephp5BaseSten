@@ -37,7 +37,7 @@ Committed 2026-12-31 on the owner's instruction.
   - If the trigger was inside the replaced region, focus moves to the "Results" heading (`tabindex="-1"`).
 - **Paginator accessibility fix (local):** BootstrapUI renders disabled previous/next as `href`-less links with an
   `aria-label` (axe `aria-prohibited-attr`) and hides their text. This index passes per-call templates that render
-  them as `<span aria-disabled="true">` text. Other indexes still use the BootstrapUI default — see follow-up F1.
+  them as `<span aria-disabled="true">` text. F1 later moved this into the app-wide paginator config.
 - **Test data:** the shared browser seed is unchanged; the browser spec uses the seeded "UI Smoke Entry" and its
   language, and pagination/multi-language cases are covered by PHP integration tests that insert their own rows.
 
@@ -65,8 +65,9 @@ was verified.
 
 ## Follow-ups
 
-- **F1:** apply the disabled previous/next paginator fix app-wide (for example through the `BootstrapUI.Paginator`
-  helper config in `AppView`) so every paginated index is axe-clean. Deliberately not done here to keep UX-S03 scoped
-  to one collection.
+- **F1 (done 2026-12-31):** the disabled previous/next templates are now set once in the `BootstrapUI.Paginator`
+  helper config in `src/View/AppView.php`, so every paginated index renders them as inactive text; the per-call
+  templates were removed from the Lexical Entries index. `testOtherIndexesRenderDisabledPrevNextAsText` covers the
+  Languages index.
 - **F2:** the per-release NVDA/VoiceOver manual check should include the collection: the status announcement after a
   refresh, the token names, and focus landing on "Results" after a token, clear or page link.

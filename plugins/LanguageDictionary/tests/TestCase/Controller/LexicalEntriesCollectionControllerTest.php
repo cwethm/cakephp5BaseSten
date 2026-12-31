@@ -231,6 +231,18 @@ class LexicalEntriesCollectionControllerTest extends TestCase
         ));
     }
 
+    public function testOtherIndexesRenderDisabledPrevNextAsText(): void
+    {
+        $this->get('/language-dictionary/languages');
+        $this->assertResponseOk();
+        $xpath = $this->xpath();
+        $this->assertSame(0, $xpath->query('//ul[contains(@class,"pagination")]//li[contains(@class,"disabled")]//a')->length);
+        $this->assertSame(['< previous', 'next >'], array_map(
+            static fn($node): string => trim($node->textContent),
+            iterator_to_array($xpath->query('//ul[contains(@class,"pagination")]//li[contains(@class,"disabled")]')),
+        ));
+    }
+
     /**
      * @param list<array<string, mixed>> $rows
      */
