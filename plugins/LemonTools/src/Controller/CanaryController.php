@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace LemonTools\Controller;
 
-use Cake\Controller\Controller;
+use App\Controller\AppController;
 
-class CanaryController extends Controller
+class CanaryController extends AppController
 {
     public function dynamicForm(): void
     {
