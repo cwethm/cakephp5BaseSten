@@ -6,6 +6,7 @@
 /** @var \Cake\Collection\CollectionInterface $partsOfSpeech */
 /** @var \Cake\Collection\CollectionInterface $workflowStatuses */
 /** @var \Cake\Collection\CollectionInterface $visibilityStatuses */
+/** @var array<string, mixed> $listUrl */
 $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $lexicalEntry->id));
 ?>
 <div class="lexical-entries form content">
@@ -26,7 +27,11 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
         <?= $this->Form->hidden('lock_version') ?>
     </fieldset>
     <?= $this->Form->button(__('Save Identity'), ['class' => 'btn btn-primary']) ?>
-    <?= $this->Html->link(__('Cancel'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary ms-2']) ?>
+    <?= $this->Html->link(
+        __('Cancel'),
+        $listUrl ?? ['action' => 'index'],
+        ['class' => 'btn btn-outline-secondary ms-2'],
+    ) ?>
     <?= $this->Form->end() ?>
 
     <h3 id="forms" class="mt-4"><?= __('Forms') ?></h3>
@@ -42,7 +47,7 @@ $this->assign('title', __('Edit Entry: {0}', $lexicalEntry->display_label ?: $le
         <tbody>
             <?php foreach ($lexicalEntry->forms as $form) : ?>
             <tr>
-                <td><?= h($form->written_representation) ?></td>
+                <td><?= h($form->display_representation) ?></td>
                 <td><?= $form->is_canonical ? __('Yes') : __('No') ?></td>
                 <td>
                     <?= $this->Html->link(

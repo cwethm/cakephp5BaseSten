@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 	<?php echo $this->Html->charset();?>
-	<title><?php echo $this->fetch('title');?> Cakephp 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
+	<title><?php echo h($this->fetch('title'));
+    ?> Cakephp 5.x User Management Premium Plugin with Twitter Bootstrap | Ektanjali Softwares</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 	<script language="javascript">
@@ -112,10 +113,13 @@
 	<?= $this->Html->script('/js/core/CsrfTokenProvider.js') ?>
 	<?= $this->Html->script('/js/core/RequestState.js') ?>
 	<?= $this->Html->script('/js/core/FragmentUpdater.js') ?>
+    <?= $this->Html->script('/js/core/FormDirtyState.js') ?>
 	<?= $this->Html->script('/js/bindings/AjaxFormBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ModalBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/DependentFieldBinding.js') ?>
 	<?= $this->Html->script('/js/bindings/ValidationFocusBinding.js') ?>
+    <?= $this->Html->script('/js/bindings/ConflictRecoveryBinding.js') ?>
+	<?= $this->Html->script('/js/bindings/CollectionRefreshBinding.js') ?>
 	<?= $this->Html->script('/js/DOMMutationBinder.js') ?>
 
 

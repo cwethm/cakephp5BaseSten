@@ -4,12 +4,12 @@
 	namespace App\Controller;
 
 	use Cake\Controller\Controller;
-	use Cake\Event\EventInterface;
-	use Cake\Core\Configure;
-	use Cake\Http\Exception\BadRequestException;
 	use Cake\Datasource\Paging\PaginatedInterface;
 	use Cake\Datasource\QueryInterface;
 	use Cake\Datasource\RepositoryInterface;
+	use Cake\Event\EventInterface;
+	use Cake\Http\Exception\BadRequestException;
+	use Cake\Http\Response;
 
 	class AppController extends Controller {
 	    /**
@@ -32,16 +32,16 @@
 			$this->loadComponent('Usermgmt.UserAuth');
 			$this->loadComponent('FormProtection');
 
-			$this->FormProtection->setConfig('validationFailureCallback', function (BadRequestException $exception) {
-				if(Configure::read('debug')) {
-					throw $exception;
-				} else {
-					$currentUrl = $this->getRequest()->getRequestTarget();
-					$this->Flash->error(__('The request has been black-holed'));
+			$this->FormProtection
+                ->setConfig('validationFailureCallback', function (BadRequestException $exception): Response {
+				$this->viewBuilder()->setPlugin(null)->setTemplatePath('Error')->setTemplate('form_integrity');
+				$this->set([
+					'message' => __('This form has expired or was changed. Reload it and try again.'),
+					'reloadUrl' => $this->getRequest()->getPath(),
+				]);
 
-					return $this->redirect($currentUrl);
-				}
-			});
+				return $this->render()->withStatus(400);
+                });
 	    }
 
 		/* Override functions */

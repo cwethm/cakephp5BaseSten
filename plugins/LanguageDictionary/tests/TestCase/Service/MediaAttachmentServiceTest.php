@@ -4,12 +4,10 @@ declare(strict_types=1);
 namespace LanguageDictionary\Test\TestCase\Service;
 
 use Cake\Datasource\ConnectionManager;
-use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
 use DigitalAssetManager\Model\Table\AttachmentsTable;
 use LanguageDictionary\Service\MediaAttachmentService;
-use RuntimeException;
 
 class MediaAttachmentServiceTest extends TestCase
 {
@@ -180,13 +178,5 @@ class MediaAttachmentServiceTest extends TestCase
                 $locator->setConfig('DigitalAssetManager.Attachments', $originalConfig);
             }
         }
-    }
-}
-
-class MediaAttachmentServiceFailingAttachmentsTable extends AttachmentsTable
-{
-    public function saveOrFail(EntityInterface $entity, array $options = []): EntityInterface
-    {
-        throw new RuntimeException('Simulated transactional save failure.');
     }
 }

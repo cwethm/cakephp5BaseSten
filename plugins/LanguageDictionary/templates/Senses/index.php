@@ -25,7 +25,7 @@ $this->assign('title', __('Senses'));
                 <?php foreach ($senses as $sense) : ?>
                 <tr>
                     <td><?= h($sense->id) ?></td>
-                    <td><?= h($sense->lexical_entry->name ?? '') ?></td>
+                    <td><?= h($sense->lexical_entry->headword ?? '') ?></td>
                     <td><?= h($sense->definition) ?></td>
                     <td><?= h($sense->order) ?></td>
                     <td class="actions">

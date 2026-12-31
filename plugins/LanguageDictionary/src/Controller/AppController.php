@@ -6,10 +6,17 @@ namespace LanguageDictionary\Controller;
 use App\Controller\AppController as BaseController;
 use App\View\AppView;
 use Cake\Datasource\EntityInterface;
+use Cake\Event\EventInterface;
+use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Response;
+use Cake\Routing\Router;
+use Cake\Utility\Inflector;
+use LanguageDictionary\Http\ResponseModeResolver;
 use LanguageDictionary\Service\EditorWriteResult;
 use LemonTools\Presentation\FragmentResponse;
 use LemonTools\Presentation\FragmentResponseComposer;
+use stdClass;
+use Throwable;
 
 /**
  * LanguageDictionary plugin base controller.
@@ -25,6 +32,221 @@ class AppController extends BaseController
     public function initialize(): void
     {
         parent::initialize();
+
+        // Integrity failures (tampered or expired protected fields) are a 400 in every
+        // debug mode, never a 409 conflict, and never echo the submitted draft.
+        $this->FormProtection->setConfig(
+            'validationFailureCallback',
+            fn(BadRequestException $exception): Response => $this->integrityFailureResponse(),
+        );
+
+        // Runs before UserAuth's startup check, whose redirect does not stop the action and
+        // whose Ajax answers exit the process. A denial here ends the request before any write.
+        $this->getEventManager()->on(
+            'Controller.startup',
+            ['priority' => 1],
+            function (EventInterface $event): void {
+                $response = $this->accessFailureResponse();
+                if ($response !== null) {
+                    $event->setResult($response);
+                    $event->stopPropagation();
+                }
+            },
+        );
+
+        // Runs after the access and form-integrity checks (component priority 10), which keep
+        // precedence, and before any record lookup or write.
+        $this->getEventManager()->on(
+            'Controller.startup',
+            ['priority' => 20],
+            function (EventInterface $event): void {
+                if ($event->isStopped() || $event->getResult() instanceof Response) {
+                    return;
+                }
+                if (ResponseModeResolver::resolve($this->request) === null) {
+                    $event->setResult(
+                        $this->failureEnvelope(400, 'bad_request', __('Unsupported or conflicting response mode.')),
+                    );
+                    $event->stopPropagation();
+                }
+            },
+        );
+    }
+
+    /**
+     * Decides the sign-in and permission outcome before the action runs.
+     *
+     * Returns null when the request may continue. Legacy Ajax callers that did not ask for
+     * fragment responses keep Usermgmt's own answers.
+     */
+    protected function accessFailureResponse(): ?Response
+    {
+        $request = $this->request;
+        if (
+            !empty($request->getParam('requested'))
+            || defined('CRON_DISPATCHER')
+            || $request->getAttribute('authentication') !== null
+            || !$this->components()->has('UserAuth')
+        ) {
+            return null;
+        }
+
+        /** @var \Usermgmt\Controller\Component\UserAuthComponent $userAuth */
+        $userAuth = $this->components()->get('UserAuth');
+        $fragment = $this->prefersFragmentResponse();
+        if (!$userAuth->isLogged()) {
+            if ($this->guestMayUseAction()) {
+                return null;
+            }
+            if ($fragment) {
+                return $this->failureEnvelope(
+                    401,
+                    'session',
+                    __('Your session has ended. Sign in again, then reload the form.'),
+                );
+            }
+            if ($request->is('ajax')) {
+                return null;
+            }
+
+            return $this->redirect($userAuth->getUnauthenticatedRedirectUrl());
+        }
+
+        if ($userAuth->isAllowedUserAccess()) {
+            return null;
+        }
+        $message = __('You do not have permission to do this.');
+        if ($fragment) {
+            return $this->failureEnvelope(403, 'forbidden', $message);
+        }
+        if ($request->is('ajax')) {
+            return null;
+        }
+
+        return $this->failurePage(403, 'access_denied', $message);
+    }
+
+    /**
+     * Whether a signed-out visitor may use the current action.
+     */
+    protected function guestMayUseAction(): bool
+    {
+        $request = $this->request;
+        $prefix = $request->getParam('prefix');
+
+        /** @var \Usermgmt\Model\Table\UserGroupsTable $userGroups */
+        $userGroups = $this->fetchTable('Usermgmt.UserGroups');
+
+        return (bool)$userGroups->isGuestAccess(
+            Inflector::camelize((string)$request->getParam('controller')),
+            (string)$request->getParam('action'),
+            $request->getParam('plugin'),
+            empty($prefix) ? null : strtolower(Inflector::camelize((string)$prefix)),
+        );
+    }
+
+    /**
+     * Builds the 404 response for a missing record or one outside the requested parent.
+     */
+    protected function unavailableResponse(): Response
+    {
+        $message = __('This item is unavailable.');
+        if ($this->prefersFragmentResponse()) {
+            return $this->failureEnvelope(404, 'not_found', $message);
+        }
+
+        return $this->failurePage(404, 'unavailable', $message);
+    }
+
+    /**
+     * Builds a terminal fragment failure: no fields, no fragments, no submitted values.
+     */
+    protected function failureEnvelope(int $status, string $kind, string $message): Response
+    {
+        return $this->response
+            ->withStatus($status)
+            ->withType('application/json')
+            ->withStringBody((string)json_encode([
+                'success' => false,
+                'kind' => $kind,
+                'message' => $message,
+                'errors' => new stdClass(),
+                'fragments' => [],
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Renders a plain-mode failure page from templates/Error.
+     */
+    protected function failurePage(int $status, string $template, string $message): Response
+    {
+        $this->viewBuilder()
+            ->setTemplatePath('Error')
+            ->setTemplate($template);
+        $this->set(['message' => $message]);
+
+        return $this->render()->withStatus($status);
+    }
+
+    /**
+     * Builds the 400 response for a FormProtection integrity failure.
+     */
+    protected function integrityFailureResponse(): Response
+    {
+        $message = __('This form has expired or was changed. Reload it and try again.');
+
+        if ($this->prefersFragmentResponse()) {
+            return $this->failureEnvelope(400, 'integrity', $message);
+        }
+
+        $this->viewBuilder()
+            ->setTemplatePath('Error')
+            ->setTemplate('integrity_failure');
+        $this->set([
+            'message' => $message,
+            'reloadUrl' => $this->integrityReloadUrl(),
+        ]);
+
+        return $this->render()->withStatus(400);
+    }
+
+    /**
+     * Reverse-routes the GET form for the current action, falling back to the request path.
+     */
+    protected function integrityReloadUrl(): string
+    {
+        $request = $this->request;
+        $params = [
+            'plugin' => $request->getParam('plugin'),
+            'controller' => $request->getParam('controller'),
+            'action' => $request->getParam('action'),
+            '_method' => 'GET',
+        ];
+        $routeElements = array_diff_key(
+            (array)$request->getAttribute('params'),
+            array_flip([
+                'plugin', 'controller', 'action', 'pass', '_matchedRoute',
+                '_method', '_ext', 'isAjax', '_Token', '_csrfToken',
+            ]),
+        );
+        $hasNamedElements = false;
+        foreach ($routeElements as $key => $value) {
+            if (is_string($key) && is_scalar($value)) {
+                $params[$key] = (string)$value;
+                $hasNamedElements = true;
+            }
+        }
+        if (!$hasNamedElements) {
+            foreach ((array)$request->getParam('pass') as $value) {
+                $params[] = $value;
+            }
+        }
+
+        try {
+            return Router::url($params);
+        } catch (Throwable) {
+            return $request->getPath();
+        }
     }
 
     /**
@@ -32,12 +254,7 @@ class AppController extends BaseController
      */
     protected function prefersFragmentResponse(): bool
     {
-        $queryMode = strtolower((string)$this->request->getQuery('response_mode', ''));
-        if ($queryMode === 'fragment') {
-            return true;
-        }
-
-        return strtolower((string)$this->request->getHeaderLine('X-Sten-Response-Mode')) === 'fragment';
+        return ResponseModeResolver::isFragment($this->request);
     }
 
     /**

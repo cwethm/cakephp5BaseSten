@@ -7,6 +7,9 @@ use Cake\Datasource\EntityInterface;
 use Cake\View\Helper;
 use LemonTools\View\Helper\Trait\DataFormatterTrait;
 
+/**
+ * @property \Cake\View\Helper\FormHelper $Form
+ */
 class DataTableHelper extends Helper
 {
     use DataFormatterTrait;

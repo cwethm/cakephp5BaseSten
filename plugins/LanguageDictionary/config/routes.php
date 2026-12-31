@@ -164,6 +164,13 @@ $routes->plugin(
             ->setPass(['formId', 'assignmentId']);
 
         $builder->connect(
+            '/forms/{formId}/representations/add',
+            ['controller' => 'FormRepresentations', 'action' => 'addForForm'],
+        )
+            ->setMethods(['GET', 'POST'])
+            ->setPatterns(['formId' => '\\d+'])
+            ->setPass(['formId']);
+        $builder->connect(
             '/forms/{formId}/representations/{representationId}/edit',
             ['controller' => 'FormRepresentations', 'action' => 'editForForm'],
         )

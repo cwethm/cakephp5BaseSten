@@ -4,13 +4,10 @@ declare(strict_types=1);
 namespace LanguageDictionary\Test\TestCase\Service;
 
 use Cake\Datasource\ConnectionManager;
-use Cake\Datasource\EntityInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
-use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
 use LanguageDictionary\Service\RelationshipService;
-use RuntimeException;
 
 class RelationshipServiceTest extends TestCase
 {
@@ -116,13 +113,5 @@ class RelationshipServiceTest extends TestCase
                 $locator->setConfig('LanguageDictionary.LexicalEntryRelations', $originalConfig);
             }
         }
-    }
-}
-
-class RelationshipServiceFailingLexicalEntryRelationsTable extends Table
-{
-    public function saveOrFail(EntityInterface $entity, array $options = []): EntityInterface
-    {
-        throw new RuntimeException('Simulated transactional save failure.');
     }
 }

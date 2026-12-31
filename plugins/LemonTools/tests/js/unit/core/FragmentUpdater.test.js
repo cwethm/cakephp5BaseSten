@@ -103,6 +103,62 @@ describe('FragmentUpdater', () => {
     expect(onAfterApply).toHaveBeenCalledTimes(1);
   });
 
+  test('rejects every target when no allowlist is declared', () => {
+    document.body.innerHTML = '<div id="target">old</div>';
+    const updater = new FragmentUpdater();
+
+    expect(() => updater.applyFragment({ target: '#target', mode: 'replace-inner', html: 'new' }))
+      .toThrow('Undeclared fragment target: #target');
+    expect(() => updater.applyFragment(
+      { target: '#target', mode: 'replace-inner', html: 'new' },
+      { allowedTargets: [] },
+    )).toThrow('Undeclared fragment target: #target');
+    expect(document.querySelector('#target')?.textContent).toBe('old');
+  });
+
+  test('applies no fragment of a batch when any target is undeclared', () => {
+    document.body.innerHTML = '<div id="allowed">old allowed</div><div id="other">old other</div>';
+    const updater = new FragmentUpdater();
+
+    expect(() => updater.applyAll(
+      [
+        { target: '#allowed', mode: 'replace-inner', html: 'new allowed' },
+        { target: '#other', mode: 'replace-inner', html: 'new other' },
+      ],
+      { allowedTargets: ['#allowed'] },
+    )).toThrow('Undeclared fragment target: #other');
+    expect(document.querySelector('#allowed')?.textContent).toBe('old allowed');
+    expect(document.querySelector('#other')?.textContent).toBe('old other');
+  });
+
+  test('removes inline event handlers and script URLs from fragments', () => {
+    document.body.innerHTML = '<div id="target"></div>';
+    const updater = new FragmentUpdater();
+
+    updater.applyFragment(
+      {
+        target: '#target',
+        mode: 'replace-inner',
+        html: '<img id="img" src="x.png" onerror="window.__fragmentScriptExecuted=true">'
+          + '<a id="js" href=" JavaScript:alert(1)" onclick="alert(2)">js</a>'
+          + '<form id="f" action="vbscript:x"><button id="b" formaction="javascript:x">b</button></form>'
+          + '<a id="safe" href="/language-dictionary/forms/1" title="Kept">safe</a>',
+      },
+      { allowedTargets: ['#target'] },
+    );
+
+    const img = document.querySelector('#img');
+    expect(img?.getAttribute('src')).toBe('x.png');
+    expect(img?.hasAttribute('onerror')).toBe(false);
+    expect(document.querySelector('#js')?.hasAttribute('href')).toBe(false);
+    expect(document.querySelector('#js')?.hasAttribute('onclick')).toBe(false);
+    expect(document.querySelector('#f')?.hasAttribute('action')).toBe(false);
+    expect(document.querySelector('#b')?.hasAttribute('formaction')).toBe(false);
+    expect(document.querySelector('#safe')?.getAttribute('href')).toBe('/language-dictionary/forms/1');
+    expect(document.querySelector('#safe')?.getAttribute('title')).toBe('Kept');
+    expect(window.__fragmentScriptExecuted).toBe(false);
+  });
+
   test('restores focus to requested target', () => {
     document.body.innerHTML = '<input id="a"><input id="b">';
     const updater = new FragmentUpdater();

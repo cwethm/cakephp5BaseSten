@@ -83,17 +83,41 @@ class ApplicationTest extends TestCase
         $this->assertInstanceOf(RoutingMiddleware::class, $middleware->current());
     }
 
-    public function testServePortIsAvailableForLocalStartup(): void
+    public function testServePortIsFreeOrServedByThisApp(): void
     {
         $socket = @stream_socket_server('tcp://127.0.0.1:8765', $errorCode, $errorMessage);
-
-        $this->assertNotFalse(
-            $socket,
-            sprintf('Port 8765 must be free for composer run serve: %s (%d)', $errorMessage, $errorCode)
-        );
-
         if (is_resource($socket)) {
             fclose($socket);
+            $this->addToAssertionCount(1);
+
+            return;
         }
+
+        // The devcontainer starts `composer run serve`; an occupied port must be this app's webroot.
+        $probe = 'js/bindings/AjaxFormBinding.js';
+        $context = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => true]]);
+        $served = @file_get_contents('http://127.0.0.1:8765/' . $probe, false, $context);
+
+        $this->assertSame(
+            file_get_contents(WWW_ROOT . $probe),
+            $served,
+            sprintf('Port 8765 is in use (%s) but does not serve this app\'s webroot.', $errorMessage),
+        );
+    }
+
+    public function testDevcontainerStartsServeInBackgroundWithoutTimeout(): void
+    {
+        $config = json_decode(
+            (string)file_get_contents(ROOT . DS . '.devcontainer' . DS . 'devcontainer.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $command = (string)($config['postStartCommand'] ?? '');
+
+        $this->assertMatchesRegularExpression(
+            '/COMPOSER_PROCESS_TIMEOUT=0 nohup composer run serve > logs\/serve\.log 2>&1 < \/dev\/null &/',
+            $command,
+        );
     }
 }

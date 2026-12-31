@@ -10,6 +10,7 @@
     <h3 id="representations" class="mt-4"><?= __('Representations') ?></h3>
 
     <?php if (!empty($form->form_representations)) : ?>
+        <div class="table-responsive">
         <table class="table table-bordered">
             <thead>
                 <tr>
@@ -35,6 +36,7 @@
                                     'allowedTargets' => '#representation-modal-body,#form-' . (int)$form->id . '-representations',
                                     'modalBodyTarget' => '#representation-modal-body',
                                     'modalTitle' => __('Edit Representation'),
+                                    'data-sten-modal-context' => (string)$representation->display_value,
                                     'data-sten-key' => 'representation-modal-trigger-' . (int)$representation->id,
                                 ],
                             ) ?>
@@ -43,7 +45,14 @@
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php else : ?>
         <p><?= __('No representations have been added yet.') ?></p>
     <?php endif; ?>
+
+    <p><?= $this->Html->link(
+        __('Add Representation'),
+        '/language-dictionary/forms/' . (int)$form->id . '/representations/add',
+        ['class' => 'btn btn-outline-secondary'],
+    ) ?></p>
 </div>

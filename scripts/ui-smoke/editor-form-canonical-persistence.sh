@@ -29,6 +29,11 @@ RESTORE_PENDING=0
 BASE_URL=""
 
 cleanup() {
+  if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+    source "${SCRIPT_DIR}/../test-db/run-isolated-gates.sh"
+    isolated_smoke_cleanup "${SCRIPT_DIR}"
+    return
+  fi
   if [[ "${RESTORE_PENDING}" -eq 1 ]] && [[ -n "${ORIGINAL_CANONICAL}" ]] && [[ -f "${RELOAD_JSON}" ]]; then
     set +e
 
@@ -100,6 +105,21 @@ fetch_sibling_state() {
   local lexical_entry_id="$1"
   local form_id="$2"
 
+  if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+    (
+      source "${SCRIPT_DIR}/../test-db/run-isolated-gates.sh"
+      isolated_context browser
+      if [[ "${SMOKE_DB}" != "${DB_DATABASE}" || ! "${lexical_entry_id}" =~ ^[0-9]+$ ||
+        ! "${form_id}" =~ ^[0-9]+$ ]]; then
+        isolated_fail 'Unexpected canonical persistence target or fixture IDs.'
+        exit 2
+      fi
+      isolated_verify_database
+      isolated_mysql --execute \
+        "SELECT CONCAT(id,':',is_canonical) FROM forms WHERE lexical_entry_id=${lexical_entry_id} AND id <> ${form_id} ORDER BY id ASC;"
+    )
+    return
+  fi
   MYSQL_PWD="${DB_PASSWORD}" mysql -N -B \
     -h "${DB_HOST}" -P "${DB_PORT}" -u "${DB_USERNAME}" "${SMOKE_DB}" \
     -e "SELECT CONCAT(id,':',is_canonical) FROM forms WHERE lexical_entry_id=${lexical_entry_id} AND id <> ${form_id} ORDER BY id ASC;"

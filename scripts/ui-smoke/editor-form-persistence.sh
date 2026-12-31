@@ -27,6 +27,11 @@ TEMP_ORDER_INDEX=""
 RESTORE_PENDING=0
 
 cleanup() {
+  if [[ "${UI_SMOKE_ISOLATED:-0}" == 1 || -n "${LD_ISOLATED_ROOT:-}" ]]; then
+    source "${SCRIPT_DIR}/../test-db/run-isolated-gates.sh"
+    isolated_smoke_cleanup "${SCRIPT_DIR}"
+    return
+  fi
   if [[ "${RESTORE_PENDING}" -eq 1 ]] && [[ -n "${ORIGINAL_ORDER_INDEX}" ]] && [[ -f "${RELOAD_JSON}" ]]; then
     set +e
 

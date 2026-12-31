@@ -21,6 +21,7 @@
  * @license       https://opensource.org/licenses/mit-license.php MIT License
  */
 
+use Cake\Core\Configure;
 use Cake\Routing\Route\DashedRoute;
 use Cake\Routing\RouteBuilder;
 
@@ -62,11 +63,13 @@ return function (RouteBuilder $routes): void {
          */
         $builder->connect('/pages/*', 'Pages::display');
 
-        // LemonTools canary endpoint for first live DynamicFormHelper usage.
-        $builder->connect(
-            '/lemon-tools/canary/dynamic-form',
-            ['plugin' => 'LemonTools', 'controller' => 'Canary', 'action' => 'dynamicForm'],
-        );
+        // LemonTools canary endpoint for first live DynamicFormHelper usage; debug builds only.
+        if (Configure::read('debug')) {
+            $builder->connect(
+                '/lemon-tools/canary/dynamic-form',
+                ['plugin' => 'LemonTools', 'controller' => 'Canary', 'action' => 'dynamicForm'],
+            );
+        }
 
         /*
          * Connect catchall routes for all controllers.
