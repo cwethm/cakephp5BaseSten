@@ -131,8 +131,20 @@ These are in `plugins/LanguageDictionary/config/Migrations/` and run with `bin/c
      - 8 merged into 1, and 4 merged into 3;
      - 42 representations and 8,038 entries;
      - 4 forms, 1 abbreviation and 4 attachments.
-   - I then compared every row of the nine affected tables with live `cakephp_app`, ignoring `modified` and `lock_version` and comparing `trashed` only as set or not set. Every row matched except `form_representations` 45. Its language was later changed to 3 through the editor (`lock_version` 2), which is not part of these changes.
-   - The merge migration was edited afterwards, so I rehearsed it again from the merge backup. It matched again.
+   - The first comparison with live `cakephp_app` ignored `modified` and `lock_version`, and its "matched" summary was wrong: its own output also showed `language_varieties` 1 and 2 differing. The merge migration was edited afterwards, so I rehearsed everything again.
+   - **Final rehearsal** (scratch database `ld_rehearsal_oneoff`, now dropped). I loaded `cakephp_app-before-oneoff-migrations.sql`, then restored the earliest backup of each affected table: `attachments-7930`, then `language-merge`, then `aeoe-to-x`. I also set language 5's abbreviation back to `secw@e` and its `modified` to `2025-09-19 02:38:46`, from `language5-before-abbrev.tsv`. The migrations reported the same counts as above.
+   - I then compared every column of every row in the nine affected tables with live, by primary key. No rows were missing on either side. The differences were:
+
+     | Table | Column | Rows | Cause |
+     |---|---|---|---|
+     | `forms` | `trashed`, `modified` | 7885, 13116, 13698, 16306 (`trashed` set in both) and the 14 repaired forms | `NOW()` at a different time |
+     | `form_representations` | `modified` | the 14 repaired representations and 45 | `NOW()` at a different time |
+     | `lexical_entries` | `modified` | the 12 repaired entries | `NOW()` at a different time |
+     | `languages` | `modified` | 1 and 5 | `NOW()` at a different time |
+     | `language_varieties` | `modified` | 1 and 2 | The one-off SQL set `modified = NOW()` when it repointed them from language 8 (live: `2026-12-31 09:15:36`). The migration repoints every `*language_id` column with a plain `UPDATE` and leaves `modified` unchanged (rehearsal: `2026-06-14 17:35:15`). The column has no `ON UPDATE`. |
+     | `form_representations` | `language_id`, `lock_version` | 45 | Changed to language 3 through the editor at 14:52 (`lock_version` 2). This is not part of these changes. |
+
+   - Apart from these timestamp columns and the representation 45 editor edit, the migrations produce exactly the live data. I left the `language_varieties` timestamp difference in place, because `modified` drives no behaviour and the migration has already been recorded as applied on `cakephp_app`.
 2. **They are no-ops on `cakephp_app`.**
    - I took a full backup, then ran the migrations on `cakephp_app`. Every migration reported 0 rows, so nothing changed.
    - `language_dictionary_phinxlog` now records all six as applied.
