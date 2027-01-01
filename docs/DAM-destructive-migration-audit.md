@@ -139,6 +139,17 @@ Slice 16 (asset where-used visibility baseline):
   - includes per-model usage counts
 - Explorer details panel now fetches and shows a “Where used” list per selected asset.
 
+Slice 17 (modal picker client baseline):
+
+- `webroot/js/dam-picker-client.js` now supports:
+  - `DamPickerClient.openModalPicker(options)` (promise-based modal mode)
+  - existing `openWindowPicker(options)` remains supported
+- Modal mode embeds the picker in an iframe and validates:
+  - exact origin
+  - source window
+  - requestId + payload shape
+- Picker window page now posts selections to `window.parent` when embedded (iframe mode), not only `window.opener`.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

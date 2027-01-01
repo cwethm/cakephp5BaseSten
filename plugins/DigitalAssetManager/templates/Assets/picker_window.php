@@ -41,6 +41,7 @@ $this->assign('title', __('Media Picker'));
     const targetOrigin = <?= json_encode($targetOrigin) ?>;
     const allowMultiple = <?= $allowMultiple ? 'true' : 'false' ?>;
     const role = <?= json_encode($role) ?>;
+    const isEmbedded = window.self !== window.top;
 
     const queryEl = document.getElementById('dam-picker-query');
     const resultsEl = document.getElementById('dam-picker-results');
@@ -131,6 +132,12 @@ $this->assign('title', __('Media Picker'));
         if (window.opener && !window.opener.closed) {
             window.opener.postMessage(payload, targetOrigin);
             window.close();
+            return;
+        }
+
+        if (isEmbedded && window.parent && window.parent !== window) {
+            window.parent.postMessage(payload, targetOrigin);
+            showFallback('Selection sent to parent window.');
             return;
         }
 
