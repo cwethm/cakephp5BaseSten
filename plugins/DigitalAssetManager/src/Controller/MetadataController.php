@@ -16,6 +16,26 @@ use InvalidArgumentException;
 
 class MetadataController extends AppController
 {
+    public function templateBuilder(): void
+    {
+        $this->request->allowMethod(['get']);
+
+        if (!$this->canManageTemplates()) {
+            throw new ForbiddenException('You are not allowed to manage metadata templates.');
+        }
+
+        $assetTypesTable = $this->fetchTable('DigitalAssetManager.AssetTypes');
+        $assetTypes = $assetTypesTable->find()
+            ->select(['id', 'name'])
+            ->orderBy(['name' => 'ASC'])
+            ->all()
+            ->toList();
+
+        $this->set([
+            'assetTypes' => $assetTypes,
+        ]);
+    }
+
     public function templates(): Response
     {
         $this->request->allowMethod(['get']);

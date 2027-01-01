@@ -92,6 +92,16 @@ Slice 11 (metadata template management API baseline):
   - admins always allowed
   - optional named group support via `DigitalAssetManager.templateManagerGroupIds`
 
+Slice 12 (template builder UI baseline):
+
+- UI route: `GET /digital-asset-manager/metadata/template-builder`
+- Explorer shortcut button now links to the template builder UI.
+- Builder capabilities:
+  - list templates (including inactive)
+  - create/update template header + nested fields + options
+  - save assignment for the selected template (`asset_type_id`, `asset_id`, `user_group_id`)
+- Builder POST calls include CSRF header and use same-origin credentialed requests.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

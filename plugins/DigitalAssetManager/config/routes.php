@@ -91,6 +91,12 @@ $routes->plugin(
         ], [
             'methods' => ['GET'],
         ]);
+        $builder->connect('/metadata/template-builder', [
+            'controller' => 'Metadata',
+            'action' => 'templateBuilder',
+        ], [
+            'methods' => ['GET'],
+        ]);
         $builder->connect('/metadata/templates/upsert', [
             'controller' => 'Metadata',
             'action' => 'templateUpsert',

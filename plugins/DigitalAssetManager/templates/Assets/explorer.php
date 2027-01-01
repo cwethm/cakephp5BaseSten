@@ -6,7 +6,10 @@
 $this->assign('title', __('Media Explorer'));
 ?>
 <div class="container py-3">
-    <h3><?= __('Media Explorer') ?></h3>
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="mb-0"><?= __('Media Explorer') ?></h3>
+        <a class="btn btn-outline-secondary btn-sm" href="/digital-asset-manager/metadata/template-builder"><?= __('Template Builder') ?></a>
+    </div>
     <p class="text-muted mb-3">
         <?= __('Search and inspect assets with list/grid views, attachment-status filtering, and a details panel.') ?>
     </p>
