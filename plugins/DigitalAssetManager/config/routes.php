@@ -23,6 +23,18 @@ $routes->plugin(
         ], [
             'methods' => ['POST'],
         ]);
+        $builder->connect('/assets/picker-search', [
+            'controller' => 'Assets',
+            'action' => 'pickerSearch',
+        ], [
+            'methods' => ['GET'],
+        ]);
+        $builder->connect('/attachments/attach', [
+            'controller' => 'Attachments',
+            'action' => 'attach',
+        ], [
+            'methods' => ['POST'],
+        ]);
 
         // Phase 1/2: read-only asset browsing
         $builder->resources('Assets', [

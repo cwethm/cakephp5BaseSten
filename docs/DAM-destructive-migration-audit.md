@@ -30,6 +30,12 @@ Upload validation baseline (Slice 4):
 - Endpoint: `POST /digital-asset-manager/assets/upload-validate` with uploaded file field `file`
 - Checks: extension allow-list, MIME sniffing from file content, category size limits, SVG active-content rejection, SHA-256 metadata extraction
 
+Picker/search baseline (Slice 5):
+
+- Endpoint: `GET /digital-asset-manager/assets/picker-search` for in-page asset lookup
+- Endpoint: `POST /digital-asset-manager/attachments/attach` for all-or-none server-side attachment creation
+- Selection contract payload shape: `{version, requestId, type: \"assets.selected\", assetIds}`
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

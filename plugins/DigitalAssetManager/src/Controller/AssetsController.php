@@ -134,6 +134,40 @@ class AssetsController extends AppController
         ]);
     }
 
+    public function pickerSearch(): Response
+    {
+        $this->request->allowMethod(['get']);
+
+        $queryText = trim((string)$this->request->getQuery('q', ''));
+        $assetTypeId = $this->request->getQuery('asset_type_id');
+        $limit = (int)$this->request->getQuery('limit', 25);
+        $limit = max(1, min(100, $limit));
+
+        $query = $this->Assets->find()
+            ->select(['id', 'asset_type_id', 'user_id', 'name', 'description', 'created', 'modified'])
+            ->orderBy(['Assets.modified' => 'DESC']);
+
+        if ($queryText !== '') {
+            $query->where([
+                'OR' => [
+                    'Assets.name LIKE' => '%' . $queryText . '%',
+                    'Assets.description LIKE' => '%' . $queryText . '%',
+                ],
+            ]);
+        }
+
+        if (is_string($assetTypeId) && ctype_digit($assetTypeId)) {
+            $query->where(['Assets.asset_type_id' => (int)$assetTypeId]);
+        }
+
+        $assets = $query->limit($limit)->all()->toList();
+
+        return $this->jsonResponse([
+            'results' => $assets,
+            'count' => count($assets),
+        ]);
+    }
+
     protected function currentUserId(): ?int
     {
         if (!isset($this->UserAuth) || !method_exists($this->UserAuth, 'getUserId')) {
