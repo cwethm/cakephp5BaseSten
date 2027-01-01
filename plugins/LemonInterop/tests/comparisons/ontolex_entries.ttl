@@ -1,0 +1,114 @@
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+@prefix lime: <http://www.w3.org/ns/lemon/lime#> .
+@prefix lexicog: <http://www.w3.org/ns/lemon/lexicog#> .
+@prefix lexinfo: <http://www.lexinfo.net/ontology/3.0/lexinfo#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sten: <https://data.example.org/sten/ns#> .
+
+<https://data.example.org/sten/id/lexicon/1-shs>
+    a lime:Lexicon ;
+    lime:language "shs" ;
+    dct:language <http://lexvo.org/id/iso639-3/shs> ;
+    dct:title "STEN Secwepemctsín dictionary"@en ;
+    dct:isPartOf <https://data.example.org/sten/id/dictionary/1> ;
+    lime:entry <https://data.example.org/sten/id/entry/6618> .
+
+<https://data.example.org/sten/id/entry/6618>
+    a ontolex:LexicalEntry ;
+    a ontolex:Word ;
+    rdfs:label "ápels"@shs ;
+    dct:language <http://lexvo.org/id/iso639-3/shs> ;
+    lexinfo:partOfSpeech lexinfo:noun ;
+    ontolex:canonicalForm <https://data.example.org/sten/id/form/13135> ;
+    ontolex:otherForm <https://data.example.org/sten/id/form/16499> ;
+    ontolex:sense <https://data.example.org/sten/id/sense/6318> .
+
+<https://data.example.org/sten/id/form/13135>
+    a ontolex:Form ;
+    ontolex:writtenRep "ápels"@shs .
+
+<https://data.example.org/sten/id/form/16499>
+    a ontolex:Form ;
+    ontolex:writtenRep "ep7ápels"@shs ;
+    lexinfo:number lexinfo:plural .
+
+<https://data.example.org/sten/id/sense/6318>
+    a ontolex:LexicalSense ;
+    ontolex:isSenseOf <https://data.example.org/sten/id/entry/6618> ;
+    skos:definition "apple"@en ;
+    sten:gloss "apple"@en .
+
+<https://data.example.org/sten/id/lexicon/1-shs>
+    lime:entry <https://data.example.org/sten/id/entry/7846> .
+
+<https://data.example.org/sten/id/entry/7846>
+    a ontolex:LexicalEntry ;
+    a ontolex:Affix ;
+    rdfs:label "-ékst"@shs ;
+    dct:language <http://lexvo.org/id/iso639-3/shs> ;
+    lexinfo:termElement lexinfo:suffix ;
+    ontolex:canonicalForm <https://data.example.org/sten/id/form/78460> ;
+    ontolex:sense <https://data.example.org/sten/id/sense/78460> .
+
+<https://data.example.org/sten/id/form/78460>
+    a ontolex:Form ;
+    ontolex:writtenRep "-ékst"@shs .
+
+<https://data.example.org/sten/id/sense/78460>
+    a ontolex:LexicalSense ;
+    ontolex:isSenseOf <https://data.example.org/sten/id/entry/7846> ;
+    skos:definition "lexical suffix indicating arm, hand; direction"@en ;
+    sten:gloss "lexical suffix indicating arm, hand; direction"@en .
+
+<https://data.example.org/sten/id/lexicon/1-shs>
+    lime:entry <https://data.example.org/sten/id/entry/6273> .
+
+<https://data.example.org/sten/id/entry/6273>
+    a ontolex:LexicalEntry ;
+    a ontolex:Word ;
+    rdfs:label "yen"@shs ;
+    dct:language <http://lexvo.org/id/iso639-3/shs> ;
+    lexinfo:partOfSpeech lexinfo:demonstrativePronoun ;
+    skos:historyNote "Previously labelled 'Deictic' in the STEN database."@en ;
+    ontolex:canonicalForm <https://data.example.org/sten/id/form/62730> ;
+    ontolex:sense <https://data.example.org/sten/id/sense/62730> .
+
+<https://data.example.org/sten/id/form/62730>
+    a ontolex:Form ;
+    ontolex:writtenRep "yen"@shs .
+
+<https://data.example.org/sten/id/sense/62730>
+    a ontolex:LexicalSense ;
+    ontolex:isSenseOf <https://data.example.org/sten/id/entry/6273> ;
+    skos:definition "is it (that one)?"@en ;
+    sten:gloss "is it (that one)?"@en .
+
+<https://data.example.org/sten/id/lexicon/1-shs>
+    lime:entry <https://data.example.org/sten/id/entry/9> .
+
+<https://data.example.org/sten/id/entry/9>
+    a ontolex:LexicalEntry ;
+    a ontolex:Word ;
+    rdfs:label "ckcépem"@shs ;
+    dct:language <http://lexvo.org/id/iso639-3/shs> ;
+    lexinfo:partOfSpeech lexinfo:verb ;
+    ontolex:canonicalForm <https://data.example.org/sten/id/form/90> ;
+    ontolex:sense <https://data.example.org/sten/id/sense/8> .
+
+<https://data.example.org/sten/id/form/90>
+    a ontolex:Form ;
+    ontolex:writtenRep "ckcépem"@shs .
+
+<https://data.example.org/sten/id/sense/8>
+    a ontolex:LexicalSense ;
+    ontolex:isSenseOf <https://data.example.org/sten/id/entry/9> ;
+    skos:definition "to chase away"@en ;
+    sten:gloss "to chase away"@en ;
+    lexicog:usageExample <https://data.example.org/sten/id/example/5> .
+
+<https://data.example.org/sten/id/example/5>
+    a lexicog:UsageExample ;
+    rdf:value "Ckecécpes r sqexqéxe."@shs .
