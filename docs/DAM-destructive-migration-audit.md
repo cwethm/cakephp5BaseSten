@@ -46,6 +46,12 @@ Metadata baseline (Slice 6):
   - `GET /digital-asset-manager/metadata/recordings-by-speaker-date`
 - Template-structure model classes are scaffolded (`metadata_templates`, `metadata_fields`, `metadata_field_options`, `metadata_template_assignments`, `asset_field_values`).
 
+Picker window baseline (Slice 7):
+
+- Picker window route: `GET /digital-asset-manager/assets/picker-window`
+- Browser helper script: `webroot/js/dam-picker-client.js` (`DamPickerClient.openWindowPicker(...)`)
+- postMessage hardening: exact target origin only, source-window check, requestId match, strict payload shape validation
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

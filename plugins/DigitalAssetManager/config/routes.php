@@ -29,6 +29,12 @@ $routes->plugin(
         ], [
             'methods' => ['GET'],
         ]);
+        $builder->connect('/assets/picker-window', [
+            'controller' => 'Assets',
+            'action' => 'pickerWindow',
+        ], [
+            'methods' => ['GET'],
+        ]);
         $builder->connect('/attachments/attach', [
             'controller' => 'Attachments',
             'action' => 'attach',

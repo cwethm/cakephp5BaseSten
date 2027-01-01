@@ -12,6 +12,7 @@ use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
 use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Service\AssetAccessPolicy;
+use DigitalAssetManager\Service\PickerRequestValidator;
 use DigitalAssetManager\Service\StoragePathResolver;
 use DigitalAssetManager\Service\UploadValidationService;
 use Psr\Http\Message\UploadedFileInterface;
@@ -165,6 +166,37 @@ class AssetsController extends AppController
         return $this->jsonResponse([
             'results' => $assets,
             'count' => count($assets),
+        ]);
+    }
+
+    public function pickerWindow(): void
+    {
+        $this->request->allowMethod(['get']);
+
+        $requestValidator = new PickerRequestValidator();
+        $requestId = $requestValidator->validateRequestId((string)$this->request->getQuery('requestId', ''));
+        $targetOrigin = $requestValidator->validateTargetOrigin((string)$this->request->getQuery('origin', ''));
+
+        $allowMultiple = filter_var(
+            $this->request->getQuery('multiple', '1'),
+            FILTER_VALIDATE_BOOLEAN,
+            FILTER_NULL_ON_FAILURE
+        );
+        if ($allowMultiple === null) {
+            throw new BadRequestException('multiple must be a boolean-like value');
+        }
+
+        $targetModel = trim((string)$this->request->getQuery('target_model', ''));
+        $targetId = (int)$this->request->getQuery('target_id', 0);
+        $role = trim((string)$this->request->getQuery('role', ''));
+
+        $this->set([
+            'requestId' => $requestId,
+            'targetOrigin' => $targetOrigin,
+            'allowMultiple' => $allowMultiple,
+            'targetModel' => $targetModel,
+            'targetId' => $targetId,
+            'role' => $role,
         ]);
     }
 
