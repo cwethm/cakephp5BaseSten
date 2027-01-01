@@ -10,9 +10,11 @@ use Cake\Http\Exception\ForbiddenException;
 use Cake\Http\Exception\InternalErrorException;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
+use Cake\Routing\Router;
 use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Service\AssetAccessPolicy;
 use DigitalAssetManager\Service\PickerRequestValidator;
+use DigitalAssetManager\Service\SignedAssetUrlService;
 use DigitalAssetManager\Service\StoragePathResolver;
 use DigitalAssetManager\Service\UploadValidationService;
 use Psr\Http\Message\UploadedFileInterface;
@@ -50,11 +52,13 @@ class AssetsController extends AppController
         $asset = $this->Assets->get($id);
         $ownerId = (int)$asset->get('user_id');
 
-        $currentUserId = $this->currentUserId();
-        $isAdmin = $this->isCurrentUserAdmin();
-        $policy = new AssetAccessPolicy();
-        if (!$policy->canDownloadOriginal($currentUserId, $isAdmin, $ownerId)) {
-            throw new ForbiddenException('You are not allowed to download this asset.');
+        if (!$this->hasValidSignedAccess($id)) {
+            $currentUserId = $this->currentUserId();
+            $isAdmin = $this->isCurrentUserAdmin();
+            $policy = new AssetAccessPolicy();
+            if (!$policy->canDownloadOriginal($currentUserId, $isAdmin, $ownerId)) {
+                throw new ForbiddenException('You are not allowed to download this asset.');
+            }
         }
 
         $fileStorageTable = $this->fetchTable('DigitalAssetManager.FileStorage');
@@ -116,6 +120,38 @@ class AssetsController extends AppController
         }
 
         return $response;
+    }
+
+    public function shareLink(int $id): Response
+    {
+        $this->request->allowMethod(['post']);
+
+        $asset = $this->Assets->get($id);
+        $ownerId = (int)$asset->get('user_id');
+        $policy = new AssetAccessPolicy();
+        if (!$policy->canDownloadOriginal($this->currentUserId(), $this->isCurrentUserAdmin(), $ownerId)) {
+            throw new ForbiddenException('You are not allowed to create a share link for this asset.');
+        }
+
+        $expiresMinutes = (int)($this->request->getData('expires_minutes') ?? 60);
+        $expiresMinutes = max(1, min(10_080, $expiresMinutes));
+        $expiresAt = time() + ($expiresMinutes * 60);
+
+        $signer = $this->signedAssetUrlService();
+        $signatureParams = $signer->createSignatureParams($id, $expiresAt);
+        $url = Router::url([
+            'plugin' => 'DigitalAssetManager',
+            'controller' => 'Assets',
+            'action' => 'download',
+            $id,
+            '?' => $signatureParams,
+        ], true);
+
+        return $this->jsonResponse([
+            'share_url' => $url,
+            'expires_at' => gmdate(DATE_ATOM, $expiresAt),
+            'expires_in_minutes' => $expiresMinutes,
+        ]);
     }
 
     public function uploadValidate(): Response
@@ -224,6 +260,37 @@ class AssetsController extends AppController
         }
 
         return (bool)$this->UserAuth->isAdmin();
+    }
+
+    protected function hasValidSignedAccess(int $assetId): bool
+    {
+        $expRaw = $this->request->getQuery('exp');
+        $sig = (string)$this->request->getQuery('sig', '');
+        if (!is_string($expRaw) && !is_int($expRaw)) {
+            return false;
+        }
+        if (!is_int($expRaw) && !ctype_digit((string)$expRaw)) {
+            return false;
+        }
+
+        $exp = (int)$expRaw;
+        if ($exp <= 0 || $sig === '') {
+            return false;
+        }
+
+        $signer = $this->signedAssetUrlService();
+
+        return $signer->verifySignature($assetId, $exp, $sig);
+    }
+
+    protected function signedAssetUrlService(): SignedAssetUrlService
+    {
+        $secret = (string)Configure::read('Security.salt', '');
+        if ($secret === '') {
+            throw new InternalErrorException('Security.salt is required for signed URLs.');
+        }
+
+        return new SignedAssetUrlService($secret);
     }
 
     /**

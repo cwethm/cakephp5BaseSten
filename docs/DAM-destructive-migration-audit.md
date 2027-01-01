@@ -61,6 +61,12 @@ Rehearsal compare baseline (Slice 8):
   - strict non-zero exit on mismatches (`--strict`, default on)
 - Snapshot parity checks include total counts, per-type/per-model counts, and checksum coverage metrics.
 
+Optional Slice 9 (share-link baseline):
+
+- Endpoint: `POST /digital-asset-manager/assets/{id}/share-link`
+- Download endpoint accepts signed params (`exp`, `sig`) for temporary access.
+- Signatures are HMAC-SHA256 based on asset id + expiry and `Security.salt`.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

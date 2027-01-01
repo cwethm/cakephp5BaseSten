@@ -17,6 +17,14 @@ $routes->plugin(
             'id' => '\d+',
             'pass' => ['id'],
         ]);
+        $builder->connect('/assets/{id}/share-link', [
+            'controller' => 'Assets',
+            'action' => 'shareLink',
+        ], [
+            'methods' => ['POST'],
+            'id' => '\d+',
+            'pass' => ['id'],
+        ]);
         $builder->connect('/assets/upload-validate', [
             'controller' => 'Assets',
             'action' => 'uploadValidate',
