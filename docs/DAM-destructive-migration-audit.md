@@ -36,6 +36,16 @@ Picker/search baseline (Slice 5):
 - Endpoint: `POST /digital-asset-manager/attachments/attach` for all-or-none server-side attachment creation
 - Selection contract payload shape: `{version, requestId, type: \"assets.selected\", assetIds}`
 
+Metadata baseline (Slice 6):
+
+- Free-form metadata endpoints:
+  - `POST /digital-asset-manager/metadata/free-form/upsert`
+  - `GET /digital-asset-manager/metadata/free-form/search`
+  - `GET /digital-asset-manager/metadata/free-form/field-names`
+- Starter query endpoint:
+  - `GET /digital-asset-manager/metadata/recordings-by-speaker-date`
+- Template-structure model classes are scaffolded (`metadata_templates`, `metadata_fields`, `metadata_field_options`, `metadata_template_assignments`, `asset_field_values`).
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

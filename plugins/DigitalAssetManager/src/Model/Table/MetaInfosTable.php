@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace DigitalAssetManager\Model\Table;
 
+use Cake\Datasource\EntityInterface;
+use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
@@ -23,6 +25,10 @@ use Cake\Validation\Validator;
  */
 class MetaInfosTable extends Table
 {
+    public const SECTION_EXTRACTED = 'extracted';
+    public const SECTION_FREE_FORM = 'free_form';
+    public const SECTION_TEMPLATE = 'template';
+
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -69,5 +75,44 @@ class MetaInfosTable extends Table
         $rules->add($rules->existsIn('asset_id', 'Assets'));
 
         return $rules;
+    }
+
+    public function findFreeForm(SelectQuery $query): SelectQuery
+    {
+        return $query->where(['MetaInfos.section' => self::SECTION_FREE_FORM]);
+    }
+
+    public function findTemplateValues(SelectQuery $query): SelectQuery
+    {
+        return $query->where(['MetaInfos.section' => self::SECTION_TEMPLATE]);
+    }
+
+    public function upsertFreeForm(int $assetId, string $name, string $value): EntityInterface
+    {
+        $existing = $this->find()
+            ->where([
+                'asset_id' => $assetId,
+                'name' => $name,
+                'section' => self::SECTION_FREE_FORM,
+            ])
+            ->first();
+
+        if ($existing === null) {
+            $existing = $this->newEntity([
+                'asset_id' => $assetId,
+                'name' => $name,
+                'section' => self::SECTION_FREE_FORM,
+                'value' => $value,
+            ]);
+        } else {
+            $existing = $this->patchEntity($existing, ['value' => $value]);
+        }
+
+        $saved = $this->save($existing);
+        if ($saved === false) {
+            throw new \RuntimeException('Failed to save free-form metadata.');
+        }
+
+        return $saved;
     }
 }

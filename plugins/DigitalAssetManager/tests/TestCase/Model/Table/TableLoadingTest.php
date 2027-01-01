@@ -7,8 +7,13 @@ use PHPUnit\Framework\TestCase;
 use DigitalAssetManager\Model\Table\AssetTypesTable;
 use DigitalAssetManager\Model\Table\AssetsTable;
 use DigitalAssetManager\Model\Table\AssetStorageTable;
+use DigitalAssetManager\Model\Table\AssetFieldValuesTable;
 use DigitalAssetManager\Model\Table\AttachmentsTable;
 use DigitalAssetManager\Model\Table\FileStorageTable;
+use DigitalAssetManager\Model\Table\MetadataFieldOptionsTable;
+use DigitalAssetManager\Model\Table\MetadataFieldsTable;
+use DigitalAssetManager\Model\Table\MetadataTemplateAssignmentsTable;
+use DigitalAssetManager\Model\Table\MetadataTemplatesTable;
 use DigitalAssetManager\Model\Table\MetaInfosTable;
 
 /**
@@ -43,6 +48,8 @@ class TableLoadingTest extends TestCase
         $this->assertTrue($table->hasAssociation('FileStorageRows'));
         $this->assertTrue($table->hasAssociation('MetaInfos'));
         $this->assertTrue($table->hasAssociation('Attachments'));
+        $this->assertTrue($table->hasAssociation('AssetFieldValues'));
+        $this->assertTrue($table->hasAssociation('MetadataTemplateAssignments'));
     }
 
     public function testAssetsTableValidatorRequiresName(): void
@@ -219,6 +226,13 @@ class TableLoadingTest extends TestCase
         $this->assertTrue($table->hasAssociation('Assets'));
     }
 
+    public function testMetaInfosTableDefinesLayerSections(): void
+    {
+        $this->assertSame('extracted', MetaInfosTable::SECTION_EXTRACTED);
+        $this->assertSame('free_form', MetaInfosTable::SECTION_FREE_FORM);
+        $this->assertSame('template', MetaInfosTable::SECTION_TEMPLATE);
+    }
+
     public function testMetaInfosTableValidatorRequiresNameAndValue(): void
     {
         $table = new MetaInfosTable();
@@ -315,4 +329,47 @@ class TableLoadingTest extends TestCase
         $this->assertArrayHasKey('filename', $errors);
     }
 
+    // -----------------------------------------------------------------
+    // Metadata template tables (skeletons)
+    // -----------------------------------------------------------------
+
+    public function testMetadataTemplatesTableLoads(): void
+    {
+        $table = new MetadataTemplatesTable();
+        $this->assertSame('metadata_templates', $table->getTable());
+        $this->assertTrue($table->hasAssociation('MetadataFields'));
+    }
+
+    public function testMetadataFieldsTableLoadsAndDefinesFieldTypes(): void
+    {
+        $table = new MetadataFieldsTable();
+        $this->assertSame('metadata_fields', $table->getTable());
+        $this->assertTrue($table->hasAssociation('MetadataTemplates'));
+        $this->assertTrue($table->hasAssociation('MetadataFieldOptions'));
+        $this->assertContains('date', MetadataFieldsTable::FIELD_TYPES);
+        $this->assertContains('contributor', MetadataFieldsTable::FIELD_TYPES);
+    }
+
+    public function testMetadataFieldOptionsTableLoads(): void
+    {
+        $table = new MetadataFieldOptionsTable();
+        $this->assertSame('metadata_field_options', $table->getTable());
+        $this->assertTrue($table->hasAssociation('MetadataFields'));
+    }
+
+    public function testMetadataTemplateAssignmentsTableLoads(): void
+    {
+        $table = new MetadataTemplateAssignmentsTable();
+        $this->assertSame('metadata_template_assignments', $table->getTable());
+        $this->assertTrue($table->hasAssociation('Assets'));
+        $this->assertTrue($table->hasAssociation('MetadataTemplates'));
+    }
+
+    public function testAssetFieldValuesTableLoads(): void
+    {
+        $table = new AssetFieldValuesTable();
+        $this->assertSame('asset_field_values', $table->getTable());
+        $this->assertTrue($table->hasAssociation('Assets'));
+        $this->assertTrue($table->hasAssociation('MetadataFields'));
+    }
 }

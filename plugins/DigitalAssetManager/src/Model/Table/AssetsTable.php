@@ -30,6 +30,8 @@ use Cake\Validation\Validator;
  * @property \DigitalAssetManager\Model\Table\AttachmentsTable&\Cake\ORM\Association\HasMany $Attachments
  * @property \DigitalAssetManager\Model\Table\AssetStorageTable&\Cake\ORM\Association\HasOne $AssetStorage
  * @property \DigitalAssetManager\Model\Table\FileStorageTable&\Cake\ORM\Association\HasMany $FileStorageRows
+ * @property \DigitalAssetManager\Model\Table\AssetFieldValuesTable&\Cake\ORM\Association\HasMany $AssetFieldValues
+ * @property \DigitalAssetManager\Model\Table\MetadataTemplateAssignmentsTable&\Cake\ORM\Association\HasMany $MetadataTemplateAssignments
  *
  * Phase 2 associations (not yet wired — backing classes unresolved):
  *   - CollectedAssets (tagged sets)
@@ -96,6 +98,15 @@ class AssetsTable extends Table
             'conditions' => [
                 'FileStorageRows.model IN' => FileStorageTable::ASSET_MODELS,
             ],
+        ]);
+
+        $this->hasMany('AssetFieldValues', [
+            'foreignKey' => 'asset_id',
+            'className' => 'DigitalAssetManager.AssetFieldValues',
+        ]);
+        $this->hasMany('MetadataTemplateAssignments', [
+            'foreignKey' => 'asset_id',
+            'className' => 'DigitalAssetManager.MetadataTemplateAssignments',
         ]);
     }
 

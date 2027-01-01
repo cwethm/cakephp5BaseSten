@@ -35,6 +35,30 @@ $routes->plugin(
         ], [
             'methods' => ['POST'],
         ]);
+        $builder->connect('/metadata/free-form/upsert', [
+            'controller' => 'Metadata',
+            'action' => 'freeFormUpsert',
+        ], [
+            'methods' => ['POST'],
+        ]);
+        $builder->connect('/metadata/free-form/search', [
+            'controller' => 'Metadata',
+            'action' => 'freeFormSearch',
+        ], [
+            'methods' => ['GET'],
+        ]);
+        $builder->connect('/metadata/free-form/field-names', [
+            'controller' => 'Metadata',
+            'action' => 'freeFormFieldNames',
+        ], [
+            'methods' => ['GET'],
+        ]);
+        $builder->connect('/metadata/recordings-by-speaker-date', [
+            'controller' => 'Metadata',
+            'action' => 'recordingsBySpeakerDate',
+        ], [
+            'methods' => ['GET'],
+        ]);
 
         // Phase 1/2: read-only asset browsing
         $builder->resources('Assets', [
