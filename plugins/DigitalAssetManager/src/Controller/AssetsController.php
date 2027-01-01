@@ -51,73 +51,54 @@ class AssetsController extends AppController
     public function download(int $id): Response
     {
         $asset = $this->Assets->get($id);
-        $ownerId = (int)$asset->get('user_id');
+        $this->assertCanAccessAsset((int)$asset->get('user_id'), $id);
+        $storedFile = $this->resolveStoredFileContext($id);
 
-        if (!$this->hasValidSignedAccess($id)) {
-            $currentUserId = $this->currentUserId();
-            $isAdmin = $this->isCurrentUserAdmin();
-            $policy = new AssetAccessPolicy();
-            if (!$policy->canDownloadOriginal($currentUserId, $isAdmin, $ownerId)) {
-                throw new ForbiddenException('You are not allowed to download this asset.');
-            }
-        }
-
-        $fileStorageTable = $this->fetchTable('DigitalAssetManager.FileStorage');
-        if (!$fileStorageTable instanceof FileStorageTable) {
-            throw new InternalErrorException('Invalid FileStorage table configuration.');
-        }
-
-        $fileStorageRow = $fileStorageTable
-            ->find('forAsset', ['asset_id' => $id])
-            ->first();
-        if ($fileStorageRow === null) {
-            throw new NotFoundException('No storage row found for this asset.');
-        }
-
-        $adapter = (string)($fileStorageRow->get('adapter') ?? '');
-        if ($adapter !== '' && $adapter !== FileStorageTable::ADAPTER_LOCAL) {
-            throw new ForbiddenException('Only local storage adapter is supported for direct download.');
-        }
-
-        $storageRoot = (string)Configure::read(
-            'DigitalAssetManager.privateStorageRoot',
-            ROOT . DIRECTORY_SEPARATOR . 'file_storage'
-        );
-        if (!is_dir($storageRoot)) {
-            throw new InternalErrorException(sprintf(
-                'Configured private storage root does not exist: %s',
-                $storageRoot
-            ));
-        }
-
-        $pathResolver = new StoragePathResolver();
-        $absolutePath = $pathResolver->buildAbsolutePath(
-            $storageRoot,
-            (string)($fileStorageRow->get('path') ?? ''),
-            (string)($fileStorageRow->get('filename') ?? '')
-        );
-
-        if (!is_file($absolutePath) || !is_readable($absolutePath)) {
-            throw new NotFoundException('Stored file is missing or unreadable on disk.');
-        }
-
-        $downloadName = (string)$fileStorageRow->get('filename');
         $response = $this->response
-            ->withFile($absolutePath, [
+            ->withFile($storedFile['absolutePath'], [
                 'download' => true,
-                'name' => $downloadName,
+                'name' => $storedFile['filename'],
             ])
             ->withHeader('Cache-Control', 'private, max-age=60')
             ->withHeader('X-Content-Type-Options', 'nosniff');
 
-        $mimeType = (string)($fileStorageRow->get('mime_type') ?? '');
+        $mimeType = $storedFile['mimeType'];
         if ($mimeType !== '') {
             $response = $response->withType($mimeType);
         }
 
-        $filesize = $fileStorageRow->get('filesize');
-        if (is_int($filesize) && $filesize >= 0) {
-            $response = $response->withHeader('Content-Length', (string)$filesize);
+        if ($storedFile['filesize'] !== null) {
+            $response = $response->withHeader('Content-Length', (string)$storedFile['filesize']);
+        }
+
+        return $response;
+    }
+
+    public function preview(int $id): Response
+    {
+        $asset = $this->Assets->get($id);
+        $this->assertCanAccessAsset((int)$asset->get('user_id'), $id);
+        $storedFile = $this->resolveStoredFileContext($id);
+
+        $safeFilename = str_replace(['"', "\r", "\n"], '', $storedFile['filename']);
+        $response = $this->response
+            ->withFile($storedFile['absolutePath'])
+            ->withHeader('Cache-Control', 'private, max-age=60')
+            ->withHeader('X-Content-Type-Options', 'nosniff')
+            ->withHeader('Content-Disposition', sprintf('inline; filename="%s"', $safeFilename));
+
+        if ($storedFile['mimeType'] !== '') {
+            $response = $response->withType($storedFile['mimeType']);
+        }
+        if ($storedFile['filesize'] !== null) {
+            $response = $response->withHeader('Content-Length', (string)$storedFile['filesize']);
+        }
+
+        if ($storedFile['mimeType'] === 'image/svg+xml') {
+            $response = $response->withHeader(
+                'Content-Security-Policy',
+                "default-src 'none'; img-src 'self' data:; style-src 'none'; script-src 'none'; sandbox"
+            );
         }
 
         return $response;
@@ -360,6 +341,12 @@ class AssetsController extends AppController
                     'action' => 'download',
                     $assetId,
                 ]),
+                'preview_url' => Router::url([
+                    'plugin' => 'DigitalAssetManager',
+                    'controller' => 'Assets',
+                    'action' => 'preview',
+                    $assetId,
+                ]),
             ];
         }
 
@@ -439,6 +426,77 @@ class AssetsController extends AppController
         }
 
         return new SignedAssetUrlService($secret);
+    }
+
+    /**
+     * @return array{absolutePath:string, filename:string, mimeType:string, filesize:?int}
+     */
+    protected function resolveStoredFileContext(int $assetId): array
+    {
+        $fileStorageTable = $this->fetchTable('DigitalAssetManager.FileStorage');
+        if (!$fileStorageTable instanceof FileStorageTable) {
+            throw new InternalErrorException('Invalid FileStorage table configuration.');
+        }
+
+        $fileStorageRow = $fileStorageTable
+            ->find('forAsset', ['asset_id' => $assetId])
+            ->first();
+        if ($fileStorageRow === null) {
+            throw new NotFoundException('No storage row found for this asset.');
+        }
+
+        $adapter = (string)($fileStorageRow->get('adapter') ?? '');
+        if ($adapter !== '' && $adapter !== FileStorageTable::ADAPTER_LOCAL) {
+            throw new ForbiddenException('Only local storage adapter is supported for direct file serving.');
+        }
+
+        $storageRoot = (string)Configure::read(
+            'DigitalAssetManager.privateStorageRoot',
+            ROOT . DIRECTORY_SEPARATOR . 'file_storage'
+        );
+        if (!is_dir($storageRoot)) {
+            throw new InternalErrorException(sprintf(
+                'Configured private storage root does not exist: %s',
+                $storageRoot
+            ));
+        }
+
+        $pathResolver = new StoragePathResolver();
+        $absolutePath = $pathResolver->buildAbsolutePath(
+            $storageRoot,
+            (string)($fileStorageRow->get('path') ?? ''),
+            (string)($fileStorageRow->get('filename') ?? '')
+        );
+
+        if (!is_file($absolutePath) || !is_readable($absolutePath)) {
+            throw new NotFoundException('Stored file is missing or unreadable on disk.');
+        }
+
+        $filesize = $fileStorageRow->get('filesize');
+        if (!is_int($filesize) || $filesize < 0) {
+            $filesize = null;
+        }
+
+        return [
+            'absolutePath' => $absolutePath,
+            'filename' => (string)$fileStorageRow->get('filename'),
+            'mimeType' => (string)($fileStorageRow->get('mime_type') ?? ''),
+            'filesize' => $filesize,
+        ];
+    }
+
+    protected function assertCanAccessAsset(int $ownerId, int $assetId): void
+    {
+        if ($this->hasValidSignedAccess($assetId)) {
+            return;
+        }
+
+        $currentUserId = $this->currentUserId();
+        $isAdmin = $this->isCurrentUserAdmin();
+        $policy = new AssetAccessPolicy();
+        if (!$policy->canDownloadOriginal($currentUserId, $isAdmin, $ownerId)) {
+            throw new ForbiddenException('You are not allowed to access this asset.');
+        }
     }
 
     protected function formatTimestamp(mixed $value): string

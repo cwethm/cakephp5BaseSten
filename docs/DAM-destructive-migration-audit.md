@@ -102,6 +102,18 @@ Slice 12 (template builder UI baseline):
   - save assignment for the selected template (`asset_type_id`, `asset_id`, `user_group_id`)
 - Builder POST calls include CSRF header and use same-origin credentialed requests.
 
+Slice 13 (audio-first explorer preview baseline):
+
+- New secure preview endpoint: `GET /digital-asset-manager/assets/{id}/preview`
+  - same permission gate as download
+  - local-adapter only
+  - inline disposition with nosniff
+  - SVG responses get restrictive CSP header
+- Explorer search now returns `preview_url` per asset.
+- Explorer details panel now includes:
+  - preview link
+  - inline audio player for audio assets (using `preview_url`)
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

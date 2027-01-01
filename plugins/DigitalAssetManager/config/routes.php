@@ -17,6 +17,14 @@ $routes->plugin(
             'id' => '\d+',
             'pass' => ['id'],
         ]);
+        $builder->connect('/assets/{id}/preview', [
+            'controller' => 'Assets',
+            'action' => 'preview',
+        ], [
+            'methods' => ['GET'],
+            'id' => '\d+',
+            'pass' => ['id'],
+        ]);
         $builder->connect('/assets/{id}/share-link', [
             'controller' => 'Assets',
             'action' => 'shareLink',

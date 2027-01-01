@@ -82,11 +82,19 @@ $this->assign('title', __('Media Explorer'));
                         <dt class="col-4"><?= __('Owner') ?></dt>
                         <dd class="col-8" id="dam-explorer-detail-owner">—</dd>
                         <dt class="col-4"><?= __('Links') ?></dt>
-                        <dd class="col-8"><a id="dam-explorer-detail-download" href="#" class="d-none"><?= __('Download original') ?></a></dd>
+                        <dd class="col-8">
+                            <a id="dam-explorer-detail-download" href="#" class="d-none"><?= __('Download original') ?></a>
+                            <a id="dam-explorer-detail-preview" href="#" class="d-none d-block"><?= __('Open preview') ?></a>
+                        </dd>
                         <dt class="col-4"><?= __('Description') ?></dt>
                         <dd class="col-8" id="dam-explorer-detail-description">—</dd>
                         <dt class="col-4"><?= __('Attachments') ?></dt>
                         <dd class="col-8" id="dam-explorer-detail-attachments">—</dd>
+                        <dt class="col-4"><?= __('Audio') ?></dt>
+                        <dd class="col-8">
+                            <audio id="dam-explorer-detail-audio" controls preload="none" class="w-100 d-none"></audio>
+                            <span id="dam-explorer-detail-audio-none">—</span>
+                        </dd>
                     </dl>
                 </div>
             </div>
@@ -142,6 +150,9 @@ $this->assign('title', __('Media Explorer'));
     const detailDescription = document.getElementById('dam-explorer-detail-description');
     const detailAttachments = document.getElementById('dam-explorer-detail-attachments');
     const detailDownload = document.getElementById('dam-explorer-detail-download');
+    const detailPreview = document.getElementById('dam-explorer-detail-preview');
+    const detailAudio = document.getElementById('dam-explorer-detail-audio');
+    const detailAudioNone = document.getElementById('dam-explorer-detail-audio-none');
 
     const setFeedback = (message) => {
         if (!message) {
@@ -169,6 +180,12 @@ $this->assign('title', __('Media Explorer'));
             detailAttachments.textContent = '—';
             detailDownload.classList.add('d-none');
             detailDownload.removeAttribute('href');
+            detailPreview.classList.add('d-none');
+            detailPreview.removeAttribute('href');
+            detailAudio.classList.add('d-none');
+            detailAudio.removeAttribute('src');
+            detailAudio.load();
+            detailAudioNone.classList.remove('d-none');
             return;
         }
 
@@ -185,6 +202,27 @@ $this->assign('title', __('Media Explorer'));
         } else {
             detailDownload.classList.add('d-none');
             detailDownload.removeAttribute('href');
+        }
+
+        if (row.preview_url) {
+            detailPreview.classList.remove('d-none');
+            detailPreview.setAttribute('href', row.preview_url);
+        } else {
+            detailPreview.classList.add('d-none');
+            detailPreview.removeAttribute('href');
+        }
+
+        const typeName = String(row.asset_type_name || '').toLowerCase();
+        const isAudio = typeName.includes('audio');
+        if (isAudio && row.preview_url) {
+            detailAudio.classList.remove('d-none');
+            detailAudio.setAttribute('src', row.preview_url);
+            detailAudioNone.classList.add('d-none');
+        } else {
+            detailAudio.classList.add('d-none');
+            detailAudio.removeAttribute('src');
+            detailAudio.load();
+            detailAudioNone.classList.remove('d-none');
         }
     };
 
