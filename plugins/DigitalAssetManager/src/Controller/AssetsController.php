@@ -5,6 +5,7 @@ namespace DigitalAssetManager\Controller;
 
 use App\Controller\AppController;
 use Cake\Core\Configure;
+use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Exception\ForbiddenException;
 use Cake\Http\Exception\InternalErrorException;
 use Cake\Http\Exception\NotFoundException;
@@ -12,6 +13,8 @@ use Cake\Http\Response;
 use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Service\AssetAccessPolicy;
 use DigitalAssetManager\Service\StoragePathResolver;
+use DigitalAssetManager\Service\UploadValidationService;
+use Psr\Http\Message\UploadedFileInterface;
 
 /**
  * @property \DigitalAssetManager\Model\Table\AssetsTable $Assets
@@ -112,6 +115,23 @@ class AssetsController extends AppController
         }
 
         return $response;
+    }
+
+    public function uploadValidate(): Response
+    {
+        $this->request->allowMethod(['post']);
+
+        $uploadedFile = $this->request->getData('file');
+        if (!$uploadedFile instanceof UploadedFileInterface) {
+            throw new BadRequestException('Expected uploaded file in request field "file".');
+        }
+
+        $validationService = new UploadValidationService();
+        $validation = $validationService->validateUpload($uploadedFile);
+
+        return $this->jsonResponse([
+            'validation' => $validation,
+        ]);
     }
 
     protected function currentUserId(): ?int

@@ -25,6 +25,11 @@ Current private-download baseline (Slice 3):
 - Storage root config key: `DigitalAssetManager.privateStorageRoot` (defaults to `ROOT/file_storage`)
 - Adapter guard: only `local` rows are served directly
 
+Upload validation baseline (Slice 4):
+
+- Endpoint: `POST /digital-asset-manager/assets/upload-validate` with uploaded file field `file`
+- Checks: extension allow-list, MIME sniffing from file content, category size limits, SVG active-content rejection, SHA-256 metadata extraction
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

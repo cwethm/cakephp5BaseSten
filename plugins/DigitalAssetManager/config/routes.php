@@ -17,6 +17,12 @@ $routes->plugin(
             'id' => '\d+',
             'pass' => ['id'],
         ]);
+        $builder->connect('/assets/upload-validate', [
+            'controller' => 'Assets',
+            'action' => 'uploadValidate',
+        ], [
+            'methods' => ['POST'],
+        ]);
 
         // Phase 1/2: read-only asset browsing
         $builder->resources('Assets', [
