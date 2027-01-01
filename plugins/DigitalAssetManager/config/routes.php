@@ -43,6 +43,18 @@ $routes->plugin(
         ], [
             'methods' => ['GET'],
         ]);
+        $builder->connect('/assets/explorer', [
+            'controller' => 'Assets',
+            'action' => 'explorer',
+        ], [
+            'methods' => ['GET'],
+        ]);
+        $builder->connect('/assets/explorer-search', [
+            'controller' => 'Assets',
+            'action' => 'explorerSearch',
+        ], [
+            'methods' => ['GET'],
+        ]);
         $builder->connect('/attachments/attach', [
             'controller' => 'Attachments',
             'action' => 'attach',

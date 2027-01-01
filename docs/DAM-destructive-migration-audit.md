@@ -67,6 +67,17 @@ Optional Slice 9 (share-link baseline):
 - Download endpoint accepts signed params (`exp`, `sig`) for temporary access.
 - Signatures are HMAC-SHA256 based on asset id + expiry and `Security.salt`.
 
+Slice 10 (explorer UI baseline):
+
+- Explorer page route: `GET /digital-asset-manager/assets/explorer`
+- Search API route: `GET /digital-asset-manager/assets/explorer-search`
+- Search supports:
+  - text across asset name/description + free-form metadata (`meta_infos`)
+  - `asset_type_id` filter
+  - attachment status filter (`any`, `attached`, `unattached`)
+  - server-side pagination + sorting presets
+- Explorer page provides list/grid toggle, paging controls, and a details panel with secure download links.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

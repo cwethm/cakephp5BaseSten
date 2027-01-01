@@ -13,6 +13,7 @@ use Cake\Http\Response;
 use Cake\Routing\Router;
 use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Service\AssetAccessPolicy;
+use DigitalAssetManager\Service\AssetExplorerSearchOptionsParser;
 use DigitalAssetManager\Service\PickerRequestValidator;
 use DigitalAssetManager\Service\SignedAssetUrlService;
 use DigitalAssetManager\Service\StoragePathResolver;
@@ -236,6 +237,153 @@ class AssetsController extends AppController
         ]);
     }
 
+    public function explorer(): void
+    {
+        $this->request->allowMethod(['get']);
+
+        $assetTypesTable = $this->fetchTable('DigitalAssetManager.AssetTypes');
+        $assetTypes = $assetTypesTable->find()
+            ->select(['id', 'name'])
+            ->orderBy(['name' => 'ASC'])
+            ->all()
+            ->toList();
+
+        $this->set([
+            'assetTypes' => $assetTypes,
+        ]);
+    }
+
+    public function explorerSearch(): Response
+    {
+        $this->request->allowMethod(['get']);
+
+        $optionsParser = new AssetExplorerSearchOptionsParser();
+        $searchOptions = $optionsParser->parse($this->request->getQueryParams());
+
+        $query = $this->Assets->find()
+            ->select(['Assets.id', 'Assets.asset_type_id', 'Assets.user_id', 'Assets.name', 'Assets.description', 'Assets.created', 'Assets.modified'])
+            ->contain(['AssetTypes' => function ($query) {
+                return $query->select(['id', 'name']);
+            }]);
+
+        $queryText = $searchOptions['q'];
+        if ($queryText !== '') {
+            $like = '%' . $queryText . '%';
+            $query->leftJoinWith('MetaInfos', function ($query) use ($like) {
+                return $query->where([
+                    'OR' => [
+                        'MetaInfos.name LIKE' => $like,
+                        'MetaInfos.value LIKE' => $like,
+                    ],
+                ]);
+            });
+            $query->where([
+                'OR' => [
+                    'Assets.name LIKE' => $like,
+                    'Assets.description LIKE' => $like,
+                    'MetaInfos.id IS NOT' => null,
+                ],
+            ]);
+            $query->distinct(['Assets.id']);
+        }
+
+        if ($searchOptions['assetTypeId'] !== null) {
+            $query->where(['Assets.asset_type_id' => $searchOptions['assetTypeId']]);
+        }
+
+        if ($searchOptions['attached'] === AssetExplorerSearchOptionsParser::ATTACHED_ONLY) {
+            $query->matching('Attachments');
+            $query->distinct(['Assets.id']);
+        } elseif ($searchOptions['attached'] === AssetExplorerSearchOptionsParser::UNATTACHED_ONLY) {
+            $query->notMatching('Attachments');
+        }
+
+        $total = (clone $query)->count();
+        $assets = $query
+            ->orderBy($searchOptions['orderBy'])
+            ->limit($searchOptions['limit'])
+            ->offset($searchOptions['offset'])
+            ->all()
+            ->toList();
+
+        $assetIds = [];
+        foreach ($assets as $asset) {
+            $assetIds[] = (int)$asset->get('id');
+        }
+
+        $attachmentCountByAssetId = [];
+        if ($assetIds !== []) {
+            $attachmentsTable = $this->fetchTable('DigitalAssetManager.Attachments');
+            $countsQuery = $attachmentsTable->find();
+            $countRows = $countsQuery
+                ->select([
+                    'asset_id',
+                    'attachment_count' => $countsQuery->func()->count('*'),
+                ])
+                ->where(['asset_id IN' => $assetIds])
+                ->groupBy(['asset_id'])
+                ->enableHydration(false)
+                ->all()
+                ->toList();
+
+            foreach ($countRows as $countRow) {
+                $assetId = (int)($countRow['asset_id'] ?? 0);
+                if ($assetId <= 0) {
+                    continue;
+                }
+                $attachmentCountByAssetId[$assetId] = (int)($countRow['attachment_count'] ?? 0);
+            }
+        }
+
+        $results = [];
+        foreach ($assets as $asset) {
+            $assetId = (int)$asset->get('id');
+            $assetType = $asset->get('asset_type');
+            $assetTypeName = '';
+            if ($assetType !== null && method_exists($assetType, 'get')) {
+                $assetTypeName = (string)$assetType->get('name');
+            }
+
+            $results[] = [
+                'id' => $assetId,
+                'asset_type_id' => (int)$asset->get('asset_type_id'),
+                'asset_type_name' => $assetTypeName,
+                'user_id' => (int)$asset->get('user_id'),
+                'name' => (string)$asset->get('name'),
+                'description' => (string)$asset->get('description'),
+                'created' => $this->formatTimestamp($asset->get('created')),
+                'modified' => $this->formatTimestamp($asset->get('modified')),
+                'attachment_count' => $attachmentCountByAssetId[$assetId] ?? 0,
+                'download_url' => Router::url([
+                    'plugin' => 'DigitalAssetManager',
+                    'controller' => 'Assets',
+                    'action' => 'download',
+                    $assetId,
+                ]),
+            ];
+        }
+
+        $totalPages = $total > 0 ? (int)ceil($total / $searchOptions['limit']) : 0;
+
+        return $this->jsonResponse([
+            'results' => $results,
+            'pagination' => [
+                'total' => $total,
+                'page' => $searchOptions['page'],
+                'limit' => $searchOptions['limit'],
+                'total_pages' => $totalPages,
+                'has_previous' => $searchOptions['page'] > 1,
+                'has_next' => $searchOptions['page'] < $totalPages,
+            ],
+            'filters' => [
+                'q' => $searchOptions['q'],
+                'asset_type_id' => $searchOptions['assetTypeId'],
+                'attached' => $searchOptions['attached'],
+                'sort' => $searchOptions['sort'],
+            ],
+        ]);
+    }
+
     protected function currentUserId(): ?int
     {
         if (!isset($this->UserAuth) || !method_exists($this->UserAuth, 'getUserId')) {
@@ -291,6 +439,19 @@ class AssetsController extends AppController
         }
 
         return new SignedAssetUrlService($secret);
+    }
+
+    protected function formatTimestamp(mixed $value): string
+    {
+        if (is_object($value) && method_exists($value, 'format')) {
+            return (string)$value->format(DATE_ATOM);
+        }
+
+        if (is_string($value)) {
+            return $value;
+        }
+
+        return '';
     }
 
     /**
