@@ -62,7 +62,7 @@ done
 
 echo "==> Ensuring test database exists"
 root_mysql_cmd \
-  -e "CREATE DATABASE IF NOT EXISTS \`${DB_TEST_DATABASE:-cakephp_test}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+  -e "CREATE DATABASE IF NOT EXISTS \`${DB_TEST_DATABASE:-cakephp_test}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON \`${DB_TEST_DATABASE:-cakephp_test}\`.* TO '${DB_USERNAME:-cake}'@'%'; FLUSH PRIVILEGES;"
 
 echo "==> Importing schema into ${DB_DATABASE:-cakephp_app}"
 SCHEMA_FILE="config/schema/sten5cakephp-2.sql"
