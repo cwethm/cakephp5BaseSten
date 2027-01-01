@@ -183,7 +183,7 @@ class MetadataTemplatePayloadValidator
         $assetTypeId = $this->parseOptionalPositiveInt($payload['asset_type_id'] ?? null, 'asset_type_id');
         $userGroupId = $this->parseOptionalPositiveInt($payload['user_group_id'] ?? null, 'user_group_id');
 
-        if ($assetId === null && $assetTypeId === null && $userGroupId === null) {
+        if ($assignmentId === null && $assetId === null && $assetTypeId === null && $userGroupId === null) {
             throw new InvalidArgumentException('At least one assignment scope is required: asset_id, asset_type_id, or user_group_id');
         }
 

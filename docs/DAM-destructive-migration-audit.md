@@ -124,6 +124,14 @@ Slice 14 (expanded explorer filter baseline):
 - Explorer UI now includes controls for those filters.
 - Date-range guard added (`created_from` cannot be after `created_to`).
 
+Slice 15 (template assignment visibility baseline):
+
+- New endpoint: `GET /digital-asset-manager/metadata/template-assignments`
+  - optional filters: `template_id`, `active`
+- Template builder now lists assignments for the selected template.
+- Template builder adds one-click deactivation of active assignments.
+- Assignment upsert now allows update-by-`assignment_id` with retained scope values.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

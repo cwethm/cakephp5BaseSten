@@ -101,6 +101,24 @@ $this->assign('title', __('Metadata Template Builder'));
                         </div>
                         <button class="btn btn-outline-primary mt-3" type="submit"><?= __('Save assignment') ?></button>
                     </form>
+
+                    <hr>
+                    <h6 class="mb-2"><?= __('Existing assignments for selected template') ?></h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th><?= __('Scope') ?></th>
+                                    <th><?= __('Status') ?></th>
+                                    <th><?= __('Updated') ?></th>
+                                    <th class="text-end"><?= __('Actions') ?></th>
+                                </tr>
+                            </thead>
+                            <tbody id="dam-template-assignment-list">
+                                <tr><td colspan="4" class="text-muted"><?= __('Select a template to view assignments.') ?></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -186,9 +204,11 @@ $this->assign('title', __('Metadata Template Builder'));
     const assignmentAssetIdEl = document.getElementById('dam-assignment-asset-id');
     const assignmentGroupIdEl = document.getElementById('dam-assignment-group-id');
     const assignmentActiveEl = document.getElementById('dam-assignment-active');
+    const assignmentListEl = document.getElementById('dam-template-assignment-list');
 
     let templates = [];
     let selectedTemplateId = null;
+    let assignments = [];
 
     const setFeedback = (message) => {
         if (!message) {
@@ -316,12 +336,95 @@ $this->assign('title', __('Metadata Template Builder'));
         selectedTemplateId = Number(templateId) || null;
         const template = templates.find((item) => Number(item.id) === selectedTemplateId) || null;
         populateTemplateForm(template);
+        loadAssignments().catch((error) => setFeedback(String(error)));
 
         for (const button of listEl.querySelectorAll('button[data-template-id]')) {
             const isSelected = Number(button.getAttribute('data-template-id')) === selectedTemplateId;
             button.classList.toggle('active', isSelected);
             button.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         }
+    };
+
+    const renderAssignments = () => {
+        assignmentListEl.innerHTML = '';
+        if (!selectedTemplateId) {
+            assignmentListEl.innerHTML = '<tr><td colspan="4" class="text-muted">Select a template to view assignments.</td></tr>';
+            return;
+        }
+        if (!Array.isArray(assignments) || assignments.length === 0) {
+            assignmentListEl.innerHTML = '<tr><td colspan="4" class="text-muted">No assignments yet.</td></tr>';
+            return;
+        }
+
+        for (const assignment of assignments) {
+            const row = document.createElement('tr');
+            const scope = [];
+            if (assignment.asset_type_id) {
+                const name = assignment.asset_type_name ? assignment.asset_type_name : ('Type #' + assignment.asset_type_id);
+                scope.push('type: ' + name);
+            }
+            if (assignment.asset_id) {
+                scope.push('asset: #' + assignment.asset_id);
+            }
+            if (assignment.user_group_id) {
+                scope.push('group: #' + assignment.user_group_id);
+            }
+
+            const scopeCell = document.createElement('td');
+            scopeCell.textContent = scope.length > 0 ? scope.join(', ') : '(none)';
+            row.appendChild(scopeCell);
+
+            const activeCell = document.createElement('td');
+            activeCell.textContent = assignment.active ? 'active' : 'inactive';
+            row.appendChild(activeCell);
+
+            const updatedCell = document.createElement('td');
+            updatedCell.textContent = assignment.modified || assignment.created || '—';
+            row.appendChild(updatedCell);
+
+            const actionCell = document.createElement('td');
+            actionCell.className = 'text-end';
+            if (assignment.active) {
+                const deactivateButton = document.createElement('button');
+                deactivateButton.type = 'button';
+                deactivateButton.className = 'btn btn-outline-danger btn-sm';
+                deactivateButton.textContent = 'Deactivate';
+                deactivateButton.addEventListener('click', () => {
+                    deactivateAssignment(assignment).catch((error) => setFeedback(String(error)));
+                });
+                actionCell.appendChild(deactivateButton);
+            }
+            row.appendChild(actionCell);
+            assignmentListEl.appendChild(row);
+        }
+    };
+
+    const loadAssignments = async () => {
+        if (!selectedTemplateId) {
+            assignments = [];
+            renderAssignments();
+            return;
+        }
+        const body = await request('/digital-asset-manager/metadata/template-assignments?template_id=' + encodeURIComponent(String(selectedTemplateId)));
+        assignments = Array.isArray(body.assignments) ? body.assignments : [];
+        renderAssignments();
+    };
+
+    const deactivateAssignment = async (assignment) => {
+        if (!assignment || !assignment.id || !selectedTemplateId) {
+            return;
+        }
+        await request('/digital-asset-manager/metadata/template-assignments/upsert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                assignment_id: assignment.id,
+                metadata_template_id: selectedTemplateId,
+                active: false
+            })
+        });
+        setFeedback('Assignment deactivated.');
+        await loadAssignments();
     };
 
     const renderTemplateList = () => {
@@ -411,6 +514,7 @@ $this->assign('title', __('Metadata Template Builder'));
             const savedTemplate = body.template || null;
             selectedTemplateId = savedTemplate && savedTemplate.id ? Number(savedTemplate.id) : null;
             await loadTemplates();
+            await loadAssignments();
             setFeedback('Template saved.');
         } catch (error) {
             setFeedback(String(error));
@@ -440,6 +544,7 @@ $this->assign('title', __('Metadata Template Builder'));
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
+            await loadAssignments();
             setFeedback('Assignment saved.');
         } catch (error) {
             setFeedback(String(error));
@@ -453,6 +558,8 @@ $this->assign('title', __('Metadata Template Builder'));
     document.getElementById('dam-template-new').addEventListener('click', () => {
         selectedTemplateId = null;
         populateTemplateForm(null);
+        assignments = [];
+        renderAssignments();
     });
     document.getElementById('dam-template-reset').addEventListener('click', () => {
         if (!selectedTemplateId) {

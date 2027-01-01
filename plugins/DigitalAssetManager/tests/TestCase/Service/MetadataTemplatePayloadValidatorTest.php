@@ -110,4 +110,22 @@ class MetadataTemplatePayloadValidatorTest extends TestCase
         $this->assertNull($result['userGroupId']);
         $this->assertFalse($result['active']);
     }
+
+    public function testValidateAssignmentPayloadAllowsAssignmentIdOnlyForUpdates(): void
+    {
+        $validator = new MetadataTemplatePayloadValidator();
+
+        $result = $validator->validateAssignmentPayload([
+            'assignment_id' => 42,
+            'metadata_template_id' => 7,
+            'active' => false,
+        ]);
+
+        $this->assertSame(42, $result['assignmentId']);
+        $this->assertSame(7, $result['metadataTemplateId']);
+        $this->assertNull($result['assetId']);
+        $this->assertNull($result['assetTypeId']);
+        $this->assertNull($result['userGroupId']);
+        $this->assertFalse($result['active']);
+    }
 }

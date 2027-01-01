@@ -291,6 +291,15 @@ class MetadataController extends AppController
         $assignmentsTable = $this->fetchTable('DigitalAssetManager.MetadataTemplateAssignments');
         if ($validated['assignmentId'] !== null) {
             $assignment = $assignmentsTable->get($validated['assignmentId']);
+            if ($validated['assetId'] === null) {
+                $validated['assetId'] = $assignment->get('asset_id');
+            }
+            if ($validated['assetTypeId'] === null) {
+                $validated['assetTypeId'] = $assignment->get('asset_type_id');
+            }
+            if ($validated['userGroupId'] === null) {
+                $validated['userGroupId'] = $assignment->get('user_group_id');
+            }
         } else {
             $conditions = [
                 'metadata_template_id' => $validated['metadataTemplateId'],
@@ -334,6 +343,103 @@ class MetadataController extends AppController
                 'user_group_id' => $assignment->get('user_group_id'),
                 'active' => (bool)$assignment->get('active'),
             ],
+        ]);
+    }
+
+    public function templateAssignments(): Response
+    {
+        $this->request->allowMethod(['get']);
+
+        if (!$this->canManageTemplates()) {
+            throw new ForbiddenException('You are not allowed to manage metadata templates.');
+        }
+
+        $templateIdRaw = $this->request->getQuery('template_id');
+        $templateId = null;
+        if ($templateIdRaw !== null && $templateIdRaw !== '') {
+            if (!is_string($templateIdRaw) && !is_int($templateIdRaw)) {
+                throw new BadRequestException('template_id must be a positive integer');
+            }
+            $templateIdString = (string)$templateIdRaw;
+            if (!ctype_digit($templateIdString) || (int)$templateIdString <= 0) {
+                throw new BadRequestException('template_id must be a positive integer');
+            }
+            $templateId = (int)$templateIdString;
+        }
+
+        $activeFilter = null;
+        if ($this->request->getQuery('active') !== null) {
+            $activeFilter = filter_var(
+                $this->request->getQuery('active'),
+                FILTER_VALIDATE_BOOLEAN,
+                FILTER_NULL_ON_FAILURE
+            );
+            if ($activeFilter === null) {
+                throw new BadRequestException('active must be a boolean-like value');
+            }
+        }
+
+        $assignmentsTable = $this->fetchTable('DigitalAssetManager.MetadataTemplateAssignments');
+        $query = $assignmentsTable->find()
+            ->contain(['MetadataTemplates' => function ($query) {
+                return $query->select(['id', 'name']);
+            }])
+            ->orderBy(['MetadataTemplateAssignments.id' => 'DESC']);
+        if ($templateId !== null) {
+            $query->where(['MetadataTemplateAssignments.metadata_template_id' => $templateId]);
+        }
+        if ($activeFilter !== null) {
+            $query->where(['MetadataTemplateAssignments.active' => $activeFilter]);
+        }
+
+        $rows = $query->all()->toList();
+        $assetTypeIds = [];
+        foreach ($rows as $row) {
+            $assetTypeId = $row->get('asset_type_id');
+            if (is_int($assetTypeId) && $assetTypeId > 0) {
+                $assetTypeIds[$assetTypeId] = true;
+            }
+        }
+
+        $assetTypeNameById = [];
+        if ($assetTypeIds !== []) {
+            $assetTypesTable = $this->fetchTable('DigitalAssetManager.AssetTypes');
+            $assetTypeRows = $assetTypesTable->find()
+                ->select(['id', 'name'])
+                ->where(['id IN' => array_keys($assetTypeIds)])
+                ->all();
+            foreach ($assetTypeRows as $assetTypeRow) {
+                $assetTypeNameById[(int)$assetTypeRow->get('id')] = (string)$assetTypeRow->get('name');
+            }
+        }
+
+        $assignments = [];
+        foreach ($rows as $row) {
+            $assetTypeId = $row->get('asset_type_id');
+            $assetTypeIdInt = is_int($assetTypeId) ? $assetTypeId : null;
+            $template = $row->get('metadata_template');
+            $templateName = '';
+            if (is_object($template) && method_exists($template, 'get')) {
+                $templateName = (string)$template->get('name');
+            }
+
+            $assignments[] = [
+                'id' => (int)$row->get('id'),
+                'metadata_template_id' => (int)$row->get('metadata_template_id'),
+                'metadata_template_name' => $templateName,
+                'asset_id' => $row->get('asset_id'),
+                'asset_type_id' => $assetTypeIdInt,
+                'asset_type_name' => ($assetTypeIdInt !== null && isset($assetTypeNameById[$assetTypeIdInt])) ? $assetTypeNameById[$assetTypeIdInt] : '',
+                'user_group_id' => $row->get('user_group_id'),
+                'active' => (bool)$row->get('active'),
+                'created' => $this->formatTimestamp($row->get('created')),
+                'modified' => $this->formatTimestamp($row->get('modified')),
+            ];
+        }
+
+        return $this->jsonResponse([
+            'assignments' => $assignments,
+            'count' => count($assignments),
         ]);
     }
 
@@ -652,6 +758,19 @@ class MetadataController extends AppController
         }
 
         return gmdate('Y-m-d', $timestamp);
+    }
+
+    protected function formatTimestamp(mixed $value): string
+    {
+        if (is_object($value) && method_exists($value, 'format')) {
+            return (string)$value->format(DATE_ATOM);
+        }
+
+        if (is_string($value)) {
+            return $value;
+        }
+
+        return '';
     }
 
     /**

@@ -117,6 +117,12 @@ $routes->plugin(
         ], [
             'methods' => ['POST'],
         ]);
+        $builder->connect('/metadata/template-assignments', [
+            'controller' => 'Metadata',
+            'action' => 'templateAssignments',
+        ], [
+            'methods' => ['GET'],
+        ]);
 
         // Phase 1/2: read-only asset browsing
         $builder->resources('Assets', [
