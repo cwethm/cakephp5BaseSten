@@ -69,7 +69,10 @@
         "cs-check": "phpcs --colors -p",
         "cs-fix": "phpcbf --colors -p",
         "migrate": "bin/cake migrations migrate",
-        "serve": "bin/cake server -p 8765",
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "PHP_CLI_SERVER_WORKERS=${PHP_CLI_SERVER_WORKERS:-4} bin/cake server -p 8765"
+        ],
         "test": "phpunit --colors=always"
     }
 }
