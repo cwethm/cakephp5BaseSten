@@ -78,6 +78,20 @@ Slice 10 (explorer UI baseline):
   - server-side pagination + sorting presets
 - Explorer page provides list/grid toggle, paging controls, and a details panel with secure download links.
 
+Slice 11 (metadata template management API baseline):
+
+- Endpoints:
+  - `GET /digital-asset-manager/metadata/templates`
+  - `POST /digital-asset-manager/metadata/templates/upsert`
+  - `POST /digital-asset-manager/metadata/template-assignments/upsert`
+- Scope:
+  - nested template + field + option upsert in one request
+  - omitted fields/options are retired (`active=false`) instead of hard-deleted
+  - assignment scope supports `asset_id`, `asset_type_id`, and `user_group_id`
+- Access:
+  - admins always allowed
+  - optional named group support via `DigitalAssetManager.templateManagerGroupIds`
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

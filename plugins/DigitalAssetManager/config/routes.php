@@ -85,6 +85,24 @@ $routes->plugin(
         ], [
             'methods' => ['GET'],
         ]);
+        $builder->connect('/metadata/templates', [
+            'controller' => 'Metadata',
+            'action' => 'templates',
+        ], [
+            'methods' => ['GET'],
+        ]);
+        $builder->connect('/metadata/templates/upsert', [
+            'controller' => 'Metadata',
+            'action' => 'templateUpsert',
+        ], [
+            'methods' => ['POST'],
+        ]);
+        $builder->connect('/metadata/template-assignments/upsert', [
+            'controller' => 'Metadata',
+            'action' => 'templateAssignmentUpsert',
+        ], [
+            'methods' => ['POST'],
+        ]);
 
         // Phase 1/2: read-only asset browsing
         $builder->resources('Assets', [

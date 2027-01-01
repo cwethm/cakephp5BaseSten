@@ -4,15 +4,319 @@ declare(strict_types=1);
 namespace DigitalAssetManager\Controller;
 
 use App\Controller\AppController;
+use Cake\Core\Configure;
 use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Exception\ForbiddenException;
 use Cake\Http\Exception\InternalErrorException;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
 use DigitalAssetManager\Model\Table\MetaInfosTable;
+use DigitalAssetManager\Service\MetadataTemplatePayloadValidator;
+use InvalidArgumentException;
 
 class MetadataController extends AppController
 {
+    public function templates(): Response
+    {
+        $this->request->allowMethod(['get']);
+
+        if (!$this->canManageTemplates()) {
+            throw new ForbiddenException('You are not allowed to manage metadata templates.');
+        }
+
+        $includeInactive = filter_var(
+            $this->request->getQuery('include_inactive', false),
+            FILTER_VALIDATE_BOOLEAN,
+            FILTER_NULL_ON_FAILURE
+        );
+        if ($includeInactive === null) {
+            throw new BadRequestException('include_inactive must be a boolean-like value');
+        }
+
+        $templatesTable = $this->fetchTable('DigitalAssetManager.MetadataTemplates');
+        $query = $templatesTable->find()
+            ->orderBy(['MetadataTemplates.name' => 'ASC'])
+            ->contain([
+                'MetadataFields' => function ($query) use ($includeInactive) {
+                    if (!$includeInactive) {
+                        $query->where(['MetadataFields.active' => true]);
+                    }
+
+                    return $query->orderBy(['MetadataFields.sort_order' => 'ASC'])
+                        ->contain([
+                            'MetadataFieldOptions' => function ($query) use ($includeInactive) {
+                                if (!$includeInactive) {
+                                    $query->where(['MetadataFieldOptions.active' => true]);
+                                }
+
+                                return $query->orderBy(['MetadataFieldOptions.sort_order' => 'ASC']);
+                            },
+                        ]);
+                },
+            ]);
+        if (!$includeInactive) {
+            $query->where(['MetadataTemplates.active' => true]);
+        }
+
+        $templates = [];
+        foreach ($query->all() as $template) {
+            $templates[] = $this->serializeTemplate($template);
+        }
+
+        return $this->jsonResponse([
+            'templates' => $templates,
+            'count' => count($templates),
+        ]);
+    }
+
+    public function templateUpsert(): Response
+    {
+        $this->request->allowMethod(['post']);
+
+        if (!$this->canManageTemplates()) {
+            throw new ForbiddenException('You are not allowed to manage metadata templates.');
+        }
+
+        $payload = $this->request->getData();
+        if (!is_array($payload)) {
+            throw new BadRequestException('Invalid JSON payload');
+        }
+
+        $validator = new MetadataTemplatePayloadValidator();
+        try {
+            $validated = $validator->validateUpsertPayload($payload);
+        } catch (InvalidArgumentException $exception) {
+            throw new BadRequestException($exception->getMessage());
+        }
+
+        $templatesTable = $this->fetchTable('DigitalAssetManager.MetadataTemplates');
+        $fieldsTable = $this->fetchTable('DigitalAssetManager.MetadataFields');
+        $optionsTable = $this->fetchTable('DigitalAssetManager.MetadataFieldOptions');
+        $connection = $templatesTable->getConnection();
+
+        $templateId = $connection->transactional(function () use ($validated, $templatesTable, $fieldsTable, $optionsTable) {
+            $templateId = $validated['templateId'];
+            if ($templateId !== null) {
+                $template = $templatesTable->get($templateId, contain: [
+                    'MetadataFields' => ['MetadataFieldOptions'],
+                ]);
+            } else {
+                $template = $templatesTable->newEmptyEntity();
+            }
+
+            $template = $templatesTable->patchEntity($template, [
+                'name' => $validated['name'],
+                'description' => $validated['description'],
+                'active' => $validated['active'],
+            ]);
+            $templatesTable->saveOrFail($template);
+
+            $existingFieldsById = [];
+            $existingFields = $template->get('metadata_fields');
+            if (is_iterable($existingFields)) {
+                foreach ($existingFields as $existingField) {
+                    if (method_exists($existingField, 'get')) {
+                        $existingFieldId = (int)$existingField->get('id');
+                        if ($existingFieldId > 0) {
+                            $existingFieldsById[$existingFieldId] = $existingField;
+                        }
+                    }
+                }
+            }
+
+            $keptFieldIds = [];
+            foreach ($validated['fields'] as $fieldPayload) {
+                $fieldId = $fieldPayload['id'];
+                if ($fieldId !== null) {
+                    if (!array_key_exists($fieldId, $existingFieldsById)) {
+                        throw new BadRequestException(sprintf(
+                            'Field id %d does not belong to template id %d',
+                            $fieldId,
+                            (int)$template->get('id')
+                        ));
+                    }
+                    $fieldEntity = $existingFieldsById[$fieldId];
+                } else {
+                    $fieldEntity = $fieldsTable->newEmptyEntity();
+                }
+
+                $fieldEntity = $fieldsTable->patchEntity($fieldEntity, [
+                    'metadata_template_id' => (int)$template->get('id'),
+                    'name' => $fieldPayload['name'],
+                    'label' => $fieldPayload['label'],
+                    'field_type' => $fieldPayload['fieldType'],
+                    'required' => $fieldPayload['required'],
+                    'repeatable' => $fieldPayload['repeatable'],
+                    'searchable' => $fieldPayload['searchable'],
+                    'sort_order' => $fieldPayload['sortOrder'],
+                    'help_text' => $fieldPayload['helpText'],
+                    'active' => $fieldPayload['active'],
+                ]);
+                $fieldsTable->saveOrFail($fieldEntity);
+
+                $savedFieldId = (int)$fieldEntity->get('id');
+                $keptFieldIds[$savedFieldId] = true;
+
+                $existingOptionsById = [];
+                $existingFieldOptions = $fieldEntity->get('metadata_field_options');
+                if (is_iterable($existingFieldOptions)) {
+                    foreach ($existingFieldOptions as $existingOption) {
+                        if (method_exists($existingOption, 'get')) {
+                            $existingOptionId = (int)$existingOption->get('id');
+                            if ($existingOptionId > 0) {
+                                $existingOptionsById[$existingOptionId] = $existingOption;
+                            }
+                        }
+                    }
+                }
+
+                $keptOptionIds = [];
+                foreach ($fieldPayload['options'] as $optionPayload) {
+                    $optionId = $optionPayload['id'];
+                    if ($optionId !== null) {
+                        if (!array_key_exists($optionId, $existingOptionsById)) {
+                            throw new BadRequestException(sprintf(
+                                'Option id %d does not belong to field id %d',
+                                $optionId,
+                                $savedFieldId
+                            ));
+                        }
+                        $optionEntity = $existingOptionsById[$optionId];
+                    } else {
+                        $optionEntity = $optionsTable->newEmptyEntity();
+                    }
+
+                    $optionEntity = $optionsTable->patchEntity($optionEntity, [
+                        'metadata_field_id' => $savedFieldId,
+                        'value' => $optionPayload['value'],
+                        'label' => $optionPayload['label'],
+                        'sort_order' => $optionPayload['sortOrder'],
+                        'active' => $optionPayload['active'],
+                    ]);
+                    $optionsTable->saveOrFail($optionEntity);
+
+                    $savedOptionId = (int)$optionEntity->get('id');
+                    $keptOptionIds[$savedOptionId] = true;
+                }
+
+                foreach ($existingOptionsById as $existingOptionId => $existingOptionEntity) {
+                    if (isset($keptOptionIds[$existingOptionId])) {
+                        continue;
+                    }
+                    if ((bool)$existingOptionEntity->get('active') === false) {
+                        continue;
+                    }
+                    $existingOptionEntity->set('active', false);
+                    $optionsTable->saveOrFail($existingOptionEntity);
+                }
+            }
+
+            foreach ($existingFieldsById as $existingFieldId => $existingFieldEntity) {
+                if (isset($keptFieldIds[$existingFieldId])) {
+                    continue;
+                }
+                if ((bool)$existingFieldEntity->get('active') === false) {
+                    continue;
+                }
+                $existingFieldEntity->set('active', false);
+                $fieldsTable->saveOrFail($existingFieldEntity);
+            }
+
+            return (int)$template->get('id');
+        });
+
+        $savedTemplate = $templatesTable->get($templateId, contain: [
+            'MetadataFields' => [
+                'sort' => ['MetadataFields.sort_order' => 'ASC'],
+                'MetadataFieldOptions' => [
+                    'sort' => ['MetadataFieldOptions.sort_order' => 'ASC'],
+                ],
+            ],
+        ]);
+
+        return $this->jsonResponse([
+            'template' => $this->serializeTemplate($savedTemplate),
+        ]);
+    }
+
+    public function templateAssignmentUpsert(): Response
+    {
+        $this->request->allowMethod(['post']);
+
+        if (!$this->canManageTemplates()) {
+            throw new ForbiddenException('You are not allowed to manage metadata templates.');
+        }
+
+        $payload = $this->request->getData();
+        if (!is_array($payload)) {
+            throw new BadRequestException('Invalid JSON payload');
+        }
+
+        $validator = new MetadataTemplatePayloadValidator();
+        try {
+            $validated = $validator->validateAssignmentPayload($payload);
+        } catch (InvalidArgumentException $exception) {
+            throw new BadRequestException($exception->getMessage());
+        }
+
+        $templatesTable = $this->fetchTable('DigitalAssetManager.MetadataTemplates');
+        $template = $templatesTable->find()
+            ->select(['id'])
+            ->where(['MetadataTemplates.id' => $validated['metadataTemplateId']])
+            ->first();
+        if ($template === null) {
+            throw new NotFoundException('Metadata template not found');
+        }
+
+        $assignmentsTable = $this->fetchTable('DigitalAssetManager.MetadataTemplateAssignments');
+        if ($validated['assignmentId'] !== null) {
+            $assignment = $assignmentsTable->get($validated['assignmentId']);
+        } else {
+            $conditions = [
+                'metadata_template_id' => $validated['metadataTemplateId'],
+            ];
+            if ($validated['assetId'] !== null) {
+                $conditions['asset_id'] = $validated['assetId'];
+            } else {
+                $conditions['asset_id IS'] = null;
+            }
+            if ($validated['assetTypeId'] !== null) {
+                $conditions['asset_type_id'] = $validated['assetTypeId'];
+            } else {
+                $conditions['asset_type_id IS'] = null;
+            }
+            if ($validated['userGroupId'] !== null) {
+                $conditions['user_group_id'] = $validated['userGroupId'];
+            } else {
+                $conditions['user_group_id IS'] = null;
+            }
+            $assignment = $assignmentsTable->find()->where($conditions)->first();
+            if ($assignment === null) {
+                $assignment = $assignmentsTable->newEmptyEntity();
+            }
+        }
+
+        $assignment = $assignmentsTable->patchEntity($assignment, [
+            'metadata_template_id' => $validated['metadataTemplateId'],
+            'asset_id' => $validated['assetId'],
+            'asset_type_id' => $validated['assetTypeId'],
+            'user_group_id' => $validated['userGroupId'],
+            'active' => $validated['active'],
+        ]);
+        $assignmentsTable->saveOrFail($assignment);
+
+        return $this->jsonResponse([
+            'assignment' => [
+                'id' => (int)$assignment->get('id'),
+                'metadata_template_id' => (int)$assignment->get('metadata_template_id'),
+                'asset_id' => $assignment->get('asset_id'),
+                'asset_type_id' => $assignment->get('asset_type_id'),
+                'user_group_id' => $assignment->get('user_group_id'),
+                'active' => (bool)$assignment->get('active'),
+            ],
+        ]);
+    }
+
     public function freeFormUpsert(): Response
     {
         $this->request->allowMethod(['post']);
@@ -245,6 +549,34 @@ class MetadataController extends AppController
         return $currentUserId === $assetOwnerId;
     }
 
+    protected function canManageTemplates(): bool
+    {
+        if ($this->isCurrentUserAdmin()) {
+            return true;
+        }
+
+        $allowedGroupIds = Configure::read('DigitalAssetManager.templateManagerGroupIds', []);
+        if (!is_array($allowedGroupIds) || $allowedGroupIds === []) {
+            return false;
+        }
+
+        $currentGroupId = $this->currentGroupId();
+        if ($currentGroupId === null) {
+            return false;
+        }
+
+        foreach ($allowedGroupIds as $allowedGroupId) {
+            if (is_int($allowedGroupId) && $allowedGroupId === $currentGroupId) {
+                return true;
+            }
+            if (is_string($allowedGroupId) && ctype_digit($allowedGroupId) && (int)$allowedGroupId === $currentGroupId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected function currentUserId(): ?int
     {
         if (!isset($this->UserAuth) || !method_exists($this->UserAuth, 'getUserId')) {
@@ -271,6 +603,23 @@ class MetadataController extends AppController
         return (bool)$this->UserAuth->isAdmin();
     }
 
+    protected function currentGroupId(): ?int
+    {
+        if (!isset($this->UserAuth) || !method_exists($this->UserAuth, 'getGroupId')) {
+            return null;
+        }
+
+        $groupId = $this->UserAuth->getGroupId();
+        if (is_int($groupId)) {
+            return $groupId;
+        }
+        if (is_string($groupId) && ctype_digit($groupId)) {
+            return (int)$groupId;
+        }
+
+        return null;
+    }
+
     protected function normalizeDate(mixed $value): ?string
     {
         if (!is_string($value) || trim($value) === '') {
@@ -283,6 +632,85 @@ class MetadataController extends AppController
         }
 
         return gmdate('Y-m-d', $timestamp);
+    }
+
+    /**
+     * @return array{
+     *   id:int,
+     *   name:string,
+     *   description:string,
+     *   active:bool,
+     *   fields:list<array{
+     *     id:int,
+     *     name:string,
+     *     label:string,
+     *     field_type:string,
+     *     required:bool,
+     *     repeatable:bool,
+     *     searchable:bool,
+     *     sort_order:int,
+     *     help_text:string,
+     *     active:bool,
+     *     options:list<array{
+     *       id:int,
+     *       value:string,
+     *       label:string,
+     *       sort_order:int,
+     *       active:bool
+     *     }>
+     *   }>
+     * }
+     */
+    protected function serializeTemplate(object $template): array
+    {
+        $fieldsPayload = [];
+        $fields = method_exists($template, 'get') ? $template->get('metadata_fields') : null;
+        if (is_iterable($fields)) {
+            foreach ($fields as $field) {
+                if (!is_object($field) || !method_exists($field, 'get')) {
+                    continue;
+                }
+
+                $optionsPayload = [];
+                $options = $field->get('metadata_field_options');
+                if (is_iterable($options)) {
+                    foreach ($options as $option) {
+                        if (!is_object($option) || !method_exists($option, 'get')) {
+                            continue;
+                        }
+                        $optionsPayload[] = [
+                            'id' => (int)$option->get('id'),
+                            'value' => (string)$option->get('value'),
+                            'label' => (string)($option->get('label') ?? ''),
+                            'sort_order' => (int)$option->get('sort_order'),
+                            'active' => (bool)$option->get('active'),
+                        ];
+                    }
+                }
+
+                $fieldsPayload[] = [
+                    'id' => (int)$field->get('id'),
+                    'name' => (string)$field->get('name'),
+                    'label' => (string)$field->get('label'),
+                    'field_type' => (string)$field->get('field_type'),
+                    'required' => (bool)$field->get('required'),
+                    'repeatable' => (bool)$field->get('repeatable'),
+                    'searchable' => (bool)$field->get('searchable'),
+                    'sort_order' => (int)$field->get('sort_order'),
+                    'help_text' => (string)($field->get('help_text') ?? ''),
+                    'active' => (bool)$field->get('active'),
+                    'options' => $optionsPayload,
+                ];
+            }
+        }
+
+        return [
+            'id' => (int)$template->get('id'),
+            'name' => (string)$template->get('name'),
+            'description' => (string)($template->get('description') ?? ''),
+            'active' => (bool)$template->get('active'),
+            'fields' => $fieldsPayload,
+        ];
     }
 
     /**
