@@ -27,6 +27,7 @@ class LexicalEntriesController extends AppController
             'Forms',
             'Senses',
             'Dictionaries',
+            'Attachments.Assets',
         ]);
 
         $this->set(compact('lexicalEntry'));

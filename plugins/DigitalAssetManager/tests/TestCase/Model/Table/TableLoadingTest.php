@@ -103,16 +103,20 @@ class TableLoadingTest extends TestCase
 
     public function testAttachmentsTableDefinesCanonicalModelConstants(): void
     {
-        $this->assertSame('Words', AttachmentsTable::ATTACHMENT_MODEL_LEXICAL_ENTRY);
-        $this->assertSame('EntrySense', AttachmentsTable::ATTACHMENT_MODEL_SENSE);
+        $this->assertSame('LexicalEntries', AttachmentsTable::ATTACHMENT_MODEL_LEXICAL_ENTRY);
+        $this->assertSame('Senses', AttachmentsTable::ATTACHMENT_MODEL_SENSE);
+        $this->assertSame('Forms', AttachmentsTable::ATTACHMENT_MODEL_FORM);
         $this->assertSame('LinguisticDescriptions', AttachmentsTable::ATTACHMENT_MODEL_LINGUISTIC_DESC);
+        $this->assertSame('UsageExamples', AttachmentsTable::ATTACHMENT_MODEL_USAGE_EXAMPLE);
     }
 
     public function testAttachmentsTableModelsListContainsAllConstants(): void
     {
         $this->assertContains(AttachmentsTable::ATTACHMENT_MODEL_LEXICAL_ENTRY, AttachmentsTable::ATTACHMENT_MODELS);
         $this->assertContains(AttachmentsTable::ATTACHMENT_MODEL_SENSE, AttachmentsTable::ATTACHMENT_MODELS);
+        $this->assertContains(AttachmentsTable::ATTACHMENT_MODEL_FORM, AttachmentsTable::ATTACHMENT_MODELS);
         $this->assertContains(AttachmentsTable::ATTACHMENT_MODEL_LINGUISTIC_DESC, AttachmentsTable::ATTACHMENT_MODELS);
+        $this->assertContains(AttachmentsTable::ATTACHMENT_MODEL_USAGE_EXAMPLE, AttachmentsTable::ATTACHMENT_MODELS);
     }
 
     public function testAttachmentsTableValidatorRejectsUnknownModel(): void
@@ -135,6 +139,46 @@ class TableLoadingTest extends TestCase
             'foreign_key' => 42,
         ]);
         $this->assertArrayNotHasKey('model', $errors);
+    }
+
+    public function testAttachmentsTableValidatorAcceptsLegacyLexicalEntryAlias(): void
+    {
+        $table = new AttachmentsTable();
+        $errors = $table->getValidator()->validate([
+            'asset_id'    => 1,
+            'model'       => 'Words',
+            'foreign_key' => 42,
+        ]);
+        $this->assertArrayNotHasKey('model', $errors);
+    }
+
+    public function testAttachmentsTableNormalizesLegacyAliasesToCanonicalModels(): void
+    {
+        $this->assertSame(
+            AttachmentsTable::ATTACHMENT_MODEL_LEXICAL_ENTRY,
+            AttachmentsTable::normalizeAttachmentModel('Words')
+        );
+        $this->assertSame(
+            AttachmentsTable::ATTACHMENT_MODEL_LEXICAL_ENTRY,
+            AttachmentsTable::normalizeAttachmentModel('LanguageDictionary.LexicalEntries')
+        );
+        $this->assertSame(
+            AttachmentsTable::ATTACHMENT_MODEL_SENSE,
+            AttachmentsTable::normalizeAttachmentModel('EntrySense')
+        );
+        $this->assertSame(
+            AttachmentsTable::ATTACHMENT_MODEL_LINGUISTIC_DESC,
+            AttachmentsTable::normalizeAttachmentModel('LemonTools.LinguisticDescriptions')
+        );
+    }
+
+    public function testAttachmentsTableCanResolveTableAliasToAttachmentModelAliases(): void
+    {
+        $aliases = AttachmentsTable::getModelAliasesForTableAlias('LanguageDictionary.LexicalEntries');
+
+        $this->assertContains('LexicalEntries', $aliases);
+        $this->assertContains('Words', $aliases);
+        $this->assertContains('LanguageDictionary.LexicalEntries', $aliases);
     }
 
     public function testAttachmentsTableValidatorRequiresModelPresence(): void

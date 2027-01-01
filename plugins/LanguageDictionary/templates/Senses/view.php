@@ -18,4 +18,18 @@ $this->assign('title', __('Sense #{0}', $sense->id));
         <?= $this->Form->postLink(__('Delete'), ['action' => 'delete', $sense->id], ['confirm' => __('Delete this sense?'), 'class' => 'btn btn-danger']) ?>
         <?= $this->Html->link(__('List Senses'), ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
     </div>
+
+    <?php if (!empty($sense->attachments)): ?>
+    <h4 class="mt-4"><?= __('Media Attachments') ?></h4>
+    <ul>
+        <?php foreach ($sense->attachments as $attachment): ?>
+        <li>
+            <?= h($attachment->asset->name ?? __('Asset #{0}', $attachment->asset_id)) ?>
+            <?php if (!empty($attachment->type)): ?>
+                <small class="text-muted">(<?= h($attachment->type) ?>)</small>
+            <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
 </div>

@@ -26,6 +26,9 @@ class SensesTable extends Table
         $this->setDisplayField('definition');
         $this->setPrimaryKey('id');
 
+        $this->addBehavior('DigitalAssetManager.Attachable', [
+            'model' => 'Senses',
+        ]);
         $this->addBehavior('Timestamp');
 
         $this->belongsTo('LexicalEntries', [

@@ -27,6 +27,9 @@ class FormsTable extends Table
         $this->setDisplayField('written_rep');
         $this->setPrimaryKey('id');
 
+        $this->addBehavior('DigitalAssetManager.Attachable', [
+            'model' => 'Forms',
+        ]);
         $this->addBehavior('Timestamp');
 
         $this->belongsTo('LexicalEntries', [

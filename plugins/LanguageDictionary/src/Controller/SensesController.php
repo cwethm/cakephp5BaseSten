@@ -22,7 +22,7 @@ class SensesController extends AppController
 
     public function view(int $id): void
     {
-        $sense = $this->Senses->get($id, contain: ['LexicalEntries']);
+        $sense = $this->Senses->get($id, contain: ['LexicalEntries', 'Attachments.Assets']);
 
         $this->set(compact('sense'));
     }

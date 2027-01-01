@@ -22,7 +22,7 @@ class FormsController extends AppController
 
     public function view(int $id): void
     {
-        $form = $this->Forms->get($id, contain: ['LexicalEntries', 'Languages']);
+        $form = $this->Forms->get($id, contain: ['LexicalEntries', 'Languages', 'Attachments.Assets']);
 
         $this->set(compact('form'));
     }

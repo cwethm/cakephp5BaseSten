@@ -41,4 +41,18 @@ $this->assign('title', h($lexicalEntry->name));
         <?php endforeach; ?>
     </ul>
     <?php endif; ?>
+
+    <?php if (!empty($lexicalEntry->attachments)): ?>
+    <h4 class="mt-4"><?= __('Media Attachments') ?></h4>
+    <ul>
+        <?php foreach ($lexicalEntry->attachments as $attachment): ?>
+        <li>
+            <?= h($attachment->asset->name ?? __('Asset #{0}', $attachment->asset_id)) ?>
+            <?php if (!empty($attachment->type)): ?>
+                <small class="text-muted">(<?= h($attachment->type) ?>)</small>
+            <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
 </div>

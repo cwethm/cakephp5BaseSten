@@ -29,6 +29,9 @@ class LexicalEntriesTable extends Table
         $this->setDisplayField('name');
         $this->setPrimaryKey('id');
 
+        $this->addBehavior('DigitalAssetManager.Attachable', [
+            'model' => 'LexicalEntries',
+        ]);
         $this->addBehavior('Timestamp');
 
         $this->belongsTo('Languages', [
