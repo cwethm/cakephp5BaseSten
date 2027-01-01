@@ -18,6 +18,13 @@ bin/cake digital_asset_manager.live_data_audit --sample-limit 50 --json-output /
 
 Add `--file-root /absolute/path/to/file_storage_copy` to include on-disk verification.
 
+Current private-download baseline (Slice 3):
+
+- Endpoint: `GET /digital-asset-manager/assets/{id}/download`
+- Access: admin or asset owner only
+- Storage root config key: `DigitalAssetManager.privateStorageRoot` (defaults to `ROOT/file_storage`)
+- Adapter guard: only `local` rows are served directly
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

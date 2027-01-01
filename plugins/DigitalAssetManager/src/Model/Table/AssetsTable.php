@@ -29,6 +29,7 @@ use Cake\Validation\Validator;
  * @property \DigitalAssetManager\Model\Table\MetaInfosTable&\Cake\ORM\Association\HasMany $MetaInfos
  * @property \DigitalAssetManager\Model\Table\AttachmentsTable&\Cake\ORM\Association\HasMany $Attachments
  * @property \DigitalAssetManager\Model\Table\AssetStorageTable&\Cake\ORM\Association\HasOne $AssetStorage
+ * @property \DigitalAssetManager\Model\Table\FileStorageTable&\Cake\ORM\Association\HasMany $FileStorageRows
  *
  * Phase 2 associations (not yet wired — backing classes unresolved):
  *   - CollectedAssets (tagged sets)
@@ -84,6 +85,17 @@ class AssetsTable extends Table
         $this->hasMany('Attachments', [
             'foreignKey' => 'asset_id',
             'className'  => 'DigitalAssetManager.Attachments',
+        ]);
+
+        // Legacy/new file_storage rows (string foreign_key) used while
+        // migration to canonical private storage is in progress.
+        $this->hasMany('FileStorageRows', [
+            'foreignKey' => 'foreign_key',
+            'bindingKey' => 'id',
+            'className'  => 'DigitalAssetManager.FileStorage',
+            'conditions' => [
+                'FileStorageRows.model IN' => FileStorageTable::ASSET_MODELS,
+            ],
         ]);
     }
 

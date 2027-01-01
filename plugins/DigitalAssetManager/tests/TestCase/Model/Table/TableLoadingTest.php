@@ -8,6 +8,7 @@ use DigitalAssetManager\Model\Table\AssetTypesTable;
 use DigitalAssetManager\Model\Table\AssetsTable;
 use DigitalAssetManager\Model\Table\AssetStorageTable;
 use DigitalAssetManager\Model\Table\AttachmentsTable;
+use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Model\Table\MetaInfosTable;
 
 /**
@@ -39,6 +40,7 @@ class TableLoadingTest extends TestCase
         $this->assertTrue($table->hasAssociation('ParentAssets'));
         $this->assertTrue($table->hasAssociation('ChildAssets'));
         $this->assertTrue($table->hasAssociation('AssetStorage'));
+        $this->assertTrue($table->hasAssociation('FileStorageRows'));
         $this->assertTrue($table->hasAssociation('MetaInfos'));
         $this->assertTrue($table->hasAssociation('Attachments'));
     }
@@ -283,4 +285,34 @@ class TableLoadingTest extends TestCase
         $this->assertArrayNotHasKey('path', $errors);
         $this->assertArrayNotHasKey('filename', $errors);
     }
+
+    // -----------------------------------------------------------------
+    // FileStorageTable
+    // -----------------------------------------------------------------
+
+    public function testFileStorageTableLoads(): void
+    {
+        $table = new FileStorageTable();
+        $this->assertInstanceOf(FileStorageTable::class, $table);
+        $this->assertSame('file_storage', $table->getTable());
+        $this->assertSame('filename', $table->getDisplayField());
+    }
+
+    public function testFileStorageTableDefinesSupportedAssetModels(): void
+    {
+        $this->assertContains(FileStorageTable::ATTACHMENT_MODEL_ASSETS, FileStorageTable::ASSET_MODELS);
+        $this->assertContains(FileStorageTable::ATTACHMENT_MODEL_IMAGE_ASSET, FileStorageTable::ASSET_MODELS);
+        $this->assertContains(FileStorageTable::ATTACHMENT_MODEL_FILE_ASSET, FileStorageTable::ASSET_MODELS);
+        $this->assertContains(FileStorageTable::ATTACHMENT_MODEL_MEDIA_ASSET, FileStorageTable::ASSET_MODELS);
+        $this->assertContains(FileStorageTable::ATTACHMENT_MODEL_DOCUMENT_ASSET, FileStorageTable::ASSET_MODELS);
+    }
+
+    public function testFileStorageTableValidatorRequiresIdAndFilenameOnCreate(): void
+    {
+        $table = new FileStorageTable();
+        $errors = $table->getValidator()->validate([]);
+        $this->assertArrayHasKey('id', $errors);
+        $this->assertArrayHasKey('filename', $errors);
+    }
+
 }
