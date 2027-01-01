@@ -9,6 +9,7 @@ use Cake\Core\ContainerInterface;
 use Cake\Core\PluginApplicationInterface;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\RouteBuilder;
+use DigitalAssetManager\Command\LiveDataAuditCommand;
 
 /**
  * DigitalAssetManager plugin
@@ -48,7 +49,10 @@ class DigitalAssetManagerPlugin extends BasePlugin
      */
     public function console(CommandCollection $commands): CommandCollection
     {
-        return parent::console($commands);
+        $commands = parent::console($commands);
+        $commands->add('digital_asset_manager.live_data_audit', LiveDataAuditCommand::class);
+
+        return $commands;
     }
 
     /**

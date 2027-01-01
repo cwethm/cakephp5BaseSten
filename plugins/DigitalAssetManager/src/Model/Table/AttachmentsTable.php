@@ -81,11 +81,12 @@ class AttachmentsTable extends Table
      * Canonical model registry with accepted historical aliases and their
      * target table alias.
      *
-     * @var array<string, array{table: string, aliases: list<string>}>
+     * @var array<string, array{table: string, table_name: string, aliases: list<string>}>
      */
     private const ATTACHMENT_MODEL_REGISTRY = [
         self::ATTACHMENT_MODEL_LEXICAL_ENTRY => [
             'table' => 'LanguageDictionary.LexicalEntries',
+            'table_name' => 'lexical_entries',
             'aliases' => [
                 'LexicalEntries',
                 'LanguageDictionary.LexicalEntries',
@@ -95,6 +96,7 @@ class AttachmentsTable extends Table
         ],
         self::ATTACHMENT_MODEL_SENSE => [
             'table' => 'LanguageDictionary.Senses',
+            'table_name' => 'senses',
             'aliases' => [
                 'Senses',
                 'LanguageDictionary.Senses',
@@ -104,6 +106,7 @@ class AttachmentsTable extends Table
         ],
         self::ATTACHMENT_MODEL_FORM => [
             'table' => 'LanguageDictionary.Forms',
+            'table_name' => 'forms',
             'aliases' => [
                 'Forms',
                 'LanguageDictionary.Forms',
@@ -111,6 +114,7 @@ class AttachmentsTable extends Table
         ],
         self::ATTACHMENT_MODEL_LINGUISTIC_DESC => [
             'table' => 'LemonTools.LinguisticDescriptions',
+            'table_name' => 'linguistic_descriptions',
             'aliases' => [
                 'LinguisticDescriptions',
                 'LanguageDictionary.LinguisticDescriptions',
@@ -119,6 +123,7 @@ class AttachmentsTable extends Table
         ],
         self::ATTACHMENT_MODEL_USAGE_EXAMPLE => [
             'table' => 'LanguageDictionary.UsageExamples',
+            'table_name' => 'usage_examples',
             'aliases' => [
                 'UsageExamples',
                 'LanguageDictionary.UsageExamples',
@@ -129,7 +134,7 @@ class AttachmentsTable extends Table
     /**
      * Return canonical model registry entries.
      *
-     * @return array<string, array{table: string, aliases: list<string>}>
+     * @return array<string, array{table: string, table_name: string, aliases: list<string>}>
      */
     public static function getAttachmentModelRegistry(): array
     {
@@ -240,6 +245,19 @@ class AttachmentsTable extends Table
         }
 
         return self::ATTACHMENT_MODEL_REGISTRY[$canonical]['table'];
+    }
+
+    /**
+     * Return the DB table name for a canonical model or alias.
+     */
+    public static function getTargetTableNameForModel(string $model): ?string
+    {
+        $canonical = self::normalizeAttachmentModel($model);
+        if ($canonical === null) {
+            return null;
+        }
+
+        return self::ATTACHMENT_MODEL_REGISTRY[$canonical]['table_name'];
     }
 
     private static function shortAlias(string $tableAlias): string

@@ -181,6 +181,18 @@ class TableLoadingTest extends TestCase
         $this->assertContains('LanguageDictionary.LexicalEntries', $aliases);
     }
 
+    public function testAttachmentsTableCanResolveTargetTableNameForAlias(): void
+    {
+        $this->assertSame(
+            'lexical_entries',
+            AttachmentsTable::getTargetTableNameForModel('Words')
+        );
+        $this->assertSame(
+            'senses',
+            AttachmentsTable::getTargetTableNameForModel('Senses')
+        );
+    }
+
     public function testAttachmentsTableValidatorRequiresModelPresence(): void
     {
         $table = new AttachmentsTable();

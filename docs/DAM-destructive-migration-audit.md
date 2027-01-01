@@ -10,6 +10,14 @@ DigitalAssetManager canonical schema plan.
 
 ## How to use this document
 
+Use the automated live-data checker first, then review this manual audit:
+
+```bash
+bin/cake digital_asset_manager.live_data_audit --sample-limit 50 --json-output /tmp/dam-audit.json
+```
+
+Add `--file-root /absolute/path/to/file_storage_copy` to include on-disk verification.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.
