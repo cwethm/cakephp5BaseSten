@@ -70,7 +70,12 @@ return [
         'clitic' => ['uri' => $lexinfo . 'particle', 'features' => [$lexinfo . 'cliticness' => $lexinfo . 'yes']],
         // Entry 8389 "kellés t̓e sq̓wext" is a measure phrase: fix its entry type to phrase; no part of speech.
         'measure word or classifier' => ['uri' => null, 'review' => true],
-        // '', 'null', '?', '!', 'nat': no partOfSpeech triple; reported.
+        // Legacy placeholders in dump-derived rows: export without ontolex partOfSpeech.
+        'null' => ['uri' => null],
+        '?' => ['uri' => null],
+        '!' => ['uri' => null],
+        'nat' => ['uri' => null],
+        // '' still reported as no_part_of_speech for data cleanup.
     ],
 
     'form_types' => [

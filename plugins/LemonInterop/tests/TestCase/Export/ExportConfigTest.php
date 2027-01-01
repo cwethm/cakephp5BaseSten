@@ -48,6 +48,10 @@ class ExportConfigTest extends TestCase
         self::assertTrue($config->entryType('unspecified')['skip'] ?? null);
         self::assertSame($config->partOfSpeech('VerbPOS'), $config->partOfSpeech('verb'));
         self::assertNull($config->partOfSpeech('POS'));
+        self::assertSame(['uri' => null], $config->partOfSpeech('NULLPOS'));
+        self::assertSame(['uri' => null], $config->partOfSpeech('?POS'));
+        self::assertSame(['uri' => null], $config->partOfSpeech('!POS'));
+        self::assertSame(['uri' => null], $config->partOfSpeech('nat'));
     }
 
     public function testUsesTheW3cSkosNamespace(): void
