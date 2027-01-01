@@ -1,9 +1,18 @@
-// Used by setupDependentSelects to cancel in-flight requests per trigger
-const _fetchControllers = new WeakMap();
-// top of DOMMutationBinder.js
 const LastQuery = new Map(); // key: tableName, value: URLSearchParams
 
 class DOMMutationBinder {
+  static componentRegistry = null;
+  static csrfTokenProvider = null;
+  static requestState = null;
+  static fragmentUpdater = null;
+  static ajaxFormBinding = null;
+  static modalBinding = null;
+  static dependentFieldBinding = null;
+  static validationFocusBinding = null;
+  static conflictRecoveryBinding = null;
+  static collectionRefreshBinding = null;
+  static compatibilityWarningsSeen = new Set();
+
   static handlers = {
     /* DataTables */
     '[data-datatable]': (table) => {
@@ -53,7 +62,7 @@ class DOMMutationBinder {
     /* data-table-row-action handlers */
     // '.data-table-row-actions [data-action]': (button) => {
     //   button.addEventListener('click', (e) => {
-    //     // e.preventDefault(); 
+    //     // e.preventDefault();
     //     const action = button.dataset.action;
     //     const url = button.dataset.url;
     //     const row = button.closest('tr');
@@ -73,6 +82,12 @@ class DOMMutationBinder {
     //   });
     // }
     '.data-table-row-actions [data-action]': (button) => {
+      DOMMutationBinder.warnCompatibilityOnce(
+        'legacy-selector:data-table-row-actions',
+        'Legacy selector .data-table-row-actions [data-action] is in use; prefer canonical binding paths where available.',
+        { selector: '.data-table-row-actions [data-action]' }
+      );
+
       // ✅ Run dependency checks before binding the click
       const { ok, unmet } = DOMMutationBinder.checkDependencies(button);
 
@@ -106,7 +121,7 @@ class DOMMutationBinder {
         const ctx = {
           id: rowId,
           model: button.dataset.model || '',
-          context: button.dataset.context || button.dataset.contextDomain || ''
+          context: button.dataset.context || button.dataset.contextDomain || button.dataset.context_domain || ''
         };
         const url = DOMMutationBinder.resolveUrlTemplate(rawUrl, ctx);
 
@@ -196,14 +211,103 @@ class DOMMutationBinder {
 };
 
   static init() {
+    this.initializeCoreModules();
+    this.registerComponentBindings();
+    this.setupValidationFocusBinding();
     this.setupObservers();
     this.setupModalUtilities();
-    this.scanDocument();
     this.setupBulkActionListener();
     this.setupRowActionListener(); // ← ADD THIS
     this.setupAjaxFormSubmitListener();
-    this.setupDependentSelects();         // 👈 add this
-    this.hydrateSelectedValues(document); // 👈 add this
+    this.setupDependentSelects();
+    this.hydrateSelectedValues(document);
+    this.scanDocument();
+  }
+
+  static initializeCoreModules() {
+    if (!this.componentRegistry && window.ComponentRegistry) {
+      this.componentRegistry = new window.ComponentRegistry();
+    }
+    if (!this.csrfTokenProvider && window.CsrfTokenProvider) {
+      this.csrfTokenProvider = new window.CsrfTokenProvider();
+    }
+    if (!this.requestState && window.RequestState) {
+      this.requestState = new window.RequestState();
+    }
+    if (!this.fragmentUpdater && window.FragmentUpdater) {
+      this.fragmentUpdater = new window.FragmentUpdater({
+        onAfterApply: (root) => this.processElement(root),
+      });
+    }
+    if (!this.ajaxFormBinding && window.AjaxFormBinding) {
+      this.ajaxFormBinding = new window.AjaxFormBinding({
+        csrfTokenProvider: this.csrfTokenProvider,
+        requestState: this.requestState,
+        fragmentUpdater: this.fragmentUpdater,
+        lastQuery: LastQuery,
+        buildParamsFromForm: (form) => this.buildParamsFromForm(form),
+        processElement: (el) => this.processElement(el),
+        logger: console,
+      });
+    }
+    if (!this.modalBinding && window.ModalBinding) {
+      this.modalBinding = new window.ModalBinding({
+        resolveUrlTemplate: (url, ctx) => this.resolveUrlTemplate(url, ctx),
+        hydrateSelectedValues: (root) => this.hydrateSelectedValues(root),
+        processElement: (el) => this.processElement(el),
+        onCompatibilityWarning: (key, message, metadata) => this.warnCompatibilityOnce(key, message, metadata),
+        logger: console,
+      });
+    }
+    if (!this.dependentFieldBinding && window.DependentFieldBinding) {
+      this.dependentFieldBinding = new window.DependentFieldBinding({
+        csrfTokenProvider: this.csrfTokenProvider,
+        logger: console,
+      });
+    }
+    if (!this.validationFocusBinding && window.ValidationFocusBinding) {
+      this.validationFocusBinding = new window.ValidationFocusBinding({
+        logger: console,
+      });
+    }
+    if (!this.conflictRecoveryBinding && window.ConflictRecoveryBinding && this.modalBinding) {
+      this.conflictRecoveryBinding = new window.ConflictRecoveryBinding({
+        modalBinding: this.modalBinding,
+        logger: console,
+      });
+    }
+    if (!this.collectionRefreshBinding && window.CollectionRefreshBinding) {
+      this.collectionRefreshBinding = new window.CollectionRefreshBinding({
+        logger: console,
+      });
+    }
+  }
+
+  static setupValidationFocusBinding() {
+    if (this.validationFocusBinding) {
+      this.validationFocusBinding.attach(document);
+    }
+    if (this.conflictRecoveryBinding) {
+      this.conflictRecoveryBinding.attach(document);
+    }
+    if (this.collectionRefreshBinding) {
+      this.collectionRefreshBinding.attach(document);
+    }
+  }
+
+  static registerComponentBindings() {
+    if (!this.componentRegistry) {
+      return;
+    }
+
+    this.componentRegistry.bindings = [];
+    Object.entries(this.handlers).forEach(([selector, handler]) => {
+      this.componentRegistry.registerBinding({
+        key: selector,
+        selector,
+        bind: handler,
+      });
+    });
   }
 
 static resolveUrlTemplate(url, ctx = {}) {
@@ -236,26 +340,72 @@ static checkDependencies(el) {
   return { ok: unmet.length === 0, unmet };
 }
 
+static warnCompatibilityOnce(key, message, metadata = {}) {
+  if (this.compatibilityWarningsSeen.has(key)) {
+    return;
+  }
+
+  this.compatibilityWarningsSeen.add(key);
+  console.warn(`[LemonTools compatibility] ${message}`, metadata);
+}
+
+static resolveModalTriggerRequest(el, options = {}) {
+  if (this.modalBinding && typeof this.modalBinding.resolveTriggerRequest === 'function') {
+    return this.modalBinding.resolveTriggerRequest(el, options);
+  }
+
+  const contextResolver =
+    window.ModalBinding && typeof window.ModalBinding.resolveCompatibilityContextValue === 'function'
+      ? window.ModalBinding.resolveCompatibilityContextValue
+      : (trigger) => {
+          const canonical = String(trigger?.dataset?.context || '').trim();
+          if (canonical !== '') {
+            return { context: canonical, usedLegacyAlias: false };
+          }
+
+          const legacy = String(trigger?.dataset?.contextDomain || trigger?.dataset?.context_domain || '').trim();
+          return { context: legacy, usedLegacyAlias: legacy !== '' };
+        };
+  const resolvedContext = contextResolver(el);
+  if (resolvedContext.usedLegacyAlias) {
+    this.warnCompatibilityOnce(
+      'legacy-attr:data-context-domain',
+      'Legacy data-context-domain alias is in use; prefer data-context.',
+      { element: el }
+    );
+  }
+  const context = resolvedContext.context;
+
+  const canonicalUrl = el?.dataset?.url || '';
+  const legacyModalUrl = el?.dataset?.modalUrl || '';
+  if (!canonicalUrl && legacyModalUrl && options.allowLegacyModalUrl === true) {
+    this.warnCompatibilityOnce(
+      'legacy-attr:data-modal-url',
+      'Legacy data-modal-url alias is in use; prefer data-url.',
+      { element: el }
+    );
+  }
+  const raw = canonicalUrl || legacyModalUrl || el?.getAttribute?.('href') || '';
+  const ctx = {
+    id: el?.closest?.('tr')?.dataset?.rowId || el?.dataset?.id || '',
+    model: el?.dataset?.model || '',
+    context,
+  };
+
+  let url = this.resolveUrlTemplate(raw, ctx);
+  if (ctx.context && !/:context\b/.test(raw)) {
+    url += '/' + encodeURIComponent(ctx.context);
+  }
+
+  return { raw, ctx, url };
+}
+
 // === Replace existing handleAddRowClick with this ===
 static handleAddRowClick(event, button) {
   event.preventDefault();
 
-  // Gather context from DOM
-  const row = button.closest('tr');
-  const ctx = {
-    id: row?.dataset.rowId || button.dataset.id || '',
-    model: button.dataset.model || '',
-    context: button.dataset.context || button.dataset.contextDomain || ''
-  };
-
-  // Accept either data-modal-url or data-url
-  const raw = button.dataset.modalUrl || button.dataset.url || '';
-  let url = this.resolveUrlTemplate(raw, ctx);
-
-  // If the template didn’t include :context but we have one, append it
-  if (ctx.context && !/:context\b/.test(raw)) {
-    url += '/' + encodeURIComponent(ctx.context);
-  }
+  const request = this.resolveModalTriggerRequest(button, { allowLegacyModalUrl: true });
+  const url = request.url;
 
   const mode = button.dataset.modalMode || 'form';
 
@@ -315,6 +465,12 @@ static buildParamsFromForm(form) {
 // }
 
 static loadModalContent(url, mode, callback) {
+  if (this.modalBinding) {
+    this.modalBinding.loadModalContent(url, mode, callback);
+
+    return;
+  }
+
   const $modal = $('#dynamicModal');
   const $body = $('#dynamicModalBody');
   const $title = $('#dynamicModalLabel');
@@ -349,6 +505,18 @@ static loadModalContent(url, mode, callback) {
 }
 
 static bindModalFormSubmit(table, modalContent) {
+  if (this.modalBinding) {
+    this.modalBinding.bindModalFormSubmit(table, modalContent, {
+      onSuccess: (targetTable, response) => {
+        if (response && response.row) {
+          this.prependNewRow(targetTable, response.row);
+        }
+      },
+    });
+
+    return;
+  }
+
   const $form = modalContent.find('form');
   if (!$form.length) return;
 
@@ -487,6 +655,12 @@ static prependNewRow(table, rowData) {
 // }
 
 static setupAjaxFormSubmitListener() {
+  if (this.ajaxFormBinding) {
+    this.ajaxFormBinding.attach(document.body);
+
+    return;
+  }
+
   document.body.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-ajax-submit="true"]');
     if (!form) return;
@@ -513,8 +687,12 @@ static setupAjaxFormSubmitListener() {
     const body = new FormData();
     for (const [k, v] of params.entries()) body.append(k, v);
 
-    const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
-    if (csrfToken) body.append('_csrfToken', csrfToken);
+    const csrfToken = DOMMutationBinder.csrfTokenProvider
+      ? DOMMutationBinder.csrfTokenProvider.getToken()
+      : document.querySelector('meta[name="csrfToken"]')?.content;
+    if (csrfToken) {
+      body.append('_csrfToken', csrfToken);
+    }
 
     table?.classList.add('loading');
 
@@ -570,11 +748,20 @@ static setupRowActionListener() {
     }
 
     if (action === 'delete') {
-      if (!confirm(`Are you sure you want to delete lexical entry id#: ${rowId}?`)) {
+      const confirmationMessage = DOMMutationBinder.resolveRowDeleteConfirmationMessage({
+        rowId,
+        url,
+        row,
+        detail: e.detail,
+      });
+
+      if (!confirm(confirmationMessage)) {
         return;
       }
 
-      const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
+      const csrfToken = DOMMutationBinder.csrfTokenProvider
+        ? DOMMutationBinder.csrfTokenProvider.getToken()
+        : document.querySelector('meta[name="csrfToken"]')?.content;
 
       try {
         const response = await fetch(url, {
@@ -607,6 +794,14 @@ static setupRowActionListener() {
   });
 }
 
+static resolveRowDeleteConfirmationMessage(context = {}) {
+  if (window.RowActionMessageResolver && typeof window.RowActionMessageResolver.resolveDeleteConfirmationMessage === 'function') {
+    return window.RowActionMessageResolver.resolveDeleteConfirmationMessage(context);
+  }
+
+  return `Are you sure you want to delete lexical entry id#: ${context.rowId ?? ''}?`;
+}
+
   static setupBulkActionListener() {
     document.addEventListener('lemon:bulkAction', async (e) => {
       const { action, ids, url } = e.detail;
@@ -621,7 +816,9 @@ static setupRowActionListener() {
           return;
         }
 
-        const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
+        const csrfToken = DOMMutationBinder.csrfTokenProvider
+          ? DOMMutationBinder.csrfTokenProvider.getToken()
+          : document.querySelector('meta[name="csrfToken"]')?.content;
 
         try {
           const response = await fetch(url, {
@@ -691,193 +888,9 @@ static setupRowActionListener() {
   }
 
   static setupDependentSelects() {
-    // One delegate to rule them all
-    document.body.addEventListener('change', async (e) => {
-      const trigger = e.target?.closest?.('[data-options-target][data-options-url]');
-      if (!trigger) return;
-
-      // Resolve container & one or many targets (comma-separated selectors allowed)
-      const container = trigger.closest('.modal, form') || document;
-      const targetSelectors = trigger.getAttribute('data-options-target')?.split(',')
-        .map(s => s.trim())
-        .filter(Boolean) || [];
-      const targets = targetSelectors
-        .map(sel => container.querySelector(sel))
-        .filter(Boolean);
-
-      if (!targets.length) return;
-
-      // Build URL from template with :value token replacement (fallback empty string)
-      const urlTemplate = trigger.getAttribute('data-options-url') || '';
-      const value = trigger.value ?? '';
-      let url = urlTemplate.replace(':value', encodeURIComponent(value));
-
-      // Optional method (default GET), and JSON body via data-options-body
-      const method = (trigger.getAttribute('data-options-method') || 'GET').toUpperCase();
-
-      // Optional extra query params (JSON)
-      let extraParams = {};
-      const paramsRaw = trigger.getAttribute('data-options-params');
-      if (paramsRaw) {
-        try { extraParams = JSON.parse(paramsRaw) || {}; } catch { /* ignore */ }
-      }
-
-      // Optional passthrough of other form fields as query params (comma-separated names)
-      const passthrough = (trigger.getAttribute('data-options-pass') || '')
-        .split(',').map(s => s.trim()).filter(Boolean);
-      if (passthrough.length) {
-        const fd = new FormData(container.closest('form') || container);
-        passthrough.forEach(name => {
-          if (fd.has(name)) extraParams[name] = fd.getAll(name).length > 1 ? fd.getAll(name) : fd.get(name);
-        });
-      }
-
-      // Prepare headers (include CSRF automatically if present)
-      const headers = {};
-      const csrf = document.querySelector('meta[name="csrfToken"]')?.content;
-      if (csrf) headers['X-CSRF-Token'] = csrf;
-
-      // If POST/PUT/PATCH and data-options-body is present, send JSON
-      let body;
-      const bodyRaw = trigger.getAttribute('data-options-body');
-      if (bodyRaw && method !== 'GET' && method !== 'HEAD') {
-        try {
-          body = JSON.stringify(JSON.parse(bodyRaw));
-          headers['Content-Type'] = 'application/json';
-        } catch { /* invalid JSON -> ignore body */ }
-      }
-
-      // Merge extraParams into the URL as a querystring (for GET) or leave for server to use body
-      if (method === 'GET' || method === 'HEAD') {
-        const qs = new URLSearchParams(extraParams).toString();
-        if (qs) url = `${url}${url.includes('?') ? '&' : '?'}${qs}`;
-      }
-
-      // Abort any in-flight request for this trigger (prevents racing)
-      try {
-        _fetchControllers.get(trigger)?.abort();
-      } catch {}
-      const controller = new AbortController();
-      _fetchControllers.set(trigger, controller);
-
-      // UI: disable & mark all targets as loading
-      targets.forEach(t => {
-        t.setAttribute('disabled', 'disabled');
-        t.classList.add('is-loading');
-      });
-
-      // Fire a hook for observers
-      trigger.dispatchEvent(new CustomEvent('dependent:beforeLoad', {
-        bubbles: true,
-        detail: { trigger, targets, url, method, extraParams }
-      }));
-
-      try {
-        const res = await fetch(url, {
-          method,
-          headers,
-          body: (method !== 'GET' && method !== 'HEAD') ? (body ?? JSON.stringify(extraParams)) : undefined,
-          signal: controller.signal,
-          credentials: 'same-origin',
-        });
-
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-        // Try JSON first; if not JSON, fall back to text => {type:'text', value:String(text)}
-        const ct = res.headers.get('content-type') || '';
-        let data;
-        if (ct.includes('application/json')) {
-          data = await res.json();
-        } else {
-          const text = await res.text();
-          data = { type: 'text', value: text ?? '' };
-        }
-
-        // data can be a single widget spec or an array of {target, spec}
-        // If server returns a single spec, apply to all targets; if array, map per-target
-        if (Array.isArray(data)) {
-          // Expected shape: [{ target: "<selector or name>", spec: {...} }, ...]
-          data.forEach(item => {
-            if (!item || !item.spec) return;
-            let t = null;
-            if (item.target) {
-              t = container.querySelector(item.target) ||
-                  targets.find(x => x.name === item.target || x.id === item.target) || null;
-            }
-            (t || targets[0]) && DOMMutationBinder.populateWidget(t || targets[0], item.spec);
-          });
-        } else {
-          targets.forEach(t => DOMMutationBinder.populateWidget(t, data));
-        }
-
-        trigger.dispatchEvent(new CustomEvent('dependent:afterLoad', {
-          bubbles: true,
-          detail: { trigger, targets, url, method, data }
-        }));
-      } catch (err) {
-        if (err?.name === 'AbortError') return; // superseded by a newer change
-        console.error('Failed loading dependent options:', err);
-        targets.forEach(t => DOMMutationBinder.populateWidget(t, { type: 'text', value: '' }));
-        trigger.dispatchEvent(new CustomEvent('dependent:error', {
-          bubbles: true,
-          detail: { trigger, targets, error: err }
-        }));
-      } finally {
-        // Always clear loading UI
-        targets.forEach(t => {
-          t.removeAttribute('disabled');
-          t.classList.remove('is-loading');
-        });
-      }
-    });
-  }
-
-  // Turn an existing input/select into a desired widget & populate
-  static populateWidget(target, payload) {
-    const { type = 'text', options = null, value = null, empty = 'Choose…' } = payload;
-
-    const name = target.getAttribute('name');
-    const id = target.getAttribute('id') || `auto_${Math.random().toString(36).slice(2)}`;
-    const label = (target.closest('.mb-3')?.querySelector('label')?.textContent) || '';
-
-    // replace node with the right control
-    const wrapper = target.closest('.mb-3') || target.parentElement;
-    let html = '';
-
-    if (type === 'select') {
-      const opts = options || {};
-      const selected = (value ?? target.getAttribute('data-selected') ?? '').toString();
-      const optionsHtml = [
-        `<option value="">${empty}</option>`,
-        ...Object.entries(opts).map(([k, v]) =>
-          `<option value="${String(k)}"${String(k)===selected?' selected':''}>${String(v)}</option>`
-        )
-      ].join('');
-      html = `
-        <div class="mb-3 select">
-          ${label ? `<label class="form-label" for="${id}">${label}</label>` : ''}
-          <select name="${name}" id="${id}" class="form-select" data-selected="${selected}">${optionsHtml}</select>
-        </div>`;
-    } else if (type === 'checkbox') {
-      const checked = (value === true || value === '1' || target.getAttribute('data-selected') === '1') ? 'checked' : '';
-      html = `
-        <div class="mb-3 form-check">
-          <input type="checkbox" name="${name}" id="${id}" class="form-check-input" ${checked} value="1">
-          ${label ? `<label class="form-check-label" for="${id}">${label}</label>` : ''}
-        </div>`;
-    } else {
-      // text/number/email etc – default text if unrecognized
-      const val = (value ?? target.getAttribute('data-selected') ?? '').toString().replace(/"/g, '&quot;');
-      const inputType = (['text','number','email'].includes(type)) ? type : 'text';
-      html = `
-        <div class="mb-3">
-          ${label ? `<label class="form-label" for="${id}">${label}</label>` : ''}
-          <input type="${inputType}" name="${name}" id="${id}" class="form-control" value="${val}">
-        </div>`;
+    if (this.dependentFieldBinding) {
+      this.dependentFieldBinding.attach(document);
     }
-
-    wrapper.insertAdjacentHTML('beforebegin', html);
-    wrapper.remove();
   }
 
   static hydrateSelectedValues(root = document) {
@@ -919,6 +932,19 @@ static setupRowActionListener() {
 
   /* Element Processing */
   static processElement(el) {
+    if (this.componentRegistry) {
+      this.componentRegistry.scan(el);
+      if (this.dependentFieldBinding) {
+        this.dependentFieldBinding.scan(el);
+      }
+
+      return;
+    }
+
+    if (this.dependentFieldBinding) {
+      this.dependentFieldBinding.scan(el);
+    }
+
     this.matchElement(el);
     if (el.querySelectorAll) {
       const selectors = Object.keys(this.handlers).join(',');
@@ -956,7 +982,7 @@ static setupRowActionListener() {
         header.addEventListener('click', () => {
           const field = header.dataset.field;
           const direction = header.dataset.sortDirection === 'asc' ? 'desc' : 'asc';
-          
+
           header.dataset.sortDirection = direction;
           this.dispatchEvent('sort', { field, direction });
         });
@@ -971,9 +997,9 @@ static setupRowActionListener() {
         const action = btn.dataset.rowAction;
         const url = btn.dataset.url;
         const rowId = btn.closest('tr').dataset.rowId;
-        
+
         if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
-        
+
         this.handleAction(action, rowId);
       });
     }
@@ -1015,7 +1041,7 @@ static setupRowActionListener() {
 console.log('Select All exists:', !!table.querySelector('.select-all'));
 console.log('Panel:', table.closest('.table-container')?.querySelector('.bulk-actions-panel'));
 
-    const selectAll = table.querySelector('.select-all');    
+    const selectAll = table.querySelector('.select-all');
     if (selectAll) {
       selectAll.addEventListener('change', (e) => {
         table.querySelectorAll('.row-selector').forEach(checkbox => {
@@ -1080,7 +1106,7 @@ static handleBulkAction(action, ids, url) {
   console.log('🔥 Handling bulk action', { action, ids, url });
 
   const csrfToken = document.querySelector('meta[name="csrfToken"]')?.content;
-  
+
   const event = new CustomEvent('lemon:bulkAction', {
     detail: { action, ids, url },
     bubbles: true
@@ -1101,7 +1127,7 @@ static handleBulkAction(action, ids, url) {
     //     const url = trigger.dataset.url;
     //   }
     //   const mode = trigger.dataset.mode || 'form';
-      
+
     //   // ... your existing modal-loader.js logic ...
     //   $(document).on("click", ".modal-trigger", function (e) {
     //       e.preventDefault();
@@ -1145,21 +1171,21 @@ static handleBulkAction(action, ids, url) {
     //     });
 
     // }
-  static handleModalTrigger(e, trigger) { 
+  static handleModalTrigger(e, trigger) {
+    if (this.modalBinding) {
+      this.modalBinding.handleModalTrigger(e, trigger, {
+        onFormLoaded: (responseData) => {
+          this.bindModalFormSubmit(trigger.closest('[data-datatable]'), responseData.modal);
+        },
+      });
+
+      return;
+    }
+
     e.preventDefault();
 
-    const raw = trigger.dataset.url || '';
-    const ctx = {
-      id: trigger.closest('tr')?.dataset.rowId || trigger.dataset.id || '',
-      context: trigger.dataset.context || trigger.dataset.contextDomain || '',
-      model: trigger.dataset.model || ''
-    };
-
-    let url = DOMMutationBinder.resolveUrlTemplate(raw, ctx);
-    // Back-compat: if template didn’t include :context but we have one, append
-    if (ctx.context && !/:context\b/.test(raw)) {
-      url += '/' + encodeURIComponent(ctx.context);
-    }
+    const request = this.resolveModalTriggerRequest(trigger, { allowLegacyModalUrl: true });
+    const url = request.url;
 
     const mode = trigger.dataset.mode || 'form';
 
@@ -1301,10 +1327,32 @@ static handleBulkAction(action, ids, url) {
 
   /* Document Scanning */
   static scanDocument() {
+    if (this.componentRegistry) {
+      this.componentRegistry.scan(document);
+
+      return;
+    }
+
     const selectors = Object.keys(this.handlers).join(',');
     document.querySelectorAll(selectors).forEach(el => {
       if (!el.dataset.binderAttached) this.matchElement(el);
     });
+  }
+
+  static async handleStenAjaxFormSubmit(form) {
+    if (this.ajaxFormBinding) {
+      return this.ajaxFormBinding.handleStenAjaxFormSubmit(form);
+    }
+
+    return null;
+  }
+
+  static resolveAllowedTargets(form) {
+    if (this.ajaxFormBinding) {
+      return this.ajaxFormBinding.resolveAllowedTargets(form);
+    }
+
+    return [];
   }
 }
 

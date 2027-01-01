@@ -1,0 +1,85 @@
+{
+  "project": "cakephp5BaseSten",
+  "packet": "review-packet-v1.md",
+  "versions": {
+    "design": "design-v2.md",
+    "testPlan": "test-plan-v2.md",
+    "slices": "slices-v2.md"
+  },
+  "requestedBranch": "ai_team_digging1dec2426",
+  "branchCreatedByTeam": false,
+  "liveRepositoryInspected": false,
+  "runtimeTests": "NOT_RUN",
+  "humanImplementationApproval": "NOT_RECEIVED",
+  "externalPlanReviews": "BLOCKED",
+  "documentReview": "READY_FOR_REVIEW",
+  "allCriteriaMapped": true,
+  "companionReferencesSynchronized": true,
+  "links": [
+    {
+      "path": "design-v2.md",
+      "readable": true,
+      "characters": 24172
+    },
+    {
+      "path": "test-plan-v2.md",
+      "readable": true,
+      "characters": 15268
+    },
+    {
+      "path": "slices-v2.md",
+      "readable": true,
+      "characters": 11061
+    },
+    {
+      "path": "integration-handoff-v1.md",
+      "readable": true,
+      "characters": 3633
+    },
+    {
+      "path": "design-tech-review-v2.md",
+      "readable": true,
+      "characters": 6529
+    },
+    {
+      "path": "design-ux-review-v2.md",
+      "readable": true,
+      "characters": 6706
+    },
+    {
+      "path": "packet-verification-v2.md",
+      "readable": true,
+      "characters": 4137
+    },
+    {
+      "path": "document-index-v1.md",
+      "readable": true,
+      "characters": 4670
+    },
+    {
+      "path": "source-manifest-v1.json",
+      "readable": true,
+      "characters": 24861
+    },
+    {
+      "path": "technical-discovery-v1.md",
+      "readable": true,
+      "characters": 13288
+    },
+    {
+      "path": "user-needs-v1.md",
+      "readable": true,
+      "characters": 13307
+    },
+    {
+      "path": "evidence-audit-v1.md",
+      "readable": true,
+      "characters": 10780
+    },
+    {
+      "path": "inputs-v1/lemon-tools-slice9-release-report-2026-08-22.md",
+      "readable": true,
+      "characters": 23941
+    }
+  ]
+}

@@ -1,5 +1,0 @@
-<?php
-/** /
-/* delete
-/**/
-echo $results;

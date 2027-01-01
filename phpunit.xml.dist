@@ -8,7 +8,6 @@
          xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.1/phpunit.xsd">
     <php>
         <ini name="memory_limit" value="-1"/>
-        <ini name="apc.enable_cli" value="1"/>
     </php>
 
     <!-- Add any additional test suites you want to run here -->
@@ -19,6 +18,9 @@
         <!-- DAM plugin tests (DB-free class/API tests run always; integration tests require a database) -->
         <testsuite name="DigitalAssetManager">
             <directory>plugins/DigitalAssetManager/tests/TestCase/</directory>
+        </testsuite>
+        <testsuite name="LemonInterop">
+            <directory>plugins/LemonInterop/tests/TestCase/</directory>
         </testsuite>
     </testsuites>
 

@@ -1,1 +1,0 @@
-MediaBrowser attachments view placeholder

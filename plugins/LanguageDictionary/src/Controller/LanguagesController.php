@@ -12,6 +12,9 @@ use Cake\Http\Response;
  */
 class LanguagesController extends AppController
 {
+    /**
+     * index method.
+     */
     public function index(): void
     {
         $query = $this->Languages->find();
@@ -20,6 +23,9 @@ class LanguagesController extends AppController
         $this->set(compact('languages'));
     }
 
+    /**
+     * view method.
+     */
     public function view(int $id): void
     {
         $language = $this->Languages->get($id, contain: ['LexicalEntries', 'Dictionaries']);
@@ -27,6 +33,9 @@ class LanguagesController extends AppController
         $this->set(compact('language'));
     }
 
+    /**
+     * add method.
+     */
     public function add(): ?Response
     {
         $language = $this->Languages->newEmptyEntity();
@@ -35,15 +44,20 @@ class LanguagesController extends AppController
             $language = $this->Languages->patchEntity($language, $this->request->getData());
             if ($this->Languages->save($language)) {
                 $this->Flash->success(__('The language has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The language could not be saved. Please, try again.'));
         }
 
         $this->set(compact('language'));
+
         return null;
     }
 
+    /**
+     * edit method.
+     */
     public function edit(int $id): ?Response
     {
         $language = $this->Languages->get($id);
@@ -52,16 +66,21 @@ class LanguagesController extends AppController
             $language = $this->Languages->patchEntity($language, $this->request->getData());
             if ($this->Languages->save($language)) {
                 $this->Flash->success(__('The language has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The language could not be saved. Please, try again.'));
         }
 
         $this->set(compact('language'));
+
         return null;
     }
 
-    public function delete(int $id): Response
+    /**
+     * delete method.
+     */
+    public function delete(int $id): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
         $language = $this->Languages->get($id);

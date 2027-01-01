@@ -1,1 +1,0 @@
-ImageAssetsTable code placeholder

@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+use Cake\Core\Configure;
+use Cake\Datasource\FactoryLocator;
+use Cake\ORM\Locator\TableLocator;
+
 /**
  * Test bootstrap for the DigitalAssetManager plugin.
  *
@@ -89,13 +93,8 @@ require __DIR__ . '/i18n_stubs.php';
 
 // Register the ORM table locator so Table class associations can be
 // constructed without a database connection.
-use Cake\Datasource\FactoryLocator;
-use Cake\ORM\Locator\TableLocator;
-
 FactoryLocator::add('Table', new TableLocator());
 
 // Minimal CakePHP configuration required for Table/Entity instantiation.
-use Cake\Core\Configure;
-
 Configure::write('App.namespace', 'App');
 Configure::write('debug', true);

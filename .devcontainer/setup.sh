@@ -57,7 +57,7 @@ for i in $(seq 1 40); do
   if mysqladmin ping -h"${DB_HOST:-db}" -P"${DB_PORT:-3306}" -u"${DB_USERNAME:-cake}" -p"${DB_PASSWORD:-cake}" --silent; then
     break
   fi
-  sleep 2
+  sleep 3
 done
 
 echo "==> Ensuring test database exists"
@@ -79,6 +79,10 @@ fi
 
 ensure_usermgmt_schema "${DB_DATABASE:-cakephp_app}"
 ensure_usermgmt_schema "${DB_TEST_DATABASE:-cakephp_test}"
+
+bash scripts/test-db/provision-test-db.sh "${DB_TEST_DATABASE:-cakephp_test}"
+
+npx --no-install playwright install --with-deps chromium || echo "==> Playwright Chromium install skipped (run npm ci first)"
 
 echo "==> Setup complete"
 echo "Run:"

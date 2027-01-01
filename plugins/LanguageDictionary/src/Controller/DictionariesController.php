@@ -12,6 +12,9 @@ use Cake\Http\Response;
  */
 class DictionariesController extends AppController
 {
+    /**
+     * index method.
+     */
     public function index(): void
     {
         $query = $this->Dictionaries->find()->contain(['Languages']);
@@ -20,6 +23,9 @@ class DictionariesController extends AppController
         $this->set(compact('dictionaries'));
     }
 
+    /**
+     * view method.
+     */
     public function view(int $id): void
     {
         $dictionary = $this->Dictionaries->get($id, contain: ['Languages', 'LexicalEntries']);
@@ -27,6 +33,9 @@ class DictionariesController extends AppController
         $this->set(compact('dictionary'));
     }
 
+    /**
+     * add method.
+     */
     public function add(): ?Response
     {
         $dictionary = $this->Dictionaries->newEmptyEntity();
@@ -35,6 +44,7 @@ class DictionariesController extends AppController
             $dictionary = $this->Dictionaries->patchEntity($dictionary, $this->request->getData());
             if ($this->Dictionaries->save($dictionary)) {
                 $this->Flash->success(__('The dictionary has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The dictionary could not be saved. Please, try again.'));
@@ -42,9 +52,13 @@ class DictionariesController extends AppController
 
         $languages = $this->Dictionaries->Languages->find('list')->all();
         $this->set(compact('dictionary', 'languages'));
+
         return null;
     }
 
+    /**
+     * edit method.
+     */
     public function edit(int $id): ?Response
     {
         $dictionary = $this->Dictionaries->get($id, contain: ['Languages']);
@@ -53,6 +67,7 @@ class DictionariesController extends AppController
             $dictionary = $this->Dictionaries->patchEntity($dictionary, $this->request->getData());
             if ($this->Dictionaries->save($dictionary)) {
                 $this->Flash->success(__('The dictionary has been saved.'));
+
                 return $this->redirect(['action' => 'index']);
             }
             $this->Flash->error(__('The dictionary could not be saved. Please, try again.'));
@@ -60,10 +75,14 @@ class DictionariesController extends AppController
 
         $languages = $this->Dictionaries->Languages->find('list')->all();
         $this->set(compact('dictionary', 'languages'));
+
         return null;
     }
 
-    public function delete(int $id): Response
+    /**
+     * delete method.
+     */
+    public function delete(int $id): ?Response
     {
         $this->request->allowMethod(['post', 'delete']);
         $dictionary = $this->Dictionaries->get($id);

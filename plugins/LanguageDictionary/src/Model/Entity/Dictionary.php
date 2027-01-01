@@ -20,11 +20,11 @@ use Cake\ORM\Entity;
 class Dictionary extends Entity
 {
     protected array $_accessible = [
-        'name'            => true,
-        'description'     => true,
-        'created'         => true,
-        'modified'        => true,
-        'languages'       => true,
+        'name' => true,
+        'description' => true,
+        'created' => true,
+        'modified' => true,
+        'languages' => true,
         'lexical_entries' => true,
     ];
 }
