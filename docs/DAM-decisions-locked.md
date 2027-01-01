@@ -117,15 +117,49 @@ Confirmed. Actions:
 - Admin: everything in staff, plus `template.manage`, permanent delete, share, and
   view-sensitive-metadata (GPS, consent-restricted content).
 
-### D7 — Data availability
+### D7 — Data availability: answered
 
-The test server has no media folders yet; audio is being added first.
+Test-server storage measured:
 
-- Migration slice 2 ("every file matched or listed as an exception") **cannot run**
-  until `file_storage` exists and at least the audio store is present. It blocks.
-- Slices 1, 3 and 5 proceed against schema and empty storage in the meantime.
-- Start the data audit with the 4,038 audio assets (71% of the library, and the slice
-  that matters most for the dictionary).
+| Path | Size | Contents |
+|---|---|---|
+| `files/ImageAsset` | 346 MB | images (1,594 assets) |
+| `files/MediaAsset` | 2.1 GB | audio (4,038 assets) |
+| `files/` | 2.5 GB | total |
+
+**2.5 GB means this is a copy, not a pipeline.** Consequences:
+
+- Full copy plus SHA-256 verification takes minutes, not hours. No rsync delta
+  tracking, no resumable transfer, no S3, no staged sync. Do a plain copy, verify
+  hashes, done.
+- The cutover freeze window is short — minutes. Requirement §5.9's "short upload
+  freeze, copy the changes" does not need a change-capture mechanism.
+- Rehearsal needs ~5 GB free (source plus copy). Nothing here justifies a separate
+  staging host.
+- Recomputing 5,659 MD5 → SHA-256 checksums over 2.5 GB is a minutes-long job, so it
+  can be a one-shot console command rather than a queue-backed batch.
+- Average sizes: ~217 KB per image, ~522 KB per audio asset. Comfortably within
+  server-side upload limits; the 1 MB–2 GB `filesize int` overflow concern is academic
+  here.
+
+Two facts these numbers expose, which are not yet answered:
+
+1. **`files/` totals 2.5 GB against 2.446 GB accounted for by ImageAsset + MediaAsset.**
+   ~54 MB sits elsewhere. That is presumably where the 20 documents, 1 video and 5
+   `unknown` assets live, possibly an `AudioAsset`/`FileAsset`/`DocumentAsset` folder,
+   and possibly a variants or thumbnail cache. Enumerate with `du -sh files/*/` before
+   writing the path-mapping in migration step 4 — the model→folder mapping is the input
+   to that step, and it is currently assumed rather than measured.
+2. **The requirements say originals live in public `webroot/file_storage`, but the
+   measured root is `files/`.** Confirm whether `files/` is inside `webroot`. If it is,
+   all 2.5 GB is fetchable by URL today — including the 786 SVGs (script-capable in the
+   origin's context), the 36 GPS-tagged images, and every recording that has no
+   `consent_status`. That would make the private-storage move (requirement B.1) the
+   single most urgent item in the project, ahead of any UI work, and the cutover needs
+   a `410`/redirect rule for the old paths.
+
+Slices 1, 3 and 5 remain unblocked either way. Slice 2 now only needs the
+`file_storage` rows and the `files/*/` enumeration.
 
 ## 3. Corrections to the requirements document
 
@@ -220,6 +254,8 @@ at exactly 563 rows (the two others being `File Access Date/Time` and
    how to treat `LDpropertyAttachments` (§3.3).
 3. **`forms` and `usage_examples`** — `forms` exists with 21,275 rows; `usage_examples`
    is in neither dump. Confirm it exists live before the registry lists it.
-4. **`file_storage` rows and `webroot/file_storage` size** — still needed for slice 2.
+4. **`files/*/` enumeration and whether `files/` sits inside `webroot`** — `du -sh files/*/`
+   plus a URL test on one asset. ~54 MB is currently unaccounted for, and the webroot
+   question decides whether private storage is urgent or merely important (§D7).
 5. **`encoder` → `recordist`** — confirm, per D5.
 6. **The 3 assets with a privacy level** — identify and review them by hand, per D4.
