@@ -52,6 +52,15 @@ Picker window baseline (Slice 7):
 - Browser helper script: `webroot/js/dam-picker-client.js` (`DamPickerClient.openWindowPicker(...)`)
 - postMessage hardening: exact target origin only, source-window check, requestId match, strict payload shape validation
 
+Rehearsal compare baseline (Slice 8):
+
+- Command: `bin/cake digital_asset_manager.migration_rehearsal`
+- Supports:
+  - writing current snapshot JSON (`--output-json`)
+  - comparing against a baseline snapshot (`--baseline-json`)
+  - strict non-zero exit on mismatches (`--strict`, default on)
+- Snapshot parity checks include total counts, per-type/per-model counts, and checksum coverage metrics.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

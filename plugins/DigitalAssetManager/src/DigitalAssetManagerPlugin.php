@@ -10,6 +10,7 @@ use Cake\Core\PluginApplicationInterface;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\RouteBuilder;
 use DigitalAssetManager\Command\LiveDataAuditCommand;
+use DigitalAssetManager\Command\MigrationRehearsalCommand;
 
 /**
  * DigitalAssetManager plugin
@@ -51,6 +52,7 @@ class DigitalAssetManagerPlugin extends BasePlugin
     {
         $commands = parent::console($commands);
         $commands->add('digital_asset_manager.live_data_audit', LiveDataAuditCommand::class);
+        $commands->add('digital_asset_manager.migration_rehearsal', MigrationRehearsalCommand::class);
 
         return $commands;
     }
