@@ -228,6 +228,95 @@ class LexicalEntriesTable extends Table
     }
 
     /**
+     * Read model for OntoLex export batches.
+     *
+     * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
+     * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>
+     */
+    public function findForExport(
+        SelectQuery $query,
+        int $afterId = 0,
+        int $limit = 500,
+        bool $includeDrafts = false,
+        ?int $dictionaryId = null,
+    ): SelectQuery {
+        $forms = $this->Forms;
+        $senses = $this->Senses;
+        $definitions = $senses->SenseDefinitions;
+
+        $query = $query
+            ->contain([
+                'Languages',
+                'EntryTypes',
+                'PartsOfSpeech',
+                'WorkflowStatuses',
+                'VisibilityStatuses',
+                'Dictionaries',
+                'Forms' => function (SelectQuery $q) use ($forms): SelectQuery {
+                    if ($forms->getSchema()->hasColumn('trashed')) {
+                        $q->where(['Forms.trashed IS' => null]);
+                    }
+
+                    $representationContain = [
+                        'RepresentationTypes',
+                        'Languages',
+                    ];
+                    if ($this->hasPhysicalTable('language_varieties')) {
+                        $representationContain[] = 'LanguageVarieties';
+                    }
+                    if ($this->hasPhysicalTable('orthographies')) {
+                        $representationContain[] = 'Orthographies';
+                    }
+
+                    return $q
+                        ->contain([
+                            'FormRoles',
+                            'FormPropertyAssignments',
+                            'FormRepresentations' => $representationContain,
+                        ])
+                        ->orderBy([
+                            'Forms.is_canonical' => 'DESC',
+                            'Forms.order_index' => 'ASC',
+                            'Forms.id' => 'ASC',
+                        ]);
+                },
+                'Senses' => function (SelectQuery $q) use ($senses, $definitions): SelectQuery {
+                    if ($senses->getSchema()->hasColumn('trashed')) {
+                        $q->where(['Senses.trashed IS' => null]);
+                    }
+                    $definitionContain = $definitions->getSchema()->hasColumn('language_id') ? ['Languages'] : [];
+                    $usageExamplesContain = ['Languages'];
+                    if ($this->hasPhysicalTable('language_varieties')) {
+                        $usageExamplesContain[] = 'LanguageVarieties';
+                    }
+
+                    return $q
+                        ->contain([
+                            'SenseDefinitions' => $definitionContain,
+                            'UsageExamples' => $usageExamplesContain,
+                            'ClassificationCategories',
+                        ])
+                        ->orderBy(['Senses.sense_order' => 'ASC', 'Senses.id' => 'ASC']);
+                },
+            ])
+            ->where([$this->aliasField('id') . ' >' => $afterId])
+            ->orderBy([$this->aliasField('id') => 'ASC'])
+            ->limit($limit);
+
+        if ($this->getSchema()->hasColumn('trashed')) {
+            $query->where([$this->aliasField('trashed') . ' IS' => null]);
+        }
+        if (!$includeDrafts) {
+            $query->where(['WorkflowStatuses.code' => 'published', 'VisibilityStatuses.code' => 'public']);
+        }
+        if ($dictionaryId !== null) {
+            $query->matching('Dictionaries', fn (SelectQuery $q) => $q->where(['Dictionaries.id' => $dictionaryId]));
+        }
+
+        return $query;
+    }
+
+    /**
      * @param \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface> $query Query instance
      * @param array<string, mixed> $options
      * @return \Cake\ORM\Query\SelectQuery<\Cake\Datasource\EntityInterface>

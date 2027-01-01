@@ -1,0 +1,34 @@
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+@prefix lime:    <http://www.w3.org/ns/lemon/lime#> .
+@prefix lexicog: <http://www.w3.org/ns/lemon/lexicog#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sten:    <https://data.example.org/sten/ns#> .
+
+# Export rules (mapping §8, revision v2). ontolex:reference is deliberately NOT required (decision 4: later).
+
+sten:LexiconShape a sh:NodeShape ;
+    sh:targetClass lime:Lexicon ;
+    sh:property [ sh:path lime:language ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path lime:entry ; sh:minCount 1 ; sh:class ontolex:LexicalEntry ] .
+
+sten:LexicalEntryShape a sh:NodeShape ;
+    sh:targetClass ontolex:LexicalEntry ;
+    sh:property [ sh:path ontolex:canonicalForm ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ontolex:Form ] ;
+    sh:property [ sh:path [ sh:inversePath lime:entry ] ; sh:minCount 1 ; sh:message "Every entry belongs to at least one lexicon." ] .
+
+sten:FormShape a sh:NodeShape ;
+    sh:targetClass ontolex:Form ;
+    sh:property [ sh:path ontolex:writtenRep ; sh:minCount 1 ; sh:datatype rdf:langString ] ;
+    sh:property [ sh:path ontolex:phoneticRep ; sh:datatype rdf:langString ] .
+
+sten:SenseShape a sh:NodeShape ;
+    sh:targetClass ontolex:LexicalSense ;
+    sh:property [ sh:path ontolex:isSenseOf ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ontolex:LexicalEntry ] ;
+    sh:property [ sh:path skos:definition ; sh:datatype rdf:langString ] .
+
+sten:UsageExampleShape a sh:NodeShape ;
+    sh:targetClass lexicog:UsageExample ;
+    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:datatype rdf:langString ] .
