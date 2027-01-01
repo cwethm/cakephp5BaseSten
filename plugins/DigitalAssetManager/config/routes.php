@@ -33,6 +33,14 @@ $routes->plugin(
             'id' => '\d+',
             'pass' => ['id'],
         ]);
+        $builder->connect('/assets/{id}/usage', [
+            'controller' => 'Assets',
+            'action' => 'usage',
+        ], [
+            'methods' => ['GET'],
+            'id' => '\d+',
+            'pass' => ['id'],
+        ]);
         $builder->connect('/assets/upload-validate', [
             'controller' => 'Assets',
             'action' => 'uploadValidate',

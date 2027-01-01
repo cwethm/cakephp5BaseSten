@@ -11,6 +11,7 @@ use Cake\Http\Exception\InternalErrorException;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
 use Cake\Routing\Router;
+use DigitalAssetManager\Model\Table\AttachmentsTable;
 use DigitalAssetManager\Model\Table\FileStorageTable;
 use DigitalAssetManager\Service\AssetAccessPolicy;
 use DigitalAssetManager\Service\AssetExplorerSearchOptionsParser;
@@ -402,6 +403,56 @@ class AssetsController extends AppController
                 'attached' => $searchOptions['attached'],
                 'sort' => $searchOptions['sort'],
             ],
+        ]);
+    }
+
+    public function usage(int $id): Response
+    {
+        $this->request->allowMethod(['get']);
+
+        $asset = $this->Assets->get($id);
+        $this->assertCanAccessAsset((int)$asset->get('user_id'), $id);
+
+        $attachmentsTable = $this->fetchTable('DigitalAssetManager.Attachments');
+        if (!$attachmentsTable instanceof AttachmentsTable) {
+            throw new InternalErrorException('Invalid Attachments table configuration.');
+        }
+
+        $attachmentRows = $attachmentsTable
+            ->find('whereUsed', ['asset_id' => $id])
+            ->select(['id', 'model', 'foreign_key', 'type', 'active', 'created', 'modified'])
+            ->all()
+            ->toList();
+
+        $usage = [];
+        $byModel = [];
+        foreach ($attachmentRows as $attachmentRow) {
+            $modelRaw = (string)($attachmentRow->get('model') ?? '');
+            $model = AttachmentsTable::normalizeAttachmentModel($modelRaw) ?? $modelRaw;
+            $foreignKey = (int)$attachmentRow->get('foreign_key');
+
+            $usage[] = [
+                'id' => (int)$attachmentRow->get('id'),
+                'model' => $model,
+                'foreign_key' => $foreignKey,
+                'type' => (string)($attachmentRow->get('type') ?? ''),
+                'active' => (bool)$attachmentRow->get('active'),
+                'created' => $this->formatTimestamp($attachmentRow->get('created')),
+                'modified' => $this->formatTimestamp($attachmentRow->get('modified')),
+            ];
+
+            if (!isset($byModel[$model])) {
+                $byModel[$model] = 0;
+            }
+            $byModel[$model]++;
+        }
+        ksort($byModel);
+
+        return $this->jsonResponse([
+            'asset_id' => $id,
+            'count' => count($usage),
+            'by_model' => $byModel,
+            'usage' => $usage,
         ]);
     }
 

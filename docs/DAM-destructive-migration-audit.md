@@ -132,6 +132,13 @@ Slice 15 (template assignment visibility baseline):
 - Template builder adds one-click deactivation of active assignments.
 - Assignment upsert now allows update-by-`assignment_id` with retained scope values.
 
+Slice 16 (asset where-used visibility baseline):
+
+- New endpoint: `GET /digital-asset-manager/assets/{id}/usage`
+  - returns normalized attachment usage rows for one asset
+  - includes per-model usage counts
+- Explorer details panel now fetches and shows a “Where used” list per selected asset.
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

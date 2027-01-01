@@ -117,6 +117,12 @@ $this->assign('title', __('Media Explorer'));
                             <audio id="dam-explorer-detail-audio" controls preload="none" class="w-100 d-none"></audio>
                             <span id="dam-explorer-detail-audio-none">—</span>
                         </dd>
+                        <dt class="col-4"><?= __('Where used') ?></dt>
+                        <dd class="col-8">
+                            <ul id="dam-explorer-detail-usage" class="mb-0 ps-3">
+                                <li>—</li>
+                            </ul>
+                        </dd>
                     </dl>
                 </div>
             </div>
@@ -185,6 +191,45 @@ $this->assign('title', __('Media Explorer'));
     const detailPreview = document.getElementById('dam-explorer-detail-preview');
     const detailAudio = document.getElementById('dam-explorer-detail-audio');
     const detailAudioNone = document.getElementById('dam-explorer-detail-audio-none');
+    const detailUsage = document.getElementById('dam-explorer-detail-usage');
+
+    let usageRequestToken = 0;
+
+    const renderUsage = (items) => {
+        detailUsage.innerHTML = '';
+        if (!Array.isArray(items) || items.length === 0) {
+            detailUsage.innerHTML = '<li>Not attached to any records.</li>';
+            return;
+        }
+        for (const item of items) {
+            const li = document.createElement('li');
+            const roleText = item.type ? (' • ' + item.type) : '';
+            li.textContent = String(item.model || 'Unknown') + ' #' + String(item.foreign_key || '0') + roleText;
+            detailUsage.appendChild(li);
+        }
+    };
+
+    const loadUsage = async (assetId) => {
+        const requestToken = ++usageRequestToken;
+        try {
+            const response = await fetch('/digital-asset-manager/assets/' + encodeURIComponent(String(assetId)) + '/usage', {
+                credentials: 'same-origin'
+            });
+            if (!response.ok) {
+                throw new Error('Usage lookup failed: ' + response.status);
+            }
+            const body = await response.json();
+            if (requestToken !== usageRequestToken) {
+                return;
+            }
+            renderUsage(Array.isArray(body.usage) ? body.usage : []);
+        } catch (_error) {
+            if (requestToken !== usageRequestToken) {
+                return;
+            }
+            detailUsage.innerHTML = '<li>Unable to load usage data.</li>';
+        }
+    };
 
     const setFeedback = (message) => {
         if (!message) {
@@ -218,6 +263,7 @@ $this->assign('title', __('Media Explorer'));
             detailAudio.removeAttribute('src');
             detailAudio.load();
             detailAudioNone.classList.remove('d-none');
+            detailUsage.innerHTML = '<li>—</li>';
             return;
         }
 
@@ -256,6 +302,8 @@ $this->assign('title', __('Media Explorer'));
             detailAudio.load();
             detailAudioNone.classList.remove('d-none');
         }
+
+        loadUsage(row.id);
     };
 
     const selectAsset = (assetId) => {
