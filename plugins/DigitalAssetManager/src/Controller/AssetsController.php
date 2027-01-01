@@ -271,6 +271,35 @@ class AssetsController extends AppController
         if ($searchOptions['assetTypeId'] !== null) {
             $query->where(['Assets.asset_type_id' => $searchOptions['assetTypeId']]);
         }
+        if ($searchOptions['ownerId'] !== null) {
+            $query->where(['Assets.user_id' => $searchOptions['ownerId']]);
+        }
+        if ($searchOptions['createdFrom'] !== null) {
+            $query->where(['DATE(Assets.created) >=' => $searchOptions['createdFrom']]);
+        }
+        if ($searchOptions['createdTo'] !== null) {
+            $query->where(['DATE(Assets.created) <=' => $searchOptions['createdTo']]);
+        }
+        if (
+            $searchOptions['createdFrom'] !== null &&
+            $searchOptions['createdTo'] !== null &&
+            $searchOptions['createdFrom'] > $searchOptions['createdTo']
+        ) {
+            throw new BadRequestException('created_from cannot be after created_to');
+        }
+        if ($searchOptions['extension'] !== '' || $searchOptions['mimeType'] !== '') {
+            $query->matching('FileStorageRows', function ($query) use ($searchOptions) {
+                if ($searchOptions['extension'] !== '') {
+                    $query->where(['LOWER(FileStorageRows.extension)' => $searchOptions['extension']]);
+                }
+                if ($searchOptions['mimeType'] !== '') {
+                    $query->where(['LOWER(FileStorageRows.mime_type) LIKE' => '%' . $searchOptions['mimeType'] . '%']);
+                }
+
+                return $query;
+            });
+            $query->distinct(['Assets.id']);
+        }
 
         if ($searchOptions['attached'] === AssetExplorerSearchOptionsParser::ATTACHED_ONLY) {
             $query->matching('Attachments');
@@ -365,6 +394,11 @@ class AssetsController extends AppController
             'filters' => [
                 'q' => $searchOptions['q'],
                 'asset_type_id' => $searchOptions['assetTypeId'],
+                'owner_id' => $searchOptions['ownerId'],
+                'extension' => $searchOptions['extension'],
+                'mime_type' => $searchOptions['mimeType'],
+                'created_from' => $searchOptions['createdFrom'],
+                'created_to' => $searchOptions['createdTo'],
                 'attached' => $searchOptions['attached'],
                 'sort' => $searchOptions['sort'],
             ],

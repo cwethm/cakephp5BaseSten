@@ -51,6 +51,28 @@ $this->assign('title', __('Media Explorer'));
                     <button id="dam-explorer-search" class="btn btn-primary w-100" type="button"><?= __('Search') ?></button>
                 </div>
             </div>
+            <div class="row g-2 align-items-end mt-1">
+                <div class="col-md-2">
+                    <label class="form-label" for="dam-explorer-owner"><?= __('Owner ID') ?></label>
+                    <input id="dam-explorer-owner" class="form-control" type="number" min="1" step="1" placeholder="<?= h(__('Any')) ?>">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="dam-explorer-extension"><?= __('Extension') ?></label>
+                    <input id="dam-explorer-extension" class="form-control" type="text" placeholder="mp3">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="dam-explorer-mime"><?= __('MIME contains') ?></label>
+                    <input id="dam-explorer-mime" class="form-control" type="text" placeholder="audio/">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="dam-explorer-created-from"><?= __('Created from') ?></label>
+                    <input id="dam-explorer-created-from" class="form-control" type="date">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="dam-explorer-created-to"><?= __('Created to') ?></label>
+                    <input id="dam-explorer-created-to" class="form-control" type="date">
+                </div>
+            </div>
             <div class="d-flex gap-2 mt-3">
                 <button id="dam-explorer-view-list" class="btn btn-outline-secondary btn-sm" type="button" aria-pressed="true"><?= __('List') ?></button>
                 <button id="dam-explorer-view-grid" class="btn btn-outline-secondary btn-sm" type="button" aria-pressed="false"><?= __('Grid') ?></button>
@@ -120,6 +142,11 @@ $this->assign('title', __('Media Explorer'));
     const state = {
         q: '',
         assetTypeId: '',
+        ownerId: '',
+        extension: '',
+        mimeType: '',
+        createdFrom: '',
+        createdTo: '',
         attached: 'any',
         sort: 'modified_desc',
         page: 1,
@@ -130,6 +157,11 @@ $this->assign('title', __('Media Explorer'));
 
     const queryEl = document.getElementById('dam-explorer-query');
     const typeEl = document.getElementById('dam-explorer-type');
+    const ownerEl = document.getElementById('dam-explorer-owner');
+    const extensionEl = document.getElementById('dam-explorer-extension');
+    const mimeEl = document.getElementById('dam-explorer-mime');
+    const createdFromEl = document.getElementById('dam-explorer-created-from');
+    const createdToEl = document.getElementById('dam-explorer-created-to');
     const attachedEl = document.getElementById('dam-explorer-attached');
     const sortEl = document.getElementById('dam-explorer-sort');
     const resultsEl = document.getElementById('dam-explorer-results');
@@ -325,6 +357,21 @@ $this->assign('title', __('Media Explorer'));
         if (state.assetTypeId) {
             params.set('asset_type_id', state.assetTypeId);
         }
+        if (state.ownerId) {
+            params.set('owner_id', state.ownerId);
+        }
+        if (state.extension) {
+            params.set('extension', state.extension);
+        }
+        if (state.mimeType) {
+            params.set('mime_type', state.mimeType);
+        }
+        if (state.createdFrom) {
+            params.set('created_from', state.createdFrom);
+        }
+        if (state.createdTo) {
+            params.set('created_to', state.createdTo);
+        }
         params.set('attached', state.attached);
         params.set('sort', state.sort);
         params.set('page', String(state.page));
@@ -350,6 +397,11 @@ $this->assign('title', __('Media Explorer'));
     const submitSearch = () => {
         state.q = queryEl.value.trim();
         state.assetTypeId = typeEl.value;
+        state.ownerId = ownerEl.value.trim();
+        state.extension = extensionEl.value.trim();
+        state.mimeType = mimeEl.value.trim();
+        state.createdFrom = createdFromEl.value;
+        state.createdTo = createdToEl.value;
         state.attached = attachedEl.value || 'any';
         state.sort = sortEl.value || 'modified_desc';
         state.page = 1;

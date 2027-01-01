@@ -114,6 +114,16 @@ Slice 13 (audio-first explorer preview baseline):
   - preview link
   - inline audio player for audio assets (using `preview_url`)
 
+Slice 14 (expanded explorer filter baseline):
+
+- Explorer search now supports additional filters:
+  - `owner_id`
+  - `extension`
+  - `mime_type` (contains match)
+  - `created_from` / `created_to` (`YYYY-MM-DD`)
+- Explorer UI now includes controls for those filters.
+- Date-range guard added (`created_from` cannot be after `created_to`).
+
 For every table listed below:
 
 1. Verify the row count against a live database dump before acting.

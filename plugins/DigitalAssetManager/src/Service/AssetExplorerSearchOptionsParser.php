@@ -26,6 +26,11 @@ class AssetExplorerSearchOptionsParser
      * @return array{
      *   q:string,
      *   assetTypeId:?int,
+     *   ownerId:?int,
+     *   extension:string,
+     *   mimeType:string,
+     *   createdFrom:?string,
+     *   createdTo:?string,
      *   attached:string,
      *   sort:string,
      *   orderBy:array<string,string>,
@@ -38,6 +43,11 @@ class AssetExplorerSearchOptionsParser
     {
         $query = trim((string)($queryParams['q'] ?? ''));
         $assetTypeId = $this->parsePositiveInt($queryParams['asset_type_id'] ?? null);
+        $ownerId = $this->parsePositiveInt($queryParams['owner_id'] ?? null);
+        $extension = strtolower(trim((string)($queryParams['extension'] ?? '')));
+        $mimeType = strtolower(trim((string)($queryParams['mime_type'] ?? '')));
+        $createdFrom = $this->normalizeDate($queryParams['created_from'] ?? null);
+        $createdTo = $this->normalizeDate($queryParams['created_to'] ?? null);
 
         $attached = strtolower(trim((string)($queryParams['attached'] ?? self::ATTACHED_ANY)));
         if (!in_array($attached, [self::ATTACHED_ANY, self::ATTACHED_ONLY, self::UNATTACHED_ONLY], true)) {
@@ -57,6 +67,11 @@ class AssetExplorerSearchOptionsParser
         return [
             'q' => $query,
             'assetTypeId' => $assetTypeId,
+            'ownerId' => $ownerId,
+            'extension' => $extension,
+            'mimeType' => $mimeType,
+            'createdFrom' => $createdFrom,
+            'createdTo' => $createdTo,
             'attached' => $attached,
             'sort' => $sort,
             'orderBy' => self::SORT_MAP[$sort],
@@ -83,5 +98,26 @@ class AssetExplorerSearchOptionsParser
         $parsed = (int)$trimmed;
 
         return $parsed > 0 ? $parsed : null;
+    }
+
+    private function normalizeDate(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            return null;
+        }
+        $timestamp = strtotime($trimmed);
+        if ($timestamp === false) {
+            return null;
+        }
+
+        return gmdate('Y-m-d', $timestamp);
     }
 }
